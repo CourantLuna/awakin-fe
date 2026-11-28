@@ -628,10 +628,32 @@ export class IntakeUserComponent implements OnInit {
               { meal_type: 'CENA', protein_pct: 30, carbs_pct: 25, fats_pct: 30, sort_order: 4 },
             ];
 
-      const meals = dist.map((row) => {
-        const p = Math.round(totalP * (Number(row.protein_pct || 0) / 100));
-        const c = Math.round(totalC * (Number(row.carbs_pct || 0) / 100));
-        const f = Math.round(totalF * (Number(row.fats_pct || 0) / 100));
+      const distributeGramsExact = (totalG: number, pcts: number[]): number[] => {
+        if (pcts.length === 0) return [];
+        const target = Math.max(0, Math.round(totalG));
+        const raw = pcts.map((pct) => (target * Math.max(0, Number(pct || 0))) / 100);
+        const floors = raw.map((v) => Math.floor(v));
+        let remainder = target - floors.reduce((a, b) => a + b, 0);
+        if (remainder > 0) {
+          const order = raw
+            .map((v, idx) => ({ idx, frac: v - floors[idx] }))
+            .sort((a, b) => b.frac - a.frac);
+          for (let k = 0; k < order.length && remainder > 0; k++) {
+            floors[order[k].idx] += 1;
+            remainder--;
+          }
+        }
+        return floors;
+      };
+
+      const pAlloc = distributeGramsExact(totalP, dist.map((r) => Number(r.protein_pct || 0)));
+      const cAlloc = distributeGramsExact(totalC, dist.map((r) => Number(r.carbs_pct || 0)));
+      const fAlloc = distributeGramsExact(totalF, dist.map((r) => Number(r.fats_pct || 0)));
+
+      const meals = dist.map((row, idx) => {
+        const p = pAlloc[idx] ?? 0;
+        const c = cAlloc[idx] ?? 0;
+        const f = fAlloc[idx] ?? 0;
         return {
           meal_type: row.meal_type,
           label: translateMealType(row.meal_type),
