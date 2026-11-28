@@ -482,14 +482,53 @@ export const optimizeRecipeMacros = (
     lr *= 0.998;
   }
 
+  // Fase 2.5: Refinamiento por ingrediente cuando el ajuste grupal no logra encajar en [min, max]
+  const itemFactors = items.map((it) => {
+    if (it.category === 'protein') return FP;
+    if (it.category === 'carbs') return FC;
+    if (it.category === 'fat') return FF;
+    return 1.0;
+  });
+
+  const itemBases = items.map((it) => ({
+    p: it.initialGrams * it.pPerG,
+    c: it.initialGrams * it.cPerG,
+    f: it.initialGrams * it.fPerG,
+  }));
+
+  for (let iter = 0; iter < 900; iter++) {
+    let currP = 0;
+    let currC = 0;
+    let currF = 0;
+    for (let i = 0; i < items.length; i++) {
+      currP += itemFactors[i] * itemBases[i].p;
+      currC += itemFactors[i] * itemBases[i].c;
+      currF += itemFactors[i] * itemBases[i].f;
+    }
+
+    const errP = currP < targets.protein.min ? currP - targets.protein.min : currP > targets.protein.max ? currP - targets.protein.max : 0;
+    const errC = currC < targets.carbs.min ? currC - targets.carbs.min : currC > targets.carbs.max ? currC - targets.carbs.max : 0;
+    const errF = currF < targets.fat.min ? currF - targets.fat.min : currF > targets.fat.max ? currF - targets.fat.max : 0;
+
+    if (Math.abs(errP) < 0.05 && Math.abs(errC) < 0.05 && Math.abs(errF) < 0.05) {
+      break;
+    }
+
+    for (let i = 0; i < items.length; i++) {
+      const bItem = itemBases[i];
+      const grad = errP * bItem.p + errC * bItem.c + errF * bItem.f;
+      const denom = bItem.p * bItem.p + bItem.c * bItem.c + bItem.f * bItem.f + 1;
+      itemFactors[i] -= 0.15 * (grad / denom);
+      if (itemFactors[i] < 0.15) itemFactors[i] = 0.15;
+      if (itemFactors[i] > 5.0) itemFactors[i] = 5.0;
+    }
+  }
+
   // Fase 3: Conversión final con garantía de cantidad > 0
   const finalQuantities: Record<string, number> = {};
 
-  items.forEach((it) => {
-    let factor = 1.0;
-    if (it.category === 'protein') factor = FP;
-    else if (it.category === 'carbs') factor = FC;
-    else if (it.category === 'fat') factor = FF;
+  items.forEach((it, idx) => {
+    const factor = itemFactors[idx];
 
     const scaledGrams = it.initialGrams * factor;
 
