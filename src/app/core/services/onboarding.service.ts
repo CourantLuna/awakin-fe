@@ -61,6 +61,7 @@ export interface OnboardingCompletePayload {
   carbs_target_g: number;
   fats_target_g: number;
   meal_types: string[];
+  menu_variety_preference?: 'PLAN_1_MENU' | 'PLAN_2_MENUS' | 'PLAN_3_MENUS';
   favorite_proteins: string[];
   favorite_carbs: string[];
   favorite_fats: string[];

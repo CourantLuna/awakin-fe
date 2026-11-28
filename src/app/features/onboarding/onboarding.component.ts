@@ -76,6 +76,21 @@ export class OnboardingComponent implements OnInit {
     { key: 'CENA', label: 'Cena', icon: '🌙' },
   ];
 
+  public readonly menuVarietyOptions = [
+    {
+      value: 'PLAN_1_MENU' as const,
+      label: 'Plan de 1 menú: Repetir 1 menú para toda la semana (desayuno, almuerzo, merienda, cena)',
+    },
+    {
+      value: 'PLAN_2_MENUS' as const,
+      label: 'Plan de 2 menús: Menú A (Lunes a Viernes) · Menú B (Sábado y Domingo)',
+    },
+    {
+      value: 'PLAN_3_MENUS' as const,
+      label: 'Plan de 3 menús: Menú A (Lun, Mié, Vie) · Menú B (Mar, Jue) · Menú C (Sáb y Dom)',
+    },
+  ];
+
   public readonly proteinOptions = [
     'Pechuga de pollo',
     'Huevos enteros / claras',
@@ -200,6 +215,7 @@ export class OnboardingComponent implements OnInit {
 
   // === PASO 4: PREFERENCIAS NUTRICIONALES ===
   public mealTypes = signal<string[]>(['DESAYUNO', 'ALMUERZO', 'MERIENDA_PM', 'CENA']);
+  public menuVarietyPreference = signal<'PLAN_1_MENU' | 'PLAN_2_MENUS' | 'PLAN_3_MENUS'>('PLAN_2_MENUS');
   public favoriteProteins = signal<string[]>([]);
   public favoriteCarbs = signal<string[]>([]);
   public favoriteFats = signal<string[]>([]);
@@ -756,6 +772,7 @@ export class OnboardingComponent implements OnInit {
         carbs_target_g: macros.carbsG,
         fats_target_g: macros.fatsG,
         meal_types: this.mealTypes(),
+        menu_variety_preference: this.menuVarietyPreference(),
         favorite_proteins: this.favoriteProteins(),
         favorite_carbs: this.favoriteCarbs(),
         favorite_fats: this.favoriteFats(),

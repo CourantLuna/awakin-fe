@@ -653,6 +653,19 @@
           </div>
         </div>
 
+        <!-- Frecuencia / variedad de menús -->
+        <div>
+          <label class="block text-[10px] font-black uppercase tracking-wider text-stone-600 mb-2">
+            Prefiero comer... *
+          </label>
+          <select [ngModel]="menuVarietyPreference()" (ngModelChange)="menuVarietyPreference.set($event)"
+            class="w-full h-11 bg-stone-50 border border-stone-200 focus:border-kin-primary rounded-xl px-3 text-xs font-bold text-stone-800 outline-hidden cursor-pointer">
+            @for (opt of menuVarietyOptions; track opt.value) {
+            <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+
         <!-- Proteínas (max 10) -->
         <div>
           <div class="flex items-center justify-between mb-2">
