@@ -1,6 +1,7 @@
-import { Component, computed, OnInit, signal, ViewChild, inject, effect, untracked } from '@angular/core';
+import { Component, ElementRef, computed, OnInit, signal, ViewChild, inject, effect, untracked } from '@angular/core';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { CommonModule } from '@angular/common';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { ChartModule } from 'primeng/chart';
 import { PrimeNGModule } from '../../shared/prime-ng.module';
@@ -31,7 +32,7 @@ import { ProtocolMatrixDrawer } from './components/protocol-matrix-drawer/protoc
 import { ShoppingListDrawer } from './components/shopping-list-drawer/shopping-list-drawer';
 import { RecipeDetailsModal } from './components/recipe-details-modal/recipe-details-modal';
 import { FoodStoryModalComponent, translateMealType } from './components/food-story-modal/food-story-modal.component';
-import { openMacroExchangePdf } from '../../core/helpers/macro-exchange-pdf.helper';
+import { buildMacroExchangeHtml, generateMacroExchangePdfBlob } from '../../core/helpers/macro-exchange-pdf.helper';
 import {
   WeeklyTemplate,
   MenuPlan,
@@ -585,7 +586,12 @@ export class IntakeUserComponent implements OnInit {
   // 2. CONTROL DE DRAWERS Y ACCIONES RÁPIDAS
   isMatrixOpen = signal<boolean>(false);
   isShoppingListModalOpen = signal<boolean>(false);
+  private sanitizer = inject(DomSanitizer);
   generatingMacroPdf = signal<boolean>(false);
+  macroExchangePreviewHtml = signal<SafeHtml | null>(null);
+  macroExchangePreviewFilename = signal<string>('tabla-macros.pdf');
+  sharingMacroPdf = signal<boolean>(false);
+  @ViewChild('macroExchangeIframe') macroExchangeIframe?: ElementRef<HTMLIFrameElement>;
   quickActionToast = signal<string | null>(null);
 
   openFuelMatrix() {
@@ -672,38 +678,120 @@ export class IntakeUserComponent implements OnInit {
         MAINTENANCE: 'Mantenimiento',
       };
 
-      const opened = openMacroExchangePdf({
-        kin: {
-          team_name: athlete.kin?.team_name || 'AWAKIN',
-          team_logo_url: athlete.kin?.team_logo_url || null,
-          primary_color: athlete.kin?.primary_color || '#FE970A',
-          secondary_color: athlete.kin?.secondary_color || '#1c1917',
+      const fullName = `${athlete.first_name || ''} ${athlete.last_name || ''}`.trim() || athlete.username || 'atleta';
+      const html = buildMacroExchangeHtml(
+        {
+          kin: {
+            team_name: athlete.kin?.team_name || 'AWAKIN',
+            team_logo_url: athlete.kin?.team_logo_url || null,
+            primary_color: athlete.kin?.primary_color || '#FE970A',
+            secondary_color: athlete.kin?.secondary_color || '#1c1917',
+          },
+          athlete: {
+            full_name: fullName,
+            username: athlete.username,
+            protocol_key: protocolKey,
+            protocol_label: protocolLabelMap[protocolKey] || protocolKey,
+            diet_name: 'Personalizada',
+          },
+          meals,
+          onboarding: {
+            favorite_proteins: prefs.favorite_proteins || [],
+            favorite_carbs: prefs.favorite_carbs || [],
+            favorite_fats: prefs.favorite_fats || [],
+          },
+          ingredients: ingredients || [],
         },
-        athlete: {
-          full_name: `${athlete.first_name || ''} ${athlete.last_name || ''}`.trim() || athlete.username,
-          username: athlete.username,
-          protocol_key: protocolKey,
-          protocol_label: protocolLabelMap[protocolKey] || protocolKey,
-          diet_name: 'Personalizada',
-        },
-        meals,
-        onboarding: {
-          favorite_proteins: prefs.favorite_proteins || [],
-          favorite_carbs: prefs.favorite_carbs || [],
-          favorite_fats: prefs.favorite_fats || [],
-        },
-        ingredients: ingredients || [],
-      });
+        { hideInternalToolbar: true }
+      );
 
-      if (!opened) {
-        this.quickActionToast.set('Permite ventanas emergentes para ver la tabla PDF.');
-        setTimeout(() => this.quickActionToast.set(null), 3200);
+      const safeSlug = fullName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gi, '-')
+        .replace(/(^-|-$)/g, '');
+      this.macroExchangePreviewFilename.set(`tabla-macros-${safeSlug || 'awakin'}.pdf`);
+      this.macroExchangePreviewHtml.set(this.sanitizer.bypassSecurityTrustHtml(html));
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = 'hidden';
       }
     } catch {
       this.quickActionToast.set('No se pudo generar la tabla de macros en este momento.');
       setTimeout(() => this.quickActionToast.set(null), 3000);
     } finally {
       this.generatingMacroPdf.set(false);
+    }
+  }
+
+  public closeMacroExchangePreview(): void {
+    this.macroExchangePreviewHtml.set(null);
+    if (typeof document !== 'undefined') {
+      document.body.style.overflow = '';
+    }
+  }
+
+  private getMacroExchangeSheetElement(): HTMLElement | null {
+    const doc = this.macroExchangeIframe?.nativeElement?.contentDocument;
+    return (doc?.querySelector('.sheet') as HTMLElement) || null;
+  }
+
+  private triggerPdfDownload(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  public async shareMacroExchangePdf(): Promise<void> {
+    if (this.sharingMacroPdf()) return;
+    const sheet = this.getMacroExchangeSheetElement();
+    if (!sheet) return;
+
+    this.sharingMacroPdf.set(true);
+    try {
+      const blob = await generateMacroExchangePdfBlob(sheet);
+      const filename = this.macroExchangePreviewFilename();
+      const file = new File([blob], filename, { type: 'application/pdf' });
+      const nav = navigator as any;
+
+      if (typeof nav?.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+        await nav.share({
+          title: 'Tabla de Equivalencias por Macro',
+          text: 'Mi tabla de equivalencias por macro · AWAKIN',
+          files: [file],
+        });
+      } else {
+        this.triggerPdfDownload(blob, filename);
+        this.quickActionToast.set('PDF descargado. Ya puedes compartirlo.');
+        setTimeout(() => this.quickActionToast.set(null), 2800);
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        this.quickActionToast.set('No se pudo compartir el PDF en este dispositivo.');
+        setTimeout(() => this.quickActionToast.set(null), 3000);
+      }
+    } finally {
+      this.sharingMacroPdf.set(false);
+    }
+  }
+
+  public async downloadMacroExchangePdf(): Promise<void> {
+    if (this.sharingMacroPdf()) return;
+    const sheet = this.getMacroExchangeSheetElement();
+    if (!sheet) return;
+
+    this.sharingMacroPdf.set(true);
+    try {
+      const blob = await generateMacroExchangePdfBlob(sheet);
+      this.triggerPdfDownload(blob, this.macroExchangePreviewFilename());
+    } catch {
+      this.quickActionToast.set('No se pudo descargar el PDF.');
+      setTimeout(() => this.quickActionToast.set(null), 3000);
+    } finally {
+      this.sharingMacroPdf.set(false);
     }
   }
 

@@ -1,3 +1,6 @@
+import { toPng } from 'html-to-image';
+import { jsPDF } from 'jspdf';
+
 export interface MacroExchangeMealInput {
   meal_type: string;
   label: string;
@@ -396,9 +399,11 @@ function groupIngredientPairs(list: MacroExchangeIngredientRow[], forcedCategory
   return Array.from(map.values()).sort((a, b) => a.baseName.localeCompare(b.baseName, 'es'));
 }
 
-export function openMacroExchangePdf(data: MacroExchangePdfData): boolean {
-  const win = window.open('', '_blank', 'width=1240,height=880');
-  if (!win) return false;
+export function buildMacroExchangeHtml(
+  data: MacroExchangePdfData,
+  options?: { hideInternalToolbar?: boolean }
+): string {
+  const hideToolbar = Boolean(options?.hideInternalToolbar);
 
   const primary = data.kin.primary_color || '#FE970A';
   const primarySoft = hexToRgba(primary, 0.1);
@@ -551,7 +556,7 @@ export function openMacroExchangePdf(data: MacroExchangePdfData): boolean {
     ? 'Frutas incluidas: densidad calórica alta (>62 kcal/100g) para Superávit'
     : 'Frutas incluidas: densidad calórica baja (≤62 kcal/100g) para Déficit / Mantenimiento';
 
-  const html = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -680,10 +685,14 @@ export function openMacroExchangePdf(data: MacroExchangePdfData): boolean {
   </style>
 </head>
 <body>
-  <div class="toolbar">
+  ${
+    hideToolbar
+      ? ''
+      : `<div class="toolbar">
     <div class="toolbar-info">Tabla de Equivalencias por Macro (Crudo / Cocido) · ${esc(data.athlete.full_name)}</div>
     <button class="btn-print" onclick="window.print()">Imprimir / Guardar PDF</button>
-  </div>
+  </div>`
+  }
 
   <div class="sheet">
     <div class="header">
@@ -760,9 +769,46 @@ export function openMacroExchangePdf(data: MacroExchangePdfData): boolean {
   </div>
 </body>
 </html>`;
+}
 
+export function openMacroExchangePdf(data: MacroExchangePdfData): boolean {
+  const win = window.open('', '_blank', 'width=1240,height=880');
+  if (!win) return false;
+
+  const html = buildMacroExchangeHtml(data);
   win.document.open();
   win.document.write(html);
   win.document.close();
   return true;
+}
+
+export async function generateMacroExchangePdfBlob(sheetEl: HTMLElement): Promise<Blob> {
+  const dataUrl = await toPng(sheetEl, {
+    pixelRatio: 2,
+    backgroundColor: '#ffffff',
+    cacheBust: true,
+  });
+
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = (e) => reject(e);
+    img.src = dataUrl;
+  });
+
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const margin = 6;
+  const availW = pageW - margin * 2;
+  const availH = pageH - margin * 2;
+
+  const ratio = Math.min(availW / img.width, availH / img.height);
+  const drawW = img.width * ratio;
+  const drawH = img.height * ratio;
+  const x = (pageW - drawW) / 2;
+  const y = (pageH - drawH) / 2;
+
+  pdf.addImage(dataUrl, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
+  return pdf.output('blob');
 }
