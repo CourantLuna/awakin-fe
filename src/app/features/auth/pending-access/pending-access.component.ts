@@ -136,6 +136,7 @@ export class PendingAccessComponent implements OnInit {
   }
 
   async checkStatus(): Promise<void> {
+    if (this.isChecking()) return;
     this.isChecking.set(true);
     try {
       await this.authService.verifyCurrentAccountAccess(true);

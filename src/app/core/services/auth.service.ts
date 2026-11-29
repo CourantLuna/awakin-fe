@@ -2,7 +2,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { Observable, tap, catchError, throwError, firstValueFrom } from 'rxjs';
+import { Observable, tap, catchError, throwError, firstValueFrom, timeout } from 'rxjs';
 import { SupabaseClient, Session } from '@supabase/supabase-js'; 
 import { supabaseClient } from './supabase.service'; 
 import { AthleteService } from './athlete.service';
@@ -249,7 +249,7 @@ export class AuthService {
       if (sess.avatar.id) params['athlete_id'] = sess.avatar.id;
       if (sess.avatar.email) params['email'] = sess.avatar.email;
       statusRes = await firstValueFrom(
-        this.http.get<AccessStatusResponse>(`${this.KIN_URL}/access-status`, { params })
+        this.http.get<AccessStatusResponse>(`${this.KIN_URL}/access-status`, { params }).pipe(timeout(6000))
       );
     } catch {
       // Fallback directo a Supabase si el backend no responde
