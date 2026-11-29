@@ -304,7 +304,8 @@ export class IntakeService {
     name: string,
     startDate?: string,
     endDate?: string,
-    isActive: boolean = true
+    isActive: boolean = true,
+    coverImageUrl?: string | null
   ): Observable<WeeklyTemplate | null> {
     const payload: any = {
       name,
@@ -314,6 +315,7 @@ export class IntakeService {
     };
     if (startDate) payload.start_date = startDate;
     if (endDate) payload.end_date = endDate;
+    if (coverImageUrl !== undefined) payload.cover_image_url = coverImageUrl?.trim() || null;
 
     return this.http.post<any>(`${this.baseUrl}/athletes/${athleteId}/weekly-plans`, payload).pipe(
       map((p) => this.mapSingleBackendWeeklyPlan(p)),
@@ -322,6 +324,7 @@ export class IntakeService {
         const insertRow: any = { athlete_id: athleteId, name, created_by: athleteId, is_active: isActive };
         if (startDate) insertRow.start_date = startDate;
         if (endDate) insertRow.end_date = endDate;
+        if (coverImageUrl !== undefined) insertRow.cover_image_url = coverImageUrl?.trim() || null;
 
         return from(
           this.supabase
@@ -343,6 +346,7 @@ export class IntakeService {
               startDate: data.start_date || undefined,
               endDate: data.end_date || undefined,
               isActive: data.is_active !== undefined ? Boolean(data.is_active) : true,
+              coverImageUrl: data.cover_image_url ?? null,
               assignments: DAY_NAMES.map((dayName) => ({ dayName, menuId: null }))
             };
             return template;
@@ -374,6 +378,7 @@ export class IntakeService {
     if (plan.startDate) payload.start_date = plan.startDate;
     if (plan.endDate) payload.end_date = plan.endDate;
     if (plan.isActive !== undefined) payload.is_active = plan.isActive;
+    if (plan.coverImageUrl !== undefined) payload.cover_image_url = plan.coverImageUrl?.trim() || null;
 
     return this.http.put(`${this.baseUrl}/weekly-plans/${plan.id}`, payload).pipe(
       map(() => true),
@@ -634,6 +639,7 @@ export class IntakeService {
       startDate: p.start_date || p.startDate || undefined,
       endDate: p.end_date || p.endDate || undefined,
       isActive: p.is_active !== undefined ? Boolean(p.is_active) : (p.isActive !== undefined ? Boolean(p.isActive) : true),
+      coverImageUrl: p.cover_image_url ?? p.coverImageUrl ?? null,
       assignments
     };
   }
@@ -641,7 +647,7 @@ export class IntakeService {
   private async fetchWeeklyPlansFromSupabase(athleteId: string): Promise<WeeklyTemplate[]> {
     const { data: plans, error: ep } = await this.supabase
       .from('intake_weekly_plans')
-      .select('id, athlete_id, name, created_at, created_by, start_date, end_date, is_active')
+      .select('id, athlete_id, name, created_at, created_by, start_date, end_date, is_active, cover_image_url')
       .eq('athlete_id', athleteId)
       .order('created_at');
 
@@ -681,6 +687,7 @@ export class IntakeService {
         startDate: plan.start_date || undefined,
         endDate: plan.end_date || undefined,
         isActive: plan.is_active !== undefined ? Boolean(plan.is_active) : true,
+        coverImageUrl: plan.cover_image_url ?? null,
         assignments
       };
     });
@@ -692,6 +699,7 @@ export class IntakeService {
     if (plan.startDate) updateObj.start_date = plan.startDate;
     if (plan.endDate) updateObj.end_date = plan.endDate;
     if (plan.isActive !== undefined) updateObj.is_active = plan.isActive;
+    if (plan.coverImageUrl !== undefined) updateObj.cover_image_url = plan.coverImageUrl?.trim() || null;
 
     await this.supabase
       .from('intake_weekly_plans')

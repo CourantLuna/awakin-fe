@@ -119,6 +119,7 @@ export interface WeeklyTemplate {
   startDate?: string;
   endDate?: string;
   isActive?: boolean;
+  coverImageUrl?: string | null;
   assignments: DayAssignment[];
 }
 
