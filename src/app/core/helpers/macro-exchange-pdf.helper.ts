@@ -783,11 +783,30 @@ export function openMacroExchangePdf(data: MacroExchangePdfData): boolean {
 }
 
 export async function generateMacroExchangePdfBlob(sheetEl: HTMLElement): Promise<Blob> {
-  const dataUrl = await toPng(sheetEl, {
-    pixelRatio: 2,
-    backgroundColor: '#ffffff',
-    cacheBust: true,
-  });
+  const prevWidth = sheetEl.style.width;
+  const prevMinWidth = sheetEl.style.minWidth;
+  const prevMaxWidth = sheetEl.style.maxWidth;
+
+  sheetEl.style.width = '1120px';
+  sheetEl.style.minWidth = '1120px';
+  sheetEl.style.maxWidth = '1120px';
+
+  let dataUrl = '';
+  try {
+    const captureWidth = 1120;
+    const captureHeight = sheetEl.scrollHeight;
+    dataUrl = await toPng(sheetEl, {
+      width: captureWidth,
+      height: captureHeight,
+      pixelRatio: 2,
+      backgroundColor: '#ffffff',
+      cacheBust: true,
+    });
+  } finally {
+    sheetEl.style.width = prevWidth;
+    sheetEl.style.minWidth = prevMinWidth;
+    sheetEl.style.maxWidth = prevMaxWidth;
+  }
 
   const img = new Image();
   await new Promise<void>((resolve, reject) => {
@@ -803,12 +822,21 @@ export async function generateMacroExchangePdfBlob(sheetEl: HTMLElement): Promis
   const availW = pageW - margin * 2;
   const availH = pageH - margin * 2;
 
-  const ratio = Math.min(availW / img.width, availH / img.height);
-  const drawW = img.width * ratio;
-  const drawH = img.height * ratio;
-  const x = (pageW - drawW) / 2;
-  const y = (pageH - drawH) / 2;
+  const drawW = availW;
+  const drawH = (img.height * drawW) / img.width;
 
-  pdf.addImage(dataUrl, 'PNG', x, y, drawW, drawH, undefined, 'FAST');
+  let heightLeft = drawH;
+  let positionY = margin;
+
+  pdf.addImage(dataUrl, 'PNG', margin, positionY, drawW, drawH, undefined, 'FAST');
+  heightLeft -= availH;
+
+  while (heightLeft > 2) {
+    positionY -= availH;
+    pdf.addPage();
+    pdf.addImage(dataUrl, 'PNG', margin, positionY, drawW, drawH, undefined, 'FAST');
+    heightLeft -= availH;
+  }
+
   return pdf.output('blob');
 }
