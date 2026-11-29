@@ -211,6 +211,21 @@ export class AuthService {
     return res;
   }
 
+  public async cancelPendingJoinRequest(requestId: string): Promise<void> {
+    const sess = this.#sessionState();
+    const athleteId = sess?.avatar?.id;
+    if (!athleteId) {
+      throw new Error('Debes iniciar sesión primero.');
+    }
+    await firstValueFrom(
+      this.http.delete(`${this.KIN_URL}/join-requests/${encodeURIComponent(requestId)}`, {
+        params: { athlete_id: athleteId },
+      })
+    );
+    this.#pendingJoinRequest.set(null);
+    await this.verifyCurrentAccountAccess(false);
+  }
+
   public extractInviteToken(raw: string): string {
     const trimmed = (raw || '').trim();
     const match = trimmed.match(/\/join\/([a-zA-Z0-9_-]+)/);

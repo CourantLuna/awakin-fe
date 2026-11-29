@@ -1,18 +1,121 @@
 <div class="min-h-screen bg-awakin-base pb-24 pt-6 px-4 max-w-2xl mx-auto">
   @if (!activeKin()) {
-  <!-- Estado vacío cuando el atleta aún no pertenece a un Kin -->
-  <div class="mt-10 bg-white rounded-3xl border border-stone-200 p-8 text-center shadow-xs space-y-4">
-    <div
-      class="w-16 h-16 mx-auto rounded-3xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500">
-      <i class="pi pi-users text-2xl"></i>
+  <!-- Estado vacío + formulario para unirse a un Kin -->
+  <div class="mt-8 space-y-4">
+    <div class="bg-white rounded-3xl border border-stone-200 p-7 text-center shadow-xs space-y-5">
+      <div
+        class="w-16 h-16 mx-auto rounded-3xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-500">
+        <i class="pi pi-users text-2xl"></i>
+      </div>
+      <div class="space-y-1.5">
+        <h2 class="text-lg font-black text-stone-900 uppercase tracking-tight">Aún no perteneces a un Kin</h2>
+        <p class="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
+          Cuando tu Coach o equipo te asigne a un Kin, aquí verás el muro privado de tu tribu, mural de comidas,
+          ranking semanal, agenda y acceso directo al grupo de WhatsApp.
+        </p>
+      </div>
+
+      <div class="pt-3 border-t border-stone-100 max-w-sm mx-auto space-y-2.5 text-left">
+        <label class="block text-[11px] font-black uppercase tracking-wider text-stone-600 text-center">
+          ¿Tienes un código o enlace de invitación?
+        </label>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            [ngModel]="inviteInput()"
+            (ngModelChange)="inviteInput.set($event)"
+            (keyup.enter)="submitInviteCode()"
+            placeholder="Código o enlace (/join/...)"
+            class="flex-1 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-900/10"
+          />
+          <button
+            type="button"
+            (click)="submitInviteCode()"
+            [disabled]="!inviteInput().trim() || isClaimingInvite()"
+            class="px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-black uppercase tracking-wide flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            @if (isClaimingInvite()) {
+              <i class="pi pi-spin pi-spinner text-xs"></i>
+              <span>Uniendo...</span>
+            } @else {
+              <i class="pi pi-sign-in text-xs"></i>
+              <span>Unirme al Kin</span>
+            }
+          </button>
+        </div>
+        @if (inviteFeedback()) {
+          <p
+            class="text-xs font-bold text-center"
+            [class.text-red-600]="inviteIsError()"
+            [class.text-emerald-600]="!inviteIsError()"
+          >
+            {{ inviteFeedback() }}
+          </p>
+        }
+      </div>
     </div>
-    <div class="space-y-1.5">
-      <h2 class="text-lg font-black text-stone-900 uppercase tracking-tight">Aún no perteneces a un Kin</h2>
-      <p class="text-xs text-stone-500 max-w-xs mx-auto leading-relaxed">
-        Cuando tu Coach o equipo te asigne a un Kin, aquí verás el muro privado de tu tribu, mural de comidas,
-        ranking semanal, agenda y acceso directo al grupo de WhatsApp.
-      </p>
-    </div>
+
+    <!-- Card de Solicitud en Cola Pendiente (debajo del formulario) -->
+    @if (authService.pendingJoinRequest(); as req) {
+      <div class="bg-white rounded-3xl border border-stone-200 p-5 shadow-xs space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-black uppercase tracking-wider text-stone-500">
+            Solicitud de Ingreso al Kin
+          </span>
+          @if (req.status === 'REJECTED') {
+            <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-black uppercase">
+              No aprobada
+            </span>
+          } @else {
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black uppercase">
+              En cola pendiente
+            </span>
+          }
+        </div>
+
+        <div class="flex items-center gap-3.5 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80">
+          @if (req.kin?.team_logo_url) {
+            <img [src]="req.kin!.team_logo_url!" [alt]="req.kin?.team_name || 'Kin'"
+              class="w-12 h-12 rounded-xl object-contain bg-white border border-stone-200 p-1 shrink-0" />
+          } @else {
+            <div class="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 font-black text-base shrink-0">
+              {{ (req.kin?.team_name || 'K').slice(0, 1).toUpperCase() }}
+            </div>
+          }
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-black text-stone-900 truncate">{{ req.kin?.team_name || 'Tu Kin' }}</p>
+            @if (req.kin?.head_coach_name) {
+              <p class="text-xs font-semibold text-stone-600 truncate">Coach: {{ req.kin!.head_coach_name }}</p>
+            }
+            @if (req.created_at) {
+              <p class="text-[10px] text-stone-400 mt-0.5">Enviada el {{ req.created_at | date:'dd MMM yyyy, HH:mm' }}</p>
+            }
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button
+            type="button"
+            (click)="cancelPendingJoinRequest(req.id)"
+            [disabled]="isCancellingJoin()"
+            class="px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <i class="pi text-xs" [class.pi-spin]="isCancellingJoin()" [class.pi-spinner]="isCancellingJoin()" [class.pi-times]="!isCancellingJoin()"></i>
+            <span>{{ isCancellingJoin() ? 'Cancelando...' : 'Cancelar solicitud' }}</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="checkPendingJoinStatus()"
+            [disabled]="isCheckingJoinStatus()"
+            class="flex-1 px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <i class="pi pi-refresh text-xs" [class.pi-spin]="isCheckingJoinStatus()"></i>
+            <span>{{ isCheckingJoinStatus() ? 'Actualizando...' : 'Actualizar estado' }}</span>
+          </button>
+        </div>
+      </div>
+    }
   </div>
   } @else {
   <!-- SELECTOR DE KIN (solo visible si el coach/instructor pertenece a más de un Kin) -->

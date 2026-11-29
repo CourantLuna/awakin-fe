@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AthleteProfile, AthleteService } from '../../core/services/athlete.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import {
   KinAuthorSummary,
@@ -61,13 +62,79 @@ export interface CalendarDayCell {
 })
 export class KinCommunityComponent {
   public athleteService = inject(AthleteService);
+  public authService = inject(AuthService);
   public themeService = inject(ThemeService);
   public kinService = inject(KinService);
   private router = inject(Router);
 
+  public inviteInput = signal<string>('');
+  public isClaimingInvite = signal<boolean>(false);
+  public isCheckingJoinStatus = signal<boolean>(false);
+  public isCancellingJoin = signal<boolean>(false);
+  public inviteFeedback = signal<string | null>(null);
+  public inviteIsError = signal<boolean>(false);
+
   public activeTab = signal<KinSectionTab>('feed');
   public agendaViewMode = signal<AgendaViewMode>('month');
   public leaderboardMode = signal<LeaderboardMode>('streak');
+
+  public async submitInviteCode(): Promise<void> {
+    const raw = this.inviteInput().trim();
+    if (!raw || this.isClaimingInvite()) return;
+    this.isClaimingInvite.set(true);
+    this.inviteFeedback.set(null);
+    this.inviteIsError.set(false);
+
+    try {
+      const res = await this.authService.claimInviteToken(raw);
+      this.inviteInput.set('');
+      const athleteId = this.athleteService.currentAthlete()?.id;
+      if (athleteId) {
+        await this.athleteService.loadAthleteProfile(athleteId);
+      }
+      const statusUpper = String(res?.status || '').toUpperCase();
+      if (statusUpper === 'APPROVED' || statusUpper === 'ACTIVE' || statusUpper === 'JOINED') {
+        this.inviteFeedback.set('¡Te uniste al Kin exitosamente!');
+      } else {
+        this.inviteFeedback.set('¡Solicitud enviada! Tu ingreso quedó en cola pendiente de aprobación.');
+      }
+    } catch (err: any) {
+      this.inviteIsError.set(true);
+      this.inviteFeedback.set(err?.error?.detail || err?.message || 'Enlace o código de invitación inválido.');
+    } finally {
+      this.isClaimingInvite.set(false);
+    }
+  }
+
+  public async checkPendingJoinStatus(): Promise<void> {
+    if (this.isCheckingJoinStatus()) return;
+    this.isCheckingJoinStatus.set(true);
+    try {
+      await this.authService.verifyCurrentAccountAccess(true);
+      const athleteId = this.athleteService.currentAthlete()?.id;
+      if (athleteId) {
+        await this.athleteService.loadAthleteProfile(athleteId);
+      }
+    } finally {
+      this.isCheckingJoinStatus.set(false);
+    }
+  }
+
+  public async cancelPendingJoinRequest(requestId: string): Promise<void> {
+    if (this.isCancellingJoin()) return;
+    this.isCancellingJoin.set(true);
+    this.inviteFeedback.set(null);
+    this.inviteIsError.set(false);
+    try {
+      await this.authService.cancelPendingJoinRequest(requestId);
+      this.inviteFeedback.set('Solicitud cancelada.');
+    } catch (err: any) {
+      this.inviteIsError.set(true);
+      this.inviteFeedback.set(err?.error?.detail || err?.message || 'No se pudo cancelar la solicitud.');
+    } finally {
+      this.isCancellingJoin.set(false);
+    }
+  }
   public selectedEvent = signal<KinCalendarEvent | null>(null);
   public selectedMeal = signal<KinMealPhotoItem | null>(null);
   public selectedPost = signal<KinFeedPostItem | null>(null);
