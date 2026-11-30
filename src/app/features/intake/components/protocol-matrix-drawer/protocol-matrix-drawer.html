@@ -129,7 +129,7 @@
 
             @let dayIdx = getDayIndex(plan.id);
             @let currentDay = plan.assignments[dayIdx];
-            @let assignedMenu = getAssignedMenu(currentDay ? currentDay.menuId : null);
+            @let assignedMenu = getAssignedMenu(currentDay);
 
             <!-- Selector de Días (Tabs superiores) -->
             <div class="flex items-center justify-between gap-1 mb-3 px-1 w-full max-w-[450px] mx-auto">

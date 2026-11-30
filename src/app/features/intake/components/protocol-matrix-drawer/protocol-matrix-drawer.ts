@@ -1,7 +1,7 @@
 import { Component, input, model, signal, output, computed, inject, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MenuPlan, WeeklyTemplate, DishItem, DishIngredient, LooseIngredientItem } from '../../models/intake.models';
+import { MenuPlan, WeeklyTemplate, DayAssignment, DishItem, DishIngredient, LooseIngredientItem } from '../../models/intake.models';
 import { PrimeNGModule } from '../../../../shared/prime-ng.module';
 import { SelectModule } from 'primeng/select';
 import { PopoverModule } from 'primeng/popover';
@@ -522,9 +522,11 @@ export class ProtocolMatrixDrawer {
     });
   }
 
-  getAssignedMenu(menuId: string | null): MenuPlan | null {
-    if (!menuId) return null;
-    return this.availableMenus().find((m) => m.id === menuId) || null;
+  getAssignedMenu(assignment: DayAssignment | null | undefined): MenuPlan | null {
+    if (!assignment) return null;
+    if (assignment.menu) return assignment.menu;
+    if (!assignment.menuId) return null;
+    return this.availableMenus().find((m) => String(m.id) === String(assignment.menuId)) || null;
   }
 
   formatQuantity(quantity: number, unit?: string, mode?: string): string {

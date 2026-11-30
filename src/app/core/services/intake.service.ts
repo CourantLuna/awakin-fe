@@ -167,7 +167,11 @@ export class IntakeService {
         );
       }),
       map((menus) => {
-        this.availableMenus.set(menus);
+        this.availableMenus.update((curr) => {
+          const incomingIds = new Set(menus.map((m) => m.id));
+          const preserved = curr.filter((m) => !incomingIds.has(m.id));
+          return [...menus, ...preserved];
+        });
         try {
           localStorage.setItem('awakin_cached_menus', JSON.stringify(menus));
         } catch {}
