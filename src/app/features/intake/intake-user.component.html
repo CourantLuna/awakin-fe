@@ -931,6 +931,18 @@
             class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-bold text-stone-900 focus:outline-none focus:border-kin-primary focus:bg-white" />
         </div>
 
+        <!-- Momento del Día (Meal Type) -->
+        <div>
+          <label class="block text-[10px] font-black uppercase tracking-wider text-stone-500 mb-1">Comida /
+            Momento del Día</label>
+          <select [ngModel]="editMealType()" (ngModelChange)="editMealType.set($event)"
+            class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-bold text-stone-900 focus:outline-none focus:border-kin-primary focus:bg-white cursor-pointer">
+            @for (opt of editMealTypeOptions; track opt.value) {
+            <option [value]="opt.value">{{ opt.label }}</option>
+            }
+          </select>
+        </div>
+
         <!-- Selector Modo Manual: Ingredientes vs Macros (g) (SIN IA) -->
         <div class="grid grid-cols-2 gap-1 p-1 bg-stone-100 rounded-xl border border-stone-200">
           <button type="button" (click)="editRecordMode.set('INGREDIENTS')"

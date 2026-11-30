@@ -1571,6 +1571,16 @@ export class IntakeUserComponent implements OnInit {
   editingFoodItem = signal<FoodItem | null>(null);
   editRecordMode = signal<'INGREDIENTS' | 'MACROS'>('INGREDIENTS');
   editDishName = signal<string>('');
+  editMealType = signal<MealType>('BREAKFAST');
+  readonly editMealTypeOptions: { value: MealType; label: string }[] = [
+    { value: 'BREAKFAST', label: 'Desayuno' },
+    { value: 'SNACK_AM', label: 'Merienda AM' },
+    { value: 'LUNCH', label: 'Almuerzo' },
+    { value: 'SNACK_PM', label: 'Merienda PM' },
+    { value: 'DINNER', label: 'Cena' },
+    { value: 'SNACK_EXTRA', label: 'Merienda Extra' },
+    { value: 'DRINK', label: 'Bebidas' },
+  ];
   editNotes = signal<string>('');
   editManualProtein = signal<number | null>(null);
   editManualCarbs = signal<number | null>(null);
@@ -1667,6 +1677,7 @@ export class IntakeUserComponent implements OnInit {
     this.editingFoodItem.set(food);
     this.editRecordError.set(null);
     this.editDishName.set(rec.plato_estimado || food.name || '');
+    this.editMealType.set((rec.tipo_comida?.toUpperCase() as MealType) || food.mealType || 'SNACK_PM');
     this.editNotes.set(rec.notas || '');
     this.editManualProtein.set(Math.round((Number(rec.proteinas ?? food.protein) || 0) * 10) / 10);
     this.editManualCarbs.set(Math.round((Number(rec.carbohidratos ?? food.carbs) || 0) * 10) / 10);
@@ -1821,6 +1832,7 @@ export class IntakeUserComponent implements OnInit {
 
       const updates = {
         plato_estimado: dishName,
+        tipo_comida: this.editMealType(),
         calorias,
         proteinas,
         carbohidratos,
@@ -1840,7 +1852,15 @@ export class IntakeUserComponent implements OnInit {
       this.additionalMockFoods.update((items) =>
         items.map((item) =>
           item.id === food.id
-            ? { ...item, name: dishName, kcal: calorias, protein: proteinas, carbs: carbohidratos, fat: grasas }
+            ? {
+                ...item,
+                name: dishName,
+                mealType: this.editMealType(),
+                kcal: calorias,
+                protein: proteinas,
+                carbs: carbohidratos,
+                fat: grasas,
+              }
             : item
         )
       );
