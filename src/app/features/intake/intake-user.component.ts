@@ -988,19 +988,19 @@ export class IntakeUserComponent implements OnInit {
           const fid = `dish_${dish.dishId || dish.id}_${dish.mealType}`;
           const isLogged = this.isFoodLogged(fid);
           const rec = recordsMap[fid];
-          const useAdaptedValues = isLogged && rec?.adherencia === 'ADAPTATION';
+          const useSavedValues = isLogged && !!rec && (rec.adherencia === 'ADAPTATION' || rec.calorias != null);
           items.push({
             id: fid,
-            name: dish.name,
+            name: (useSavedValues && rec.plato_estimado) ? rec.plato_estimado : dish.name,
             emoji: determineCoverIcon(dish.name, dish.tags || [dish.mealType]),
             coverImageUrl: dish.coverImageUrl,
-            mealType: (dish.mealType?.toUpperCase() as MealType) || 'LUNCH',
+            mealType: (useSavedValues && rec.tipo_comida ? (rec.tipo_comida.toUpperCase() as MealType) : null) || (dish.mealType?.toUpperCase() as MealType) || 'LUNCH',
             portion: dish.portions || 1,
             unit: 'porción',
-            kcal: Math.round(Number(useAdaptedValues ? rec.calorias : (dish.totalCalories || 0))),
-            protein: Math.round(Number(useAdaptedValues ? rec.proteinas : (dish.totalProtein || 0))),
-            carbs: Math.round(Number(useAdaptedValues ? rec.carbohidratos : (dish.totalCarbs || 0))),
-            fat: Math.round(Number(useAdaptedValues ? rec.grasas : (dish.totalFats || 0))),
+            kcal: Math.round(Number(useSavedValues ? rec.calorias : (dish.totalCalories || 0))),
+            protein: Math.round(Number(useSavedValues ? rec.proteinas : (dish.totalProtein || 0))),
+            carbs: Math.round(Number(useSavedValues ? rec.carbohidratos : (dish.totalCarbs || 0))),
+            fat: Math.round(Number(useSavedValues ? rec.grasas : (dish.totalFats || 0))),
             isLogged,
             dishItem: dish,
           });
@@ -1012,20 +1012,20 @@ export class IntakeUserComponent implements OnInit {
           const fid = `loose_${ing.id || ing.name}_${ing.mealType}`;
           const isLogged = this.isFoodLogged(fid);
           const rec = recordsMap[fid];
-          const useAdaptedValues = isLogged && rec?.adherencia === 'ADAPTATION';
+          const useSavedValues = isLogged && !!rec && (rec.adherencia === 'ADAPTATION' || rec.calorias != null);
           const scaled = calculateLooseIngredientMacros(ing);
           items.push({
             id: fid,
-            name: ing.name,
+            name: (useSavedValues && rec.plato_estimado) ? rec.plato_estimado : ing.name,
             emoji: determineCoverIcon(ing.name, [ing.mealType]),
             coverImageUrl: (ing as any).coverImageUrl || (ing as any).imageUrl || (ing as any).foto_url || (ing as any).photo_urls?.[0] || null,
-            mealType: (ing.mealType?.toUpperCase() as MealType) || 'SNACK_PM',
+            mealType: (useSavedValues && rec.tipo_comida ? (rec.tipo_comida.toUpperCase() as MealType) : null) || (ing.mealType?.toUpperCase() as MealType) || 'SNACK_PM',
             portion: ing.quantity || 1,
             unit: ing.unit || 'g',
-            kcal: Math.round(Number(useAdaptedValues ? rec.calorias : scaled.calories)),
-            protein: Math.round(Number(useAdaptedValues ? rec.proteinas : scaled.protein)),
-            carbs: Math.round(Number(useAdaptedValues ? rec.carbohidratos : scaled.carbs)),
-            fat: Math.round(Number(useAdaptedValues ? rec.grasas : scaled.fat)),
+            kcal: Math.round(Number(useSavedValues ? rec.calorias : scaled.calories)),
+            protein: Math.round(Number(useSavedValues ? rec.proteinas : scaled.protein)),
+            carbs: Math.round(Number(useSavedValues ? rec.carbohidratos : scaled.carbs)),
+            fat: Math.round(Number(useSavedValues ? rec.grasas : scaled.fat)),
             isLogged,
           });
         }
@@ -1591,10 +1591,7 @@ export class IntakeUserComponent implements OnInit {
   editRecordError = signal<string | null>(null);
 
   canEditLoggedFood(food: FoodItem): boolean {
-    if (!food.isLogged) return false;
-    const rec = this.registeredRecords()[food.id];
-    const adh = String(rec?.adherencia || '').toUpperCase().trim();
-    return adh === 'ADAPTATION' || adh === 'FREE';
+    return Boolean(food.isLogged && this.registeredRecords()[food.id]);
   }
 
   editManualKcal = computed(() => {
@@ -1720,6 +1717,60 @@ export class IntakeUserComponent implements OnInit {
         quantity: qtyOrig,
         mode,
       });
+    }
+
+    // Fallback para platos o ingredientes sueltos planificados sin `rec.ingredientes` guardados
+    if (parsedRows.length === 0 && food.dishItem?.ingredients?.length) {
+      food.dishItem.ingredients.forEach((di, idx) => {
+        const matched = catalog.find(
+          (c) => (di.ingredient_id && c.id === di.ingredient_id) || c.name.toLowerCase() === di.name.toLowerCase()
+        );
+        const ingObj: CatalogIngredient = matched || {
+          id: di.ingredient_id || di.id || `dish_ing_${idx}`,
+          name: di.name,
+          unit: di.unit || 'g',
+          serving_size: Number(di.serving_size || 100),
+          calories: Number(di.calories || 0),
+          protein: Number(di.protein || 0),
+          carbs: Number(di.carbs || 0),
+          fats: Number(di.fats || 0),
+          unit_weight_grams: di.unit_weight_grams,
+        };
+        parsedRows.push({
+          rowId: `edit_dish_${Date.now()}_${idx}`,
+          ingredientId: ingObj.id,
+          ingredient: ingObj,
+          quantity: Number(di.quantity || 1),
+          mode: di.mode === 'portions' ? 'portions' : 'g',
+        });
+      });
+    } else if (parsedRows.length === 0 && food.id.startsWith('loose_')) {
+      const looseMatch = (this.currentDayMenu()?.looseIngredients || []).find(
+        (li) => `loose_${li.id || li.name}_${li.mealType}` === food.id
+      );
+      if (looseMatch) {
+        const matched = catalog.find(
+          (c) => (looseMatch.ingredientId && c.id === looseMatch.ingredientId) || c.name.toLowerCase() === looseMatch.name.toLowerCase()
+        );
+        const ingObj: CatalogIngredient = matched || {
+          id: looseMatch.ingredientId || looseMatch.id,
+          name: looseMatch.name,
+          unit: looseMatch.unit || 'g',
+          serving_size: Number(looseMatch.servingSize || 100),
+          calories: Number(looseMatch.calories || 0),
+          protein: Number(looseMatch.protein || 0),
+          carbs: Number(looseMatch.carbs || 0),
+          fats: Number(looseMatch.fats || 0),
+          unit_weight_grams: looseMatch.unitWeightGrams,
+        };
+        parsedRows.push({
+          rowId: `edit_loose_${Date.now()}`,
+          ingredientId: ingObj.id,
+          ingredient: ingObj,
+          quantity: Number(looseMatch.quantity || 1),
+          mode: looseMatch.mode === 'portions' ? 'portions' : 'g',
+        });
+      }
     }
 
     this.editIngredientRows.set(parsedRows);
@@ -2602,12 +2653,13 @@ export class IntakeUserComponent implements OnInit {
     return foods.flatMap((f) => {
       const sRec = recordsMap[f.id];
       const storedIngs = parseStored(sRec?.ingredientes);
+      if (storedIngs && storedIngs.length > 0) {
+        return storedIngs;
+      }
+
       const isAdaptedOrFree = !!sRec?.adherencia && sRec.adherencia !== '100';
 
       if (isAdaptedOrFree) {
-        if (storedIngs && storedIngs.length > 0) {
-          return storedIngs;
-        }
         if (hasAnyAdaptedStored) {
           return [];
         }
@@ -2806,7 +2858,7 @@ export class IntakeUserComponent implements OnInit {
 
     const dishName = isMultiSibling
       ? siblingLogged.map((f) => f.name).join(' + ')
-      : (rec?.adherencia === 'ADAPTATION' && rec?.plato_estimado ? rec.plato_estimado : food.name);
+      : (rec?.plato_estimado || food.name);
     const portionText = isMultiSibling ? `${siblingLogged.length} alimentos` : `${food.portion} ${food.unit}`;
     const totalKcal = isMultiSibling ? siblingLogged.reduce((sum, f) => sum + f.kcal, 0) : food.kcal;
     const totalP = isMultiSibling ? siblingLogged.reduce((sum, f) => sum + f.protein, 0) : food.protein;

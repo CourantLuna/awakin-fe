@@ -331,10 +331,10 @@
                       }
                     </div>
                     } @else if (currentData()?.ingredients && currentData()!.ingredients!.length > 0) {
-                    <div class="space-y-0.5 py-1 max-h-32 overflow-y-auto pr-0.5">
+                    <div class="space-y-0.5 py-1 max-h-48 overflow-y-auto pr-0.5">
                       <div class="text-[8px] font-black uppercase tracking-wider text-awakin-sun mb-1">Ingredientes
                         Principales:</div>
-                      @for (ing of currentData()?.ingredients?.slice(0, 5); track $index) {
+                      @for (ing of currentData()?.ingredients; track $index) {
                       <div
                         class="flex items-center justify-between text-[9px] text-stone-300 bg-white/5 px-1.5 py-0.5 rounded">
                         <span class="truncate pr-1">• {{ ing.nombre || ing.ingredient?.name || ing.name }}</span>
