@@ -19,7 +19,7 @@
 
 
   <!-- 2. CONTENIDO PRINCIPAL (Dashboard de Comida) -->
-  <div class="px-4 z-10 py-5 relative">
+  <div class="px-2 z-10 py-5 relative">
 
     @if (isLoading()) {
     <app-intake-loader mode="inline" class="overflow-hidden sticky" label="Cargando tus macros..."
@@ -36,89 +36,95 @@
     <div class="px-4 mt-2 relative z-10 space-y-2">
       <div class="flex flex-nowrap items-stretch gap-2.5 overflow-x-auto pb-1.5 hide-scrollbar">
         @if (hasWeeklyPlans()) {
-          <!-- 1. Plan de Menú Semanal -->
-          <button type="button" (click)="openFuelMatrix()"
-            class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
-            <div class="w-9 h-9 rounded-xl bg-kin-primary/10 border border-kin-primary/20 flex items-center justify-center text-kin-primary shrink-0">
-              <i class="pi pi-map text-sm"></i>
-            </div>
-            <div class="min-w-0">
-              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-                Plan Semanal
-              </h3>
-              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Menús y días</p>
-            </div>
-          </button>
+        <!-- 1. Plan de Menú Semanal -->
+        <button type="button" (click)="openFuelMatrix()"
+          class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
+          <div
+            class="w-9 h-9 rounded-xl bg-kin-primary/10 border border-kin-primary/20 flex items-center justify-center text-kin-primary shrink-0">
+            <i class="pi pi-map text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+              Plan Semanal
+            </h3>
+            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Menús y días</p>
+          </div>
+        </button>
 
-          <!-- 2. Menús PDF del Plan en Curso -->
-          <button type="button" (click)="exportActivePlanMenusPdf()" [disabled]="exportingActiveMenusPdf()"
-            class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer disabled:opacity-60">
-            <div class="w-9 h-9 rounded-xl bg-kin-primary/10 border border-kin-primary/20 flex items-center justify-center text-kin-primary shrink-0">
-              <i class="pi text-sm" [ngClass]="exportingActiveMenusPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
-            </div>
-            <div class="min-w-0">
-              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-                Menús PDF
-              </h3>
-              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">
-                {{ exportingActiveMenusPdf() ? 'Generando...' : 'Plan en curso' }}
-              </p>
-            </div>
-          </button>
+        <!-- 2. Menús PDF del Plan en Curso -->
+        <button type="button" (click)="exportActivePlanMenusPdf()" [disabled]="exportingActiveMenusPdf()"
+          class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer disabled:opacity-60">
+          <div
+            class="w-9 h-9 rounded-xl bg-kin-primary/10 border border-kin-primary/20 flex items-center justify-center text-kin-primary shrink-0">
+            <i class="pi text-sm" [ngClass]="exportingActiveMenusPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+              Menús PDF
+            </h3>
+            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">
+              {{ exportingActiveMenusPdf() ? 'Generando...' : 'Plan en curso' }}
+            </p>
+          </div>
+        </button>
 
-          <!-- 3. Cronograma PDF del Plan en Curso -->
-          <button type="button" (click)="exportActivePlanSchedulePdf()" [disabled]="exportingActiveSchedulePdf()"
-            class="shrink-0 min-w-[165px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer disabled:opacity-60">
-            <div class="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/70 flex items-center justify-center text-sky-600 shrink-0">
-              <i class="pi text-sm" [ngClass]="exportingActiveSchedulePdf() ? 'pi-spin pi-spinner' : 'pi-table'"></i>
-            </div>
-            <div class="min-w-0">
-              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-                Cronograma PDF
-              </h3>
-              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">
-                {{ exportingActiveSchedulePdf() ? 'Generando...' : 'Tabla semanal' }}
-              </p>
-            </div>
-          </button>
+        <!-- 3. Cronograma PDF del Plan en Curso -->
+        <button type="button" (click)="exportActivePlanSchedulePdf()" [disabled]="exportingActiveSchedulePdf()"
+          class="shrink-0 min-w-[165px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer disabled:opacity-60">
+          <div
+            class="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/70 flex items-center justify-center text-sky-600 shrink-0">
+            <i class="pi text-sm" [ngClass]="exportingActiveSchedulePdf() ? 'pi-spin pi-spinner' : 'pi-table'"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+              Cronograma PDF
+            </h3>
+            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">
+              {{ exportingActiveSchedulePdf() ? 'Generando...' : 'Tabla semanal' }}
+            </p>
+          </div>
+        </button>
 
-          <!-- 4. Lista de Compras -->
-          <button type="button" (click)="openShoppingListModal()"
-            class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
-            <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-600 shrink-0">
-              <i class="pi pi-shopping-cart text-sm"></i>
-            </div>
-            <div class="min-w-0">
-              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-                Lista Compras
-              </h3>
-              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Supermercado</p>
-            </div>
-          </button>
+        <!-- 4. Lista de Compras -->
+        <button type="button" (click)="openShoppingListModal()"
+          class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
+          <div
+            class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-600 shrink-0">
+            <i class="pi pi-shopping-cart text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+              Lista Compras
+            </h3>
+            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Supermercado</p>
+          </div>
+        </button>
         }
 
         @if (hasMacroPreferences()) {
-          <!-- 5. Tabla de Alimentos por Macros PDF -->
-          <button type="button" (click)="generateMacroExchangePdf()" [disabled]="generatingMacroPdf()"
-            class="shrink-0 min-w-[155px] bg-stone-900 border border-stone-900 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-sm hover:bg-stone-800 cursor-pointer disabled:opacity-60">
-            <div class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
-              <i class="pi text-sm" [ngClass]="generatingMacroPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
-            </div>
-            <div class="min-w-0">
-              <h3 class="text-white font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-                Tabla Macros
-              </h3>
-              <p class="text-stone-300 text-[9px] font-medium truncate mt-0.5">
-                {{ generatingMacroPdf() ? 'Generando...' : 'Crudo / Cocido' }}
-              </p>
-            </div>
-          </button>
+        <!-- 5. Tabla de Alimentos por Macros PDF -->
+        <button type="button" (click)="generateMacroExchangePdf()" [disabled]="generatingMacroPdf()"
+          class="shrink-0 min-w-[155px] bg-stone-900 border border-stone-900 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-sm hover:bg-stone-800 cursor-pointer disabled:opacity-60">
+          <div
+            class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
+            <i class="pi text-sm" [ngClass]="generatingMacroPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-white font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+              Tabla Macros
+            </h3>
+            <p class="text-stone-300 text-[9px] font-medium truncate mt-0.5">
+              {{ generatingMacroPdf() ? 'Generando...' : 'Crudo / Cocido' }}
+            </p>
+          </div>
+        </button>
         }
 
         <!-- 6. Recetario (Próximamente) -->
         <button type="button" (click)="openRecipeBookComingSoon()"
           class="shrink-0 min-w-[150px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-stone-300 cursor-pointer">
-          <div class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600 shrink-0">
+          <div
+            class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600 shrink-0">
             <i class="pi pi-book text-sm"></i>
           </div>
           <div class="min-w-0">
@@ -133,24 +139,26 @@
       </div>
 
       @if (macroPreferencesLoaded() && !hasMacroPreferences()) {
-        <div class="px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900 text-[11px] font-semibold flex items-center gap-2.5">
-          <i class="pi pi-sliders-h text-amber-600 text-xs shrink-0"></i>
-          <span>
-            Selecciona tus proteínas, carbohidratos y grasas favoritos desde <strong>Preferencias</strong> en el módulo <strong>Avatar / Perfil</strong> para habilitar tu Tabla de Macros (Crudo / Cocido).
-          </span>
-        </div>
+      <div
+        class="px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900 text-[11px] font-semibold flex items-center gap-2.5">
+        <i class="pi pi-sliders-h text-amber-600 text-xs shrink-0"></i>
+        <span>
+          Selecciona tus proteínas, carbohidratos y grasas favoritos desde <strong>Preferencias</strong> en el módulo
+          <strong>Avatar / Perfil</strong> para habilitar tu Tabla de Macros (Crudo / Cocido).
+        </span>
+      </div>
       }
 
       @if (quickActionToast()) {
-        <div class="px-3 py-2 rounded-xl bg-stone-900 text-white text-[11px] font-bold flex items-center gap-2">
-          <i class="pi pi-info-circle text-amber-400 text-xs"></i>
-          <span>{{ quickActionToast() }}</span>
-        </div>
+      <div class="px-3 py-2 rounded-xl bg-stone-900 text-white text-[11px] font-bold flex items-center gap-2">
+        <i class="pi pi-info-circle text-amber-400 text-xs"></i>
+        <span>{{ quickActionToast() }}</span>
+      </div>
       }
     </div>
 
-    <div class="mt-6 px-4">
-      <div class="flex items-center justify-between mb-4 gap-2">
+    <div class="mt-6 px-2">
+      <div class="flex items-center justify-between mb-4 gap-2 max-w-md">
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <h3 class="text-sm font-black text-stone-800 uppercase tracking-widest truncate">
@@ -212,14 +220,14 @@
         @let foods = getFoodsForMeal(mealType);
 
         <div
-          class="bg-white rounded-3xl p-5 border border-stone-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_6px_25px_rgb(0,0,0,0.06)] transition-all">
+          class="bg-white rounded-3xl p-3 max-w-md border border-stone-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:shadow-[0_6px_25px_rgb(0,0,0,0.06)] transition-all">
           <!-- Header de la Comida: Título + Macros + Icono representativo -->
           <div class="flex items-center justify-between mb-4">
             <div>
               <h3 class="text-base font-black text-stone-900 tracking-tight leading-tight">
                 {{ def.title }}
               </h3>
-              <div class="flex items-center gap-1.5 text-[11px] font-bold text-stone-400 mt-1">
+              <div class="flex items-center gap-1.5 text-[10px] font-bold text-stone-400 mt-1">
                 <span class="text-stone-700 font-extrabold flex items-center gap-1">
                   <i class="pi pi-bolt text-kin-primary text-[10px]"></i>
                   {{ totals.kcal }} kcal
@@ -608,7 +616,8 @@
               <div class="p-2 rounded-xl bg-stone-50 border border-stone-200/80 space-y-1.5">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0 flex-1">
-                    <p class="text-[11px] font-black text-stone-900 truncate leading-tight">{{ row.ingredient.name }}</p>
+                    <p class="text-[11px] font-black text-stone-900 truncate leading-tight">{{ row.ingredient.name }}
+                    </p>
                     <p class="text-[10px] text-stone-500 font-semibold tabular-nums mt-0.5">
                       <span class="text-kin-primary font-black">{{ summary.kcal }} kcal</span> ·
                       {{ summary.protein }}P · {{ summary.carbs }}C · {{ summary.fat }}G
@@ -643,7 +652,8 @@
                 </div>
               </div>
               } @empty {
-              <div class="py-6 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-200 text-center text-[11px] text-stone-500">
+              <div
+                class="py-6 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-200 text-center text-[11px] text-stone-500">
                 Busca y agrega uno o más ingredientes arriba para calcular macros y calorías exactos.
               </div>
               }
@@ -651,7 +661,8 @@
 
             <!-- Totales en vivo -->
             @let mTotals = manualIngredientsTotals();
-            <div class="pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px] font-black shrink-0">
+            <div
+              class="pt-1.5 border-t border-stone-100 flex items-center justify-between text-[10px] font-black shrink-0">
               <span class="text-kin-primary tabular-nums">{{ mTotals.kcal }} kcal</span>
               <span class="text-stone-600 tabular-nums">
                 {{ mTotals.protein }}P · {{ mTotals.carbs }}C · {{ mTotals.fat }}G
@@ -731,7 +742,8 @@
                 </button>
               </div>
 
-              @if (customCalcMode() === 'INGREDIENTS' && manualIngredientsTotals().hasValidItems && !showManualIngredientsOverlay()) {
+              @if (customCalcMode() === 'INGREDIENTS' && manualIngredientsTotals().hasValidItems &&
+              !showManualIngredientsOverlay()) {
               @let mTotals = manualIngredientsTotals();
               <button type="button" (click)="showManualIngredientsOverlay.set(true)"
                 class="px-3.5 py-1 rounded-full bg-white/95 backdrop-blur-md border border-kin-primary/40 text-[10px] font-black text-stone-800 flex items-center gap-2 shadow-md cursor-pointer hover:bg-white">
@@ -912,7 +924,8 @@
       <div class="p-4 space-y-3 overflow-y-auto flex-1">
         <!-- Nombre del Plato -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-wider text-stone-500 mb-1">Nombre del Plato</label>
+          <label class="block text-[10px] font-black uppercase tracking-wider text-stone-500 mb-1">Nombre del
+            Plato</label>
           <input type="text" [ngModel]="editDishName()" (ngModelChange)="editDishName.set($event)"
             placeholder="Ej: Bowl de pollo con arroz"
             class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs font-bold text-stone-900 focus:outline-none focus:border-kin-primary focus:bg-white" />
@@ -994,16 +1007,19 @@
               </div>
             </div>
             } @empty {
-            <div class="py-5 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-200 text-center text-[11px] text-stone-500">
+            <div
+              class="py-5 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-200 text-center text-[11px] text-stone-500">
               Agrega al menos un ingrediente arriba o cambia a la pestaña Macros (g).
             </div>
             }
           </div>
 
           @let eTotals = editIngredientsTotals();
-          <div class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between text-xs font-black">
+          <div
+            class="p-2.5 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-between text-xs font-black">
             <span class="text-kin-primary tabular-nums">{{ eTotals.kcal }} kcal</span>
-            <span class="text-stone-700 tabular-nums">{{ eTotals.protein }}P · {{ eTotals.carbs }}C · {{ eTotals.fat }}G</span>
+            <span class="text-stone-700 tabular-nums">{{ eTotals.protein }}P · {{ eTotals.carbs }}C · {{ eTotals.fat
+              }}G</span>
           </div>
         </div>
         } @else {
@@ -1011,7 +1027,8 @@
         <div class="space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="text-[10px] font-black uppercase tracking-wider text-stone-500">Macros en gramos</span>
-            <span class="text-[11px] font-black text-kin-primary bg-kin-primary/10 px-2.5 py-0.5 rounded-full tabular-nums">
+            <span
+              class="text-[11px] font-black text-kin-primary bg-kin-primary/10 px-2.5 py-0.5 rounded-full tabular-nums">
               {{ editManualKcal() }} kcal
             </span>
           </div>
@@ -1040,7 +1057,8 @@
 
         <!-- Notas -->
         <div>
-          <label class="block text-[10px] font-black uppercase tracking-wider text-stone-500 mb-1">Notas (opcional)</label>
+          <label class="block text-[10px] font-black uppercase tracking-wider text-stone-500 mb-1">Notas
+            (opcional)</label>
           <input type="text" [ngModel]="editNotes()" (ngModelChange)="editNotes.set($event)"
             placeholder="Notas del plato..."
             class="w-full bg-stone-50 border border-stone-200 rounded-xl px-3 py-2 text-xs text-stone-800 focus:outline-none focus:border-kin-primary focus:bg-white" />
@@ -1075,48 +1093,35 @@
 
   <!-- PREVIEW MODAL: Tabla de Equivalencias por Macro (PWA Mobile-friendly) -->
   @if (macroExchangePreviewHtml()) {
-    <div class="fixed inset-0 z-[120] bg-stone-950/90 backdrop-blur-xs flex flex-col">
-      <div class="flex items-center justify-between gap-2 px-3 sm:px-5 py-3 bg-stone-900 border-b border-stone-800 text-white shrink-0">
-        <button
-          type="button"
-          (click)="closeMacroExchangePreview()"
-          class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer"
-        >
-          <i class="pi pi-arrow-left text-xs"></i>
-          <span>Volver</span>
+  <div class="fixed inset-0 z-[120] bg-stone-950/90 backdrop-blur-xs flex flex-col">
+    <div
+      class="flex items-center justify-between gap-2 px-3 sm:px-5 py-3 bg-stone-900 border-b border-stone-800 text-white shrink-0">
+      <button type="button" (click)="closeMacroExchangePreview()"
+        class="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer">
+        <i class="pi pi-arrow-left text-xs"></i>
+        <span>Volver</span>
+      </button>
+
+      <span class="text-xs sm:text-sm font-black truncate px-2">Tabla de Macros</span>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" (click)="downloadMacroExchangePdf()" [disabled]="sharingMacroPdf()"
+          class="hidden sm:flex px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white text-xs font-bold items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          title="Descargar PDF">
+          <i class="pi pi-download text-xs"></i>
+          <span class="hidden sm:inline">PDF</span>
         </button>
-
-        <span class="text-xs sm:text-sm font-black truncate px-2">Tabla de Macros</span>
-
-        <div class="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            (click)="downloadMacroExchangePdf()"
-            [disabled]="sharingMacroPdf()"
-            class="hidden sm:flex px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white text-xs font-bold items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            title="Descargar PDF"
-          >
-            <i class="pi pi-download text-xs"></i>
-            <span class="hidden sm:inline">PDF</span>
-          </button>
-          <button
-            type="button"
-            (click)="shareMacroExchangePdf()"
-            [disabled]="sharingMacroPdf()"
-            class="px-3.5 py-2 rounded-xl bg-kin-primary hover:opacity-95 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <i class="pi text-xs" [class.pi-spin]="sharingMacroPdf()" [class.pi-spinner]="sharingMacroPdf()" [class.pi-share-alt]="!sharingMacroPdf()"></i>
-            <span>{{ sharingMacroPdf() ? 'Preparando...' : 'Compartir' }}</span>
-          </button>
-        </div>
+        <button type="button" (click)="shareMacroExchangePdf()" [disabled]="sharingMacroPdf()"
+          class="px-3.5 py-2 rounded-xl bg-kin-primary hover:opacity-95 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+          <i class="pi text-xs" [class.pi-spin]="sharingMacroPdf()" [class.pi-spinner]="sharingMacroPdf()"
+            [class.pi-share-alt]="!sharingMacroPdf()"></i>
+          <span>{{ sharingMacroPdf() ? 'Preparando...' : 'Compartir' }}</span>
+        </button>
       </div>
-
-      <iframe
-        #macroExchangeIframe
-        [srcdoc]="macroExchangePreviewHtml()"
-        title="Vista previa Tabla de Equivalencias por Macro"
-        class="w-full flex-1 border-0 bg-stone-100"
-      ></iframe>
     </div>
+
+    <iframe #macroExchangeIframe [srcdoc]="macroExchangePreviewHtml()"
+      title="Vista previa Tabla de Equivalencias por Macro" class="w-full flex-1 border-0 bg-stone-100"></iframe>
+  </div>
   }
 </div>
