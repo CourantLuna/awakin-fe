@@ -32,26 +32,92 @@
       (openDailyStory)="openDailySummaryStory()">
     </app-intake-scale-widget>
 
-    <!-- ACCIONES RÁPIDAS DE NUTRICIÓN -->
+    <!-- ACCIONES RÁPIDAS DE NUTRICIÓN (1 sola fila con scroll horizontal) -->
     <div class="px-4 mt-2 relative z-10 space-y-2">
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        <!-- 1. Plan de Menú Semanal -->
-        <button type="button" (click)="openFuelMatrix()"
-          class="bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
-          <div class="w-9 h-9 rounded-xl bg-kin-primary/10 border border-kin-primary/20 flex items-center justify-center text-kin-primary shrink-0">
-            <i class="pi pi-map text-sm"></i>
-          </div>
-          <div class="min-w-0">
-            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-              Plan Semanal
-            </h3>
-            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Menús y días</p>
-          </div>
-        </button>
+      <div class="flex flex-nowrap items-stretch gap-2.5 overflow-x-auto pb-1.5 hide-scrollbar">
+        @if (hasWeeklyPlans()) {
+          <!-- 1. Plan de Menú Semanal -->
+          <button type="button" (click)="openFuelMatrix()"
+            class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
+            <div class="w-9 h-9 rounded-xl bg-kin-primary/10 border border-kin-primary/20 flex items-center justify-center text-kin-primary shrink-0">
+              <i class="pi pi-map text-sm"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+                Plan Semanal
+              </h3>
+              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Menús y días</p>
+            </div>
+          </button>
 
-        <!-- 2. Recetario (Próximamente) -->
+          <!-- 2. Menús PDF del Plan en Curso -->
+          <button type="button" (click)="exportActivePlanMenusPdf()" [disabled]="exportingActiveMenusPdf()"
+            class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer disabled:opacity-60">
+            <div class="w-9 h-9 rounded-xl bg-kin-primary/10 border border-kin-primary/20 flex items-center justify-center text-kin-primary shrink-0">
+              <i class="pi text-sm" [ngClass]="exportingActiveMenusPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+                Menús PDF
+              </h3>
+              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">
+                {{ exportingActiveMenusPdf() ? 'Generando...' : 'Plan en curso' }}
+              </p>
+            </div>
+          </button>
+
+          <!-- 3. Cronograma PDF del Plan en Curso -->
+          <button type="button" (click)="exportActivePlanSchedulePdf()" [disabled]="exportingActiveSchedulePdf()"
+            class="shrink-0 min-w-[165px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer disabled:opacity-60">
+            <div class="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/70 flex items-center justify-center text-sky-600 shrink-0">
+              <i class="pi text-sm" [ngClass]="exportingActiveSchedulePdf() ? 'pi-spin pi-spinner' : 'pi-table'"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+                Cronograma PDF
+              </h3>
+              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">
+                {{ exportingActiveSchedulePdf() ? 'Generando...' : 'Tabla semanal' }}
+              </p>
+            </div>
+          </button>
+
+          <!-- 4. Lista de Compras -->
+          <button type="button" (click)="openShoppingListModal()"
+            class="shrink-0 min-w-[155px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-600 shrink-0">
+              <i class="pi pi-shopping-cart text-sm"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+                Lista Compras
+              </h3>
+              <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Supermercado</p>
+            </div>
+          </button>
+        }
+
+        @if (hasMacroPreferences()) {
+          <!-- 5. Tabla de Alimentos por Macros PDF -->
+          <button type="button" (click)="generateMacroExchangePdf()" [disabled]="generatingMacroPdf()"
+            class="shrink-0 min-w-[155px] bg-stone-900 border border-stone-900 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-sm hover:bg-stone-800 cursor-pointer disabled:opacity-60">
+            <div class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
+              <i class="pi text-sm" [ngClass]="generatingMacroPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-white font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+                Tabla Macros
+              </h3>
+              <p class="text-stone-300 text-[9px] font-medium truncate mt-0.5">
+                {{ generatingMacroPdf() ? 'Generando...' : 'Crudo / Cocido' }}
+              </p>
+            </div>
+          </button>
+        }
+
+        <!-- 6. Recetario (Próximamente) -->
         <button type="button" (click)="openRecipeBookComingSoon()"
-          class="bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-stone-300 cursor-pointer">
+          class="shrink-0 min-w-[150px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-stone-300 cursor-pointer">
           <div class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600 shrink-0">
             <i class="pi pi-book text-sm"></i>
           </div>
@@ -64,37 +130,16 @@
             <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Próximamente</p>
           </div>
         </button>
-
-        <!-- 3. Lista de Compras -->
-        <button type="button" (click)="openShoppingListModal()"
-          class="bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
-          <div class="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-600 shrink-0">
-            <i class="pi pi-shopping-cart text-sm"></i>
-          </div>
-          <div class="min-w-0">
-            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-              Lista Compras
-            </h3>
-            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Supermercado</p>
-          </div>
-        </button>
-
-        <!-- 4. Tabla de Alimentos por Macros PDF -->
-        <button type="button" (click)="generateMacroExchangePdf()" [disabled]="generatingMacroPdf()"
-          class="bg-stone-900 border border-stone-900 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-sm hover:bg-stone-800 cursor-pointer disabled:opacity-60">
-          <div class="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400 shrink-0">
-            <i class="pi text-sm" [ngClass]="generatingMacroPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
-          </div>
-          <div class="min-w-0">
-            <h3 class="text-white font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-              Tabla Macros
-            </h3>
-            <p class="text-stone-300 text-[9px] font-medium truncate mt-0.5">
-              {{ generatingMacroPdf() ? 'Generando...' : 'Crudo / Cocido' }}
-            </p>
-          </div>
-        </button>
       </div>
+
+      @if (macroPreferencesLoaded() && !hasMacroPreferences()) {
+        <div class="px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-900 text-[11px] font-semibold flex items-center gap-2.5">
+          <i class="pi pi-sliders-h text-amber-600 text-xs shrink-0"></i>
+          <span>
+            Selecciona tus proteínas, carbohidratos y grasas favoritos desde <strong>Preferencias</strong> en el módulo <strong>Avatar / Perfil</strong> para habilitar tu Tabla de Macros (Crudo / Cocido).
+          </span>
+        </div>
+      }
 
       @if (quickActionToast()) {
         <div class="px-3 py-2 rounded-xl bg-stone-900 text-white text-[11px] font-bold flex items-center gap-2">

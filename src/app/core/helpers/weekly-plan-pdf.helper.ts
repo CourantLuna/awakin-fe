@@ -618,7 +618,8 @@ export async function exportWeeklyMenusPdf(
     const totalRowW = cols * cardW + (cols - 1) * gap;
     const rowStartX = (pageW - totalRowW) / 2;
 
-    const imgH = cols >= 6 ? 27 : cols === 5 ? 32 : 38;
+    const innerWForGroup = cardW - 6;
+    const imgH = Math.min(54, Math.round(innerWForGroup * 0.96 * 10) / 10);
     const titleFontSize = cols >= 6 ? 7.8 : cols === 5 ? 8.6 : 9.5;
     const macroLabelSize = cols >= 6 ? 5.2 : cols === 5 ? 5.6 : 6;
     const macroValSize = cols >= 6 ? 7.2 : cols === 5 ? 8.0 : 8.8;
@@ -742,8 +743,8 @@ export async function exportWeeklyMenusPdf(
         const imgX = x + innerPad;
         const imgY = cardsTopY + innerPad;
 
-        // Imagen cover/collage sin distorsión o placeholder estilizado con colores del Kin
-        const cacheKey = card.coverImageUrls.join('|');
+        // Imagen cover/collage grande y sin distorsión o placeholder estilizado con colores del Kin
+        const cacheKey = `${cols}|${card.coverImageUrls.join('|')}`;
         let imgData: string | null = null;
         if (card.coverImageUrls.length > 0) {
           if (cardCollageCache.has(cacheKey)) {
@@ -752,7 +753,8 @@ export async function exportWeeklyMenusPdf(
             const imgs = card.coverImageUrls
               .map((u) => htmlImgMap.get(u))
               .filter((im): im is HTMLImageElement => Boolean(im));
-            imgData = renderCardCollagePng(imgs, 640, 380, 28);
+            const canvasH = Math.round(640 * (imgH / innerW));
+            imgData = renderCardCollagePng(imgs, 640, canvasH, 28);
             cardCollageCache.set(cacheKey, imgData);
           }
         }

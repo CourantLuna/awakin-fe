@@ -34,6 +34,7 @@ import { ShoppingListDrawer } from './components/shopping-list-drawer/shopping-l
 import { RecipeDetailsModal } from './components/recipe-details-modal/recipe-details-modal';
 import { FoodStoryModalComponent, translateMealType } from './components/food-story-modal/food-story-modal.component';
 import { buildMacroExchangeHtml, generateMacroExchangePdfBlob } from '../../core/helpers/macro-exchange-pdf.helper';
+import { exportWeeklyMenusPdf, exportWeeklyScheduleTablePdf } from '../../core/helpers/weekly-plan-pdf.helper';
 import {
   WeeklyTemplate,
   MenuPlan,
@@ -50,6 +51,7 @@ import { FormsModule } from '@angular/forms';
 import { IntakeService, determineCoverIcon } from '../../core/services/intake.service';
 import { AthleteService } from '../../core/services/athlete.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { StreakService, formatToDateKey } from '../../core/services/streak.service';
 import { IntakeTopBar } from '../../components/intake-top-bar/intake-top-bar';
 import {
@@ -496,6 +498,21 @@ export class IntakeUserComponent implements OnInit {
           if (!this.athleteService.currentNutritionProtocol()) {
             this.athleteService.loadNutritionProtocol(athleteId);
           }
+          this.athleteService.getNutritionPreferences(athleteId).subscribe({
+            next: (prefs) => {
+              const hasAll = Boolean(
+                (prefs?.favorite_proteins?.length || 0) > 0 &&
+                  (prefs?.favorite_carbs?.length || 0) > 0 &&
+                  (prefs?.favorite_fats?.length || 0) > 0,
+              );
+              this.hasMacroPreferences.set(hasAll);
+              this.macroPreferencesLoaded.set(true);
+            },
+            error: () => {
+              this.hasMacroPreferences.set(false);
+              this.macroPreferencesLoaded.set(true);
+            },
+          });
           this.loadDayRecords();
           this.loadNutritionHistory();
         });
@@ -588,7 +605,13 @@ export class IntakeUserComponent implements OnInit {
   isMatrixOpen = signal<boolean>(false);
   isShoppingListModalOpen = signal<boolean>(false);
   private sanitizer = inject(DomSanitizer);
+  private themeService = inject(ThemeService);
   generatingMacroPdf = signal<boolean>(false);
+  hasMacroPreferences = signal<boolean>(false);
+  macroPreferencesLoaded = signal<boolean>(false);
+  hasWeeklyPlans = computed(() => (this.weeklyTemplates()?.length || 0) > 0);
+  exportingActiveMenusPdf = signal<boolean>(false);
+  exportingActiveSchedulePdf = signal<boolean>(false);
   macroExchangePreviewHtml = signal<SafeHtml | null>(null);
   macroExchangePreviewFilename = signal<string>('tabla-macros.pdf');
   sharingMacroPdf = signal<boolean>(false);
@@ -602,6 +625,48 @@ export class IntakeUserComponent implements OnInit {
   openRecipeBookComingSoon() {
     this.quickActionToast.set('Recetario disponible muy pronto.');
     setTimeout(() => this.quickActionToast.set(null), 2600);
+  }
+
+  private getKinPdfBranding() {
+    const kin = this.themeService.activeKin() || this.athleteService.currentAthlete()?.kin;
+    return {
+      kinName: kin?.team_name || null,
+      kinLogoUrl: kin?.team_logo_url || null,
+      primaryColor: this.themeService.kinPrimaryColor(),
+      secondaryColor: this.themeService.kinSecondaryColor(),
+    };
+  }
+
+  async exportActivePlanMenusPdf() {
+    const plan = this.activeWeeklyPlan();
+    if (!plan) {
+      this.quickActionToast.set('No hay un plan semanal en curso disponible.');
+      setTimeout(() => this.quickActionToast.set(null), 2600);
+      return;
+    }
+    if (this.exportingActiveMenusPdf()) return;
+    this.exportingActiveMenusPdf.set(true);
+    try {
+      await exportWeeklyMenusPdf(plan, this.availableMenus(), this.getKinPdfBranding());
+    } finally {
+      this.exportingActiveMenusPdf.set(false);
+    }
+  }
+
+  async exportActivePlanSchedulePdf() {
+    const plan = this.activeWeeklyPlan();
+    if (!plan) {
+      this.quickActionToast.set('No hay un plan semanal en curso disponible.');
+      setTimeout(() => this.quickActionToast.set(null), 2600);
+      return;
+    }
+    if (this.exportingActiveSchedulePdf()) return;
+    this.exportingActiveSchedulePdf.set(true);
+    try {
+      await exportWeeklyScheduleTablePdf(plan, this.availableMenus(), this.getKinPdfBranding());
+    } finally {
+      this.exportingActiveSchedulePdf.set(false);
+    }
   }
 
   async generateMacroExchangePdf() {
