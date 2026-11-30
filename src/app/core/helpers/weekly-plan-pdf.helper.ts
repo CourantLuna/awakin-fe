@@ -68,7 +68,7 @@ interface MealCardData {
   mealType: string;
   mealLabel: string;
   title: string;
-  coverImageUrl: string | null;
+  coverImageUrls: string[];
   protein: number;
   carbs: number;
   fats: number;
@@ -141,59 +141,70 @@ function buildMealCards(menu: MenuPlan): MealCardData[] {
     const dishes = (menu.dishes || []).filter((d) => d.mealType === mType);
     const loose = (menu.looseIngredients || []).filter((li) => li.mealType === mType);
 
+    if (dishes.length === 0 && loose.length === 0) continue;
+
+    let totalKcal = 0;
+    let totalP = 0;
+    let totalC = 0;
+    let totalF = 0;
+    let totalWeight = 0;
+    let maxSatiety = 0;
+    const ingRows: { name: string; qtyText: string }[] = [];
+    const coverUrls: string[] = [];
+
     for (const dish of dishes) {
       const m = getDishMacros(dish);
-      cards.push({
-        mealType: mType,
-        mealLabel: MEAL_LABELS[mType] || mType,
-        title: dish.name || 'Platillo',
-        coverImageUrl: dish.coverImageUrl || null,
-        protein: m.p,
-        carbs: m.c,
-        fats: m.f,
-        calories: m.kcal,
-        weightGrams: Math.round(Number(dish.totalWeightGrams || 0)),
-        satietyIndex: Number(dish.satietyIndex || 0),
-        ingredients: (dish.ingredients || []).map((ing) => ({
+      totalKcal += m.kcal;
+      totalP += m.p;
+      totalC += m.c;
+      totalF += m.f;
+      totalWeight += Math.round(Number(dish.totalWeightGrams || 0));
+      maxSatiety = Math.max(maxSatiety, Number(dish.satietyIndex || 0));
+      if (dish.coverImageUrl && !coverUrls.includes(dish.coverImageUrl)) {
+        coverUrls.push(dish.coverImageUrl);
+      }
+      for (const ing of dish.ingredients || []) {
+        ingRows.push({
           name: ing.name,
           qtyText: formatQuantity(ing.quantity, ing.unit, ing.mode),
-        })),
-      });
-    }
-
-    if (loose.length > 0) {
-      let lKcal = 0;
-      let lP = 0;
-      let lC = 0;
-      let lF = 0;
-      const ingRows: { name: string; qtyText: string }[] = [];
-
-      for (const li of loose) {
-        const m = calculateLooseIngredientMacros(li);
-        lKcal += m.calories;
-        lP += m.protein;
-        lC += m.carbs;
-        lF += m.fat;
-        ingRows.push({
-          name: li.name,
-          qtyText: formatQuantity(li.quantity, li.unit, li.mode),
         });
       }
+    }
 
-      cards.push({
-        mealType: mType,
-        mealLabel: MEAL_LABELS[mType] || mType,
-        title: `Ingredientes - ${MEAL_LABELS[mType] || mType}`,
-        coverImageUrl: null,
-        protein: Math.round(lP),
-        carbs: Math.round(lC),
-        fats: Math.round(lF),
-        calories: Math.round(lKcal),
-        weightGrams: 0,
-        satietyIndex: 0,
-        ingredients: ingRows,
+    for (const li of loose) {
+      const m = calculateLooseIngredientMacros(li);
+      totalKcal += m.calories;
+      totalP += m.protein;
+      totalC += m.carbs;
+      totalF += m.fat;
+      const liUrl = (li as any).coverImageUrl || (li as any).photo_urls?.[0] || null;
+      if (liUrl && !coverUrls.includes(liUrl)) {
+        coverUrls.push(liUrl);
+      }
+      ingRows.push({
+        name: li.name,
+        qtyText: formatQuantity(li.quantity, li.unit, li.mode),
       });
     }
+
+    const title =
+      dishes.length > 0
+        ? dishes.map((d) => d.name || 'Platillo').join(' + ')
+        : `Ingredientes - ${MEAL_LABELS[mType] || mType}`;
+
+    cards.push({
+      mealType: mType,
+      mealLabel: MEAL_LABELS[mType] || mType,
+      title,
+      coverImageUrls: coverUrls,
+      protein: Math.round(totalP),
+      carbs: Math.round(totalC),
+      fats: Math.round(totalF),
+      calories: Math.round(totalKcal),
+      weightGrams: totalWeight,
+      satietyIndex: maxSatiety,
+      ingredients: ingRows,
+    });
   }
 
   return cards;
@@ -324,6 +335,149 @@ async function renderCoverImagePng(
   }
 }
 
+function drawCoverToCtx(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+): void {
+  const imgRatio = img.naturalWidth / img.naturalHeight;
+  const targetRatio = dw / dh;
+  let sx = 0;
+  let sy = 0;
+  let sw = img.naturalWidth;
+  let sh = img.naturalHeight;
+
+  if (imgRatio > targetRatio) {
+    sw = img.naturalHeight * targetRatio;
+    sx = (img.naturalWidth - sw) / 2;
+  } else {
+    sh = img.naturalWidth / targetRatio;
+    sy = (img.naturalHeight - sh) / 2;
+  }
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+}
+
+/**
+ * Renderiza el fondo completo de una celda de la tabla con 1 o más fotos en collage (object-fit: cover)
+ * más un overlay oscuro para garantizar legibilidad del texto blanco encima.
+ */
+function renderCellCollageBgPng(
+  images: HTMLImageElement[],
+  widthPx = 360,
+  heightPx = 260,
+): string | null {
+  if (!images || images.length === 0 || typeof document === 'undefined') return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = widthPx;
+    canvas.height = heightPx;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const list = images.slice(0, 4);
+    if (list.length === 1) {
+      drawCoverToCtx(ctx, list[0], 0, 0, widthPx, heightPx);
+    } else if (list.length === 2) {
+      const halfW = widthPx / 2;
+      drawCoverToCtx(ctx, list[0], 0, 0, halfW, heightPx);
+      drawCoverToCtx(ctx, list[1], halfW, 0, halfW, heightPx);
+    } else if (list.length === 3) {
+      const halfW = widthPx / 2;
+      const halfH = heightPx / 2;
+      drawCoverToCtx(ctx, list[0], 0, 0, halfW, heightPx);
+      drawCoverToCtx(ctx, list[1], halfW, 0, halfW, halfH);
+      drawCoverToCtx(ctx, list[2], halfW, halfH, halfW, halfH);
+    } else {
+      const halfW = widthPx / 2;
+      const halfH = heightPx / 2;
+      drawCoverToCtx(ctx, list[0], 0, 0, halfW, halfH);
+      drawCoverToCtx(ctx, list[1], halfW, 0, halfW, halfH);
+      drawCoverToCtx(ctx, list[2], 0, halfH, halfW, halfH);
+      drawCoverToCtx(ctx, list[3], halfW, halfH, halfW, halfH);
+    }
+
+    // Overlay oscuro elegante para contraste del texto
+    const grad = ctx.createLinearGradient(0, 0, 0, heightPx);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.55)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0.45)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, widthPx, heightPx);
+
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Renderiza 1 o más fotos en collage con object-fit: cover y esquinas redondeadas transparentes en PNG (para tarjetas de menú).
+ */
+function renderCardCollagePng(
+  images: HTMLImageElement[],
+  widthPx = 640,
+  heightPx = 380,
+  radiusPx = 28,
+): string | null {
+  if (!images || images.length === 0 || typeof document === 'undefined') return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = widthPx;
+    canvas.height = heightPx;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.clearRect(0, 0, widthPx, heightPx);
+    ctx.beginPath();
+    ctx.moveTo(radiusPx, 0);
+    ctx.lineTo(widthPx - radiusPx, 0);
+    ctx.quadraticCurveTo(widthPx, 0, widthPx, radiusPx);
+    ctx.lineTo(widthPx, heightPx - radiusPx);
+    ctx.quadraticCurveTo(widthPx, heightPx, widthPx - radiusPx, heightPx);
+    ctx.lineTo(radiusPx, heightPx);
+    ctx.quadraticCurveTo(0, heightPx, 0, heightPx - radiusPx);
+    ctx.lineTo(0, radiusPx);
+    ctx.quadraticCurveTo(0, 0, radiusPx, 0);
+    ctx.closePath();
+    ctx.clip();
+
+    const list = images.slice(0, 4);
+    const gapPx = 4;
+    if (list.length === 1) {
+      drawCoverToCtx(ctx, list[0], 0, 0, widthPx, heightPx);
+    } else if (list.length === 2) {
+      const halfW = (widthPx - gapPx) / 2;
+      drawCoverToCtx(ctx, list[0], 0, 0, halfW, heightPx);
+      drawCoverToCtx(ctx, list[1], halfW + gapPx, 0, halfW, heightPx);
+    } else if (list.length === 3) {
+      const halfW = (widthPx - gapPx) / 2;
+      const halfH = (heightPx - gapPx) / 2;
+      drawCoverToCtx(ctx, list[0], 0, 0, halfW, heightPx);
+      drawCoverToCtx(ctx, list[1], halfW + gapPx, 0, halfW, halfH);
+      drawCoverToCtx(ctx, list[2], halfW + gapPx, halfH + gapPx, halfW, halfH);
+    } else {
+      const halfW = (widthPx - gapPx) / 2;
+      const halfH = (heightPx - gapPx) / 2;
+      drawCoverToCtx(ctx, list[0], 0, 0, halfW, halfH);
+      drawCoverToCtx(ctx, list[1], halfW + gapPx, 0, halfW, halfH);
+      drawCoverToCtx(ctx, list[2], 0, halfH + gapPx, halfW, halfH);
+      drawCoverToCtx(ctx, list[3], halfW + gapPx, halfH + gapPx, halfW, halfH);
+    }
+
+    const grad = ctx.createLinearGradient(0, 0, 0, heightPx * 0.45);
+    grad.addColorStop(0, 'rgba(15, 23, 42, 0.28)');
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, widthPx, heightPx * 0.45);
+
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Carga un logo preservando su relación de aspecto y transparencia PNG (sin recortar ni poner fondo).
  */
@@ -436,32 +590,42 @@ export async function exportWeeklyMenusPdf(
 
   // Cargar logos e imágenes en paralelo
   const uniqueUrls = Array.from(
-    new Set(
-      groups
-        .flatMap((g) => g.cards.map((c) => c.coverImageUrl))
-        .filter((u): u is string => Boolean(u)),
-    ),
+    new Set(groups.flatMap((g) => g.cards.flatMap((c) => c.coverImageUrls))),
   );
 
-  const [kinLogo, awakinLogo, ...coverResults] = await Promise.all([
+  const [kinLogo, awakinLogo, ...loadedImgs] = await Promise.all([
     loadContainLogoPng(branding?.kinLogoUrl),
     loadContainLogoPng('/icons/intake-active.png'),
-    ...uniqueUrls.map(async (url) => [url, await renderCoverImagePng(url, 640, 380, 28)] as const),
+    ...uniqueUrls.map(async (url) => [url, await loadHtmlImage(url)] as const),
   ]);
 
-  const imageMap = new Map<string, string | null>(coverResults);
+  const htmlImgMap = new Map<string, HTMLImageElement | null>(loadedImgs);
+  const cardCollageCache = new Map<string, string | null>();
 
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth(); // 297
   const pageH = doc.internal.pageSize.getHeight(); // 210
   const marginX = 11;
-  const cols = 4;
-  const gap = 5.5;
-  const cardW = (pageW - marginX * 2 - gap * (cols - 1)) / cols; // ~64.6mm
+  const usableW = pageW - marginX * 2;
 
   let isFirstPage = true;
 
   for (const group of groups) {
+    const cols = Math.min(Math.max(1, group.cards.length), 7);
+    const gap = cols >= 6 ? 3.2 : cols === 5 ? 4.2 : 5.5;
+    const rawCardW = (usableW - gap * (cols - 1)) / cols;
+    const cardW = cols <= 3 ? Math.min(rawCardW, 74) : rawCardW;
+    const totalRowW = cols * cardW + (cols - 1) * gap;
+    const rowStartX = (pageW - totalRowW) / 2;
+
+    const imgH = cols >= 6 ? 27 : cols === 5 ? 32 : 38;
+    const titleFontSize = cols >= 6 ? 7.8 : cols === 5 ? 8.6 : 9.5;
+    const macroLabelSize = cols >= 6 ? 5.2 : cols === 5 ? 5.6 : 6;
+    const macroValSize = cols >= 6 ? 7.2 : cols === 5 ? 8.0 : 8.8;
+    const ingFontSize = cols >= 6 ? 6.2 : cols === 5 ? 6.8 : 7.5;
+    const ingStepSingle = cols >= 6 ? 4.1 : cols === 5 ? 4.4 : 4.8;
+    const ingStepDouble = cols >= 6 ? 6.4 : cols === 5 ? 6.8 : 7.2;
+
     for (let start = 0; start < group.cards.length; start += cols) {
       if (!isFirstPage) {
         doc.addPage('a4', 'landscape');
@@ -469,6 +633,8 @@ export async function exportWeeklyMenusPdf(
       isFirstPage = false;
 
       const slice = group.cards.slice(start, start + cols);
+      const sliceRowW = slice.length * cardW + Math.max(0, slice.length - 1) * gap;
+      const sliceStartX = slice.length === cols ? rowStartX : (pageW - sliceRowW) / 2;
 
       // Fondo tintado suave con colores del Kin
       doc.setFillColor(bgTint[0], bgTint[1], bgTint[2]);
@@ -554,14 +720,13 @@ export async function exportWeeklyMenusPdf(
         { align: 'center' },
       );
 
-      // Grid de tarjetas de comida (hasta 4 columnas)
+      // Grid de tarjetas de comida (columnas dinámicas para caber en 1 slide)
       const cardsTopY = headerY + headerH + 5;
       const cardBottomY = pageH - 10;
       const cardH = cardBottomY - cardsTopY;
-      const imgH = 38;
 
       slice.forEach((card, idx) => {
-        const x = marginX + idx * (cardW + gap);
+        const x = sliceStartX + idx * (cardW + gap);
 
         // Sombra sutil
         doc.setFillColor(226, 232, 240);
@@ -577,8 +742,20 @@ export async function exportWeeklyMenusPdf(
         const imgX = x + innerPad;
         const imgY = cardsTopY + innerPad;
 
-        // Imagen cover sin distorsión o placeholder estilizado con colores del Kin
-        const imgData = card.coverImageUrl ? imageMap.get(card.coverImageUrl) : null;
+        // Imagen cover/collage sin distorsión o placeholder estilizado con colores del Kin
+        const cacheKey = card.coverImageUrls.join('|');
+        let imgData: string | null = null;
+        if (card.coverImageUrls.length > 0) {
+          if (cardCollageCache.has(cacheKey)) {
+            imgData = cardCollageCache.get(cacheKey) || null;
+          } else {
+            const imgs = card.coverImageUrls
+              .map((u) => htmlImgMap.get(u))
+              .filter((im): im is HTMLImageElement => Boolean(im));
+            imgData = renderCardCollagePng(imgs, 640, 380, 28);
+            cardCollageCache.set(cacheKey, imgData);
+          }
+        }
         if (imgData) {
           doc.addImage(imgData, 'PNG', imgX, imgY, innerW, imgH);
         } else {
@@ -615,16 +792,16 @@ export async function exportWeeklyMenusPdf(
         doc.text(card.mealLabel, imgX + 2.5 + badgeW / 2, imgY + 6.1, { align: 'center' });
 
         // Título del platillo
-        let curY = imgY + imgH + 4.5;
+        let curY = imgY + imgH + 4.2;
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(9.5);
+        doc.setFontSize(titleFontSize);
         doc.setTextColor(15, 23, 42);
         const titleLines = doc.splitTextToSize(card.title, innerW).slice(0, 2);
         doc.text(titleLines, imgX + innerW / 2, curY, { align: 'center' });
-        curY += 9.5;
+        curY += cols >= 5 ? 8.5 : 9.5;
 
         // Caja de macros (PROT | CARB | GRAS | KCAL)
-        const macroBoxH = 13.5;
+        const macroBoxH = cols >= 6 ? 12 : 13.5;
         doc.setFillColor(248, 250, 252);
         doc.setDrawColor(226, 232, 240);
         doc.roundedRect(imgX, curY, innerW, macroBoxH, 2.5, 2.5, 'FD');
@@ -643,25 +820,25 @@ export async function exportWeeklyMenusPdf(
           }
           const cx = imgX + mIdx * colW + colW / 2;
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(6);
+          doc.setFontSize(macroLabelSize);
           doc.setTextColor(148, 163, 184);
-          doc.text(mc.label, cx, curY + 4.5, { align: 'center' });
+          doc.text(mc.label, cx, curY + 4.3, { align: 'center' });
 
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(8.8);
+          doc.setFontSize(macroValSize);
           doc.setTextColor(mc.color[0], mc.color[1], mc.color[2]);
-          doc.text(mc.val, cx, curY + 10.5, { align: 'center' });
+          doc.text(mc.val, cx, curY + (cols >= 6 ? 9.5 : 10.5), { align: 'center' });
         });
 
         curY += macroBoxH + 3.5;
 
         // Subtítulo Ingredientes
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.8);
+        doc.setFontSize(cols >= 6 ? 6.2 : 6.8);
         doc.setTextColor(primary[0], primary[1], primary[2]);
         doc.text('INGREDIENTES', imgX, curY);
         doc.setDrawColor(softPrimary[0], softPrimary[1], softPrimary[2]);
-        doc.line(imgX + 20, curY - 1, imgX + innerW, curY - 1);
+        doc.line(imgX + (cols >= 6 ? 18 : 20), curY - 1, imgX + innerW, curY - 1);
         curY += 4.2;
 
         // Lista de ingredientes limpia
@@ -671,18 +848,18 @@ export async function exportWeeklyMenusPdf(
           if (curY > maxIngY) break;
 
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(7.5);
+          doc.setFontSize(ingFontSize);
           doc.setTextColor(15, 23, 42);
-          const qtyW = doc.getTextWidth(ing.qtyText) + 2;
+          const qtyW = doc.getTextWidth(ing.qtyText) + 1.5;
           doc.text(ing.qtyText, imgX + innerW, curY, { align: 'right' });
 
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(7.5);
+          doc.setFontSize(ingFontSize);
           doc.setTextColor(51, 65, 85);
-          const nameLines = doc.splitTextToSize(ing.name, innerW - qtyW - 2).slice(0, 2);
+          const nameLines = doc.splitTextToSize(ing.name, innerW - qtyW - 1.5).slice(0, 2);
           doc.text(nameLines, imgX, curY);
 
-          const step = nameLines.length > 1 ? 7.2 : 4.8;
+          const step = nameLines.length > 1 ? ingStepDouble : ingStepSingle;
           if (iIdx < card.ingredients.length - 1 && curY + step < maxIngY) {
             doc.setDrawColor(241, 245, 249);
             doc.line(imgX, curY + step - 2.3, imgX + innerW, curY + step - 2.3);
@@ -727,10 +904,18 @@ export async function exportWeeklyScheduleTablePdf(
   const softPrimary = mixWithWhite(primary, 0.85);
   const kinName = (branding?.kinName || '').trim();
 
-  const [kinLogo, awakinLogo] = await Promise.all([
+  const uniqueCoverUrls = Array.from(
+    new Set(summaries.flatMap((d) => d.cards.flatMap((c) => c.coverImageUrls))),
+  );
+
+  const [kinLogo, awakinLogo, ...loadedImgs] = await Promise.all([
     loadContainLogoPng(branding?.kinLogoUrl),
     loadContainLogoPng('/icons/intake-active.png'),
+    ...uniqueCoverUrls.map(async (url) => [url, await loadHtmlImage(url)] as const),
   ]);
+
+  const htmlImgMap = new Map<string, HTMLImageElement | null>(loadedImgs);
+  const collageCache = new Map<string, string | null>();
 
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const pageW = doc.internal.pageSize.getWidth(); // 297
@@ -819,11 +1004,33 @@ export async function exportWeeklyScheduleTablePdf(
 
     for (let dIdx = 0; dIdx < 7; dIdx++) {
       const x = marginX + mealColW + dIdx * dayColW;
-      doc.setFillColor(255, 255, 255);
-      doc.setDrawColor(226, 232, 240);
-      doc.rect(x, curY, dayColW, rowH, 'FD');
-
       const dayCards = summaries[dIdx].cards.filter((c) => c.mealType === mType);
+
+      const cellUrls = dayCards.flatMap((c) => c.coverImageUrls);
+      const cacheKey = cellUrls.join('|');
+      let cellBgData: string | null = null;
+      if (cellUrls.length > 0) {
+        if (collageCache.has(cacheKey)) {
+          cellBgData = collageCache.get(cacheKey) || null;
+        } else {
+          const imgs = cellUrls
+            .map((u) => htmlImgMap.get(u))
+            .filter((im): im is HTMLImageElement => Boolean(im));
+          cellBgData = renderCellCollageBgPng(imgs, 360, Math.round(rowH * 10));
+          collageCache.set(cacheKey, cellBgData);
+        }
+      }
+
+      if (cellBgData) {
+        doc.addImage(cellBgData, 'JPEG', x, curY, dayColW, rowH);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(x, curY, dayColW, rowH, 'S');
+      } else {
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(226, 232, 240);
+        doc.rect(x, curY, dayColW, rowH, 'FD');
+      }
+
       if (dayCards.length === 0) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
@@ -832,13 +1039,18 @@ export async function exportWeeklyScheduleTablePdf(
         continue;
       }
 
+      const hasPhotoBg = Boolean(cellBgData);
       let ty = curY + 4;
       const maxCellY = curY + rowH - 2;
       for (const card of dayCards) {
         if (ty > maxCellY) break;
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(6.8);
-        doc.setTextColor(15, 23, 42);
+        if (hasPhotoBg) {
+          doc.setTextColor(255, 255, 255);
+        } else {
+          doc.setTextColor(15, 23, 42);
+        }
         const titleLines = doc.splitTextToSize(card.title, dayColW - 3).slice(0, 2);
         doc.text(titleLines, x + 1.5, ty);
         ty += titleLines.length * 3 + 0.5;
@@ -846,7 +1058,11 @@ export async function exportWeeklyScheduleTablePdf(
         if (ty <= maxCellY) {
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(6);
-          doc.setTextColor(primary[0], primary[1], primary[2]);
+          if (hasPhotoBg) {
+            doc.setTextColor(253, 224, 71); // amarillo brillante legible sobre overlay oscuro
+          } else {
+            doc.setTextColor(primary[0], primary[1], primary[2]);
+          }
           doc.text(
             `${card.calories} kcal • ${card.protein}P/${card.carbs}C/${card.fats}G`,
             x + 1.5,
@@ -855,15 +1071,19 @@ export async function exportWeeklyScheduleTablePdf(
           ty += 3.2;
         }
 
-        for (const ing of card.ingredients.slice(0, 4)) {
+        for (const ing of card.ingredients) {
           if (ty > maxCellY) break;
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(5.7);
-          doc.setTextColor(71, 85, 105);
+          doc.setFontSize(card.ingredients.length > 6 ? 5.3 : 5.7);
+          if (hasPhotoBg) {
+            doc.setTextColor(241, 245, 249);
+          } else {
+            doc.setTextColor(71, 85, 105);
+          }
           const line = `• ${ing.name} (${ing.qtyText})`;
           const clipped = doc.splitTextToSize(line, dayColW - 3)[0];
           doc.text(clipped, x + 1.5, ty);
-          ty += 2.7;
+          ty += card.ingredients.length > 6 ? 2.35 : 2.65;
         }
         ty += 1;
       }
