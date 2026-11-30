@@ -28,6 +28,7 @@ import {
   WeekCalendarHeaderComponent,
 } from '../../components/week-calendar/week-calendar-header.component';
 import { IntakeScaleWidgetComponent } from './components/intake-scale-widget/intake-scale-widget';
+import { calculateLooseIngredientMacros } from '../../core/helpers/nutrition-optimizer';
 import { ProtocolMatrixDrawer } from './components/protocol-matrix-drawer/protocol-matrix-drawer';
 import { ShoppingListDrawer } from './components/shopping-list-drawer/shopping-list-drawer';
 import { RecipeDetailsModal } from './components/recipe-details-modal/recipe-details-modal';
@@ -947,6 +948,7 @@ export class IntakeUserComponent implements OnInit {
           const isLogged = this.isFoodLogged(fid);
           const rec = recordsMap[fid];
           const useAdaptedValues = isLogged && rec?.adherencia === 'ADAPTATION';
+          const scaled = calculateLooseIngredientMacros(ing);
           items.push({
             id: fid,
             name: ing.name,
@@ -955,10 +957,10 @@ export class IntakeUserComponent implements OnInit {
             mealType: (ing.mealType?.toUpperCase() as MealType) || 'SNACK_PM',
             portion: ing.quantity || 1,
             unit: ing.unit || 'g',
-            kcal: Math.round(Number(useAdaptedValues ? rec.calorias : (ing.calories || 0))),
-            protein: Math.round(Number(useAdaptedValues ? rec.proteinas : (ing.protein || 0))),
-            carbs: Math.round(Number(useAdaptedValues ? rec.carbohidratos : (ing.carbs || 0))),
-            fat: Math.round(Number(useAdaptedValues ? rec.grasas : (ing.fats || 0))),
+            kcal: Math.round(Number(useAdaptedValues ? rec.calorias : scaled.calories)),
+            protein: Math.round(Number(useAdaptedValues ? rec.proteinas : scaled.protein)),
+            carbs: Math.round(Number(useAdaptedValues ? rec.carbohidratos : scaled.carbs)),
+            fat: Math.round(Number(useAdaptedValues ? rec.grasas : scaled.fat)),
             isLogged,
           });
         }

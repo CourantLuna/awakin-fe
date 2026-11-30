@@ -1,4 +1,4 @@
-import { Component, input, computed, ViewChild, ElementRef, signal, effect } from '@angular/core';
+import { Component, input, computed, ElementRef, signal, effect, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { KinInfo } from '../../../../core/services/athlete.service';
 
@@ -61,7 +61,7 @@ export class IntakeProgressWidgetComponent {
     });
   }
 
-  @ViewChild('trackPath') trackPath!: ElementRef<SVGPathElement>;
+  trackPath = viewChild<ElementRef<SVGPathElement>>('trackPath');
 
   maxLimit = computed(() => {
     const maxlimitProtocol: Record<string, number> = {
@@ -92,9 +92,10 @@ export class IntakeProgressWidgetComponent {
    * Mantiene verticalidad absoluta (0 grados).
    */
   getMarkerTransform(value: number) {
-    if (!this.trackPath) return 'translate(0 0)';
+    const trackRef = this.trackPath();
+    if (!trackRef) return 'translate(0 0)';
 
-    const path = this.trackPath.nativeElement;
+    const path = trackRef.nativeElement;
     const totalLength = path.getTotalLength();
 
     // Calculamos la distancia basada en el valor actual vs el límite máximo

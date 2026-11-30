@@ -29,7 +29,7 @@ export class PwaUpdateService {
   private lastCheckAt = 0;
 
   constructor() {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !this.swUpdate?.isEnabled) return;
 
     this.listenToServiceWorkerEvents();
     this.setupUpdateListeners();
@@ -40,7 +40,7 @@ export class PwaUpdateService {
    * Fuerza una verificación inmediata contra el Service Worker y el manifiesto fresco del servidor
    */
   public async checkForUpdates(force = false): Promise<void> {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !this.swUpdate?.isEnabled) return;
     if (this.updateAvailable() || this.isChecking) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 

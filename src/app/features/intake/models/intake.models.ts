@@ -76,6 +76,8 @@ export interface LooseIngredientItem {
   protein: number;
   carbs: number;
   fats: number;
+  servingSize?: number;
+  unitWeightGrams?: number;
   sourceClassification?: string;
 }
 

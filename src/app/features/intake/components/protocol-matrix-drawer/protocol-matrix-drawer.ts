@@ -1,4 +1,4 @@
-import { Component, input, model, signal, output, computed, inject } from '@angular/core';
+import { Component, input, model, signal, output, computed, inject, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MenuPlan, WeeklyTemplate, DishItem, DishIngredient, LooseIngredientItem } from '../../models/intake.models';
@@ -7,7 +7,9 @@ import { SelectModule } from 'primeng/select';
 import { PopoverModule } from 'primeng/popover';
 import { IntakeService } from '../../../../core/services/intake.service';
 import { AthleteService } from '../../../../core/services/athlete.service';
-import { formatQuantity, toFraction } from '../../../../core/helpers/nutrition-optimizer';
+import { ThemeService } from '../../../../core/services/theme.service';
+import { calculateLooseIngredientMacros, formatQuantity, toFraction } from '../../../../core/helpers/nutrition-optimizer';
+import { exportWeeklyMenusPdf, exportWeeklyScheduleTablePdf } from '../../../../core/helpers/weekly-plan-pdf.helper';
 import { RecipeDetailsModal } from '../recipe-details-modal/recipe-details-modal';
 
 @Component({
@@ -20,6 +22,7 @@ import { RecipeDetailsModal } from '../recipe-details-modal/recipe-details-modal
 export class ProtocolMatrixDrawer {
   private intakeService = inject(IntakeService);
   private athleteService = inject(AthleteService);
+  private themeService = inject(ThemeService);
 
   isOpen = model<boolean>(false);
   athleteId = input<string | null>(null);
@@ -36,8 +39,62 @@ export class ProtocolMatrixDrawer {
   onSavePlan = output<WeeklyTemplate[]>();
 
   isSaving = signal<boolean>(false);
+  isExportingPdf = signal<string | null>(null);
+  expandedPlanIds = signal<string[]>([]);
   openDropdownKey = signal<string | null>(null);
   canAddMore = computed(() => this.weeklyTemplates().length < this.maxTemplates());
+
+  constructor() {
+    effect(() => {
+      const open = this.isOpen();
+      const plans = this.weeklyTemplates();
+      const activeId = this.activeTemplateId();
+      if (!plans || plans.length === 0) {
+        untracked(() => this.expandedPlanIds.set([]));
+        return;
+      }
+      if (open || untracked(() => this.expandedPlanIds().length === 0)) {
+        const running =
+          plans.find((p) => this.isPlanRunningThisWeek(p)) ||
+          (activeId ? plans.find((p) => p.id === activeId) : undefined) ||
+          plans.find((p) => p.isActive) ||
+          plans[0];
+        untracked(() => this.expandedPlanIds.set(running ? [running.id] : []));
+      }
+    });
+  }
+
+  private getKinBranding() {
+    const kin = this.themeService.activeKin() || this.athleteService.currentAthlete()?.kin;
+    return {
+      kinName: kin?.team_name || null,
+      kinLogoUrl: kin?.team_logo_url || null,
+      primaryColor: this.themeService.kinPrimaryColor(),
+      secondaryColor: this.themeService.kinSecondaryColor(),
+    };
+  }
+
+  async exportMenusPdf(plan: WeeklyTemplate, event?: Event) {
+    if (event) event.stopPropagation();
+    if (this.isExportingPdf()) return;
+    this.isExportingPdf.set(`menus_${plan.id}`);
+    try {
+      await exportWeeklyMenusPdf(plan, this.availableMenus(), this.getKinBranding());
+    } finally {
+      this.isExportingPdf.set(null);
+    }
+  }
+
+  async exportScheduleTablePdf(plan: WeeklyTemplate, event?: Event) {
+    if (event) event.stopPropagation();
+    if (this.isExportingPdf()) return;
+    this.isExportingPdf.set(`table_${plan.id}`);
+    try {
+      await exportWeeklyScheduleTablePdf(plan, this.availableMenus(), this.getKinBranding());
+    } finally {
+      this.isExportingPdf.set(null);
+    }
+  }
   isInstructor = computed(() => {
     const roles = this.athleteService.currentAthlete()?.roles;
     return Array.isArray(roles) && roles.some((r) => String(r).toUpperCase().trim() === 'INSTRUCTOR');
@@ -246,6 +303,16 @@ export class ProtocolMatrixDrawer {
   getLooseIngredientsForMeal(menu: MenuPlan | null, mealType: string): LooseIngredientItem[] {
     if (!menu || !menu.looseIngredients) return [];
     return menu.looseIngredients.filter((li) => li.mealType === mealType);
+  }
+
+  getLooseMacros(ing: LooseIngredientItem) {
+    const m = calculateLooseIngredientMacros(ing);
+    return {
+      kcal: Math.round(m.calories),
+      protein: Math.round(m.protein),
+      carbs: Math.round(m.carbs),
+      fats: Math.round(m.fat),
+    };
   }
 
   getMealItemCount(menu: MenuPlan | null, mealType: string): number {

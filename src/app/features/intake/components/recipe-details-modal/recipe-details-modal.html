@@ -1,21 +1,22 @@
-<p-dialog [(visible)]="isOpen" [modal]="true" [draggable]="false" [resizable]="false"
-  [dismissableMask]="true" [focusOnShow]="false" (onShow)="scrollToTop()" appendTo="body" header="Detalles de la Receta"
+<p-dialog [(visible)]="isOpen" [modal]="true" [draggable]="false" [resizable]="false" [dismissableMask]="true"
+  [focusOnShow]="false" (onShow)="scrollToTop()" appendTo="body" header="Detalles de la Receta"
   styleClass="w-[94vw] max-w-lg bg-white rounded-3xl overflow-hidden shadow-2xl p-0">
   @if (activeDish(); as dish) {
-  <div #scrollContainer class="p-4 sm:p-6 space-y-4 max-h-[80vh] overflow-y-auto awakin-scrollbar">
+  <div #scrollContainer class="p-1 sm:p-6 space-y-4 max-h-[80vh] overflow-y-auto awakin-scrollbar">
     <!-- Banner con imagen de la receta o icono Intake Active -->
-    <div class="relative w-full h-48 sm:h-56 rounded-2xl overflow-hidden shadow-sm bg-stone-900 flex items-center justify-center">
+    <div
+      class="relative w-full h-48 sm:h-56 rounded-2xl overflow-hidden shadow-sm bg-stone-900 flex items-center justify-center">
       @if (dish.coverImageUrl) {
-      <img
-        [src]="dish.coverImageUrl"
-        [alt]="dish.name" class="w-full h-full object-cover"
+      <img [src]="dish.coverImageUrl" [alt]="dish.name" class="w-full h-full object-cover"
         (error)="dish.coverImageUrl = null" />
       } @else {
-      <div class="w-full h-full bg-gradient-to-br from-stone-900 via-stone-850 to-stone-950 flex flex-col items-center justify-center p-4">
+      <div
+        class="w-full h-full bg-gradient-to-br from-stone-900 via-stone-850 to-stone-950 flex flex-col items-center justify-center p-4">
         <img src="/icons/intake-active.png" alt="Awakin Intake" class="w-20 h-20 object-contain drop-shadow-md mb-2" />
       </div>
       }
-      <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none"></div>
+      <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none">
+      </div>
       <div class="absolute bottom-3 left-3 right-3 text-white">
         <div class="flex items-center gap-1.5 mb-1.5 flex-wrap">
           <span
@@ -44,23 +45,19 @@
     <div class="grid grid-cols-4 gap-2 text-center">
       <div class="bg-stone-50 border border-stone-200/60 rounded-xl p-2.5">
         <span class="text-[10px] font-bold text-stone-400 uppercase tracking-wider block">Calorías</span>
-        <span class="text-sm sm:text-base font-black text-stone-900">{{ dish.totalCalories }}</span>
-        <span class="text-[9px] text-stone-400 block font-medium">kcal</span>
+        <span class="text-sm sm:text-base font-black text-stone-900">{{ dish.totalCalories | number:'1.0-0' }}</span>
       </div>
       <div class="bg-sky-50/60 border border-sky-100 rounded-xl p-2.5">
         <span class="text-[10px] font-bold text-sky-600 uppercase tracking-wider block">Proteína</span>
-        <span class="text-sm sm:text-base font-black text-sky-700">{{ dish.totalProtein }}g</span>
-        <span class="text-[9px] text-sky-500 block font-bold">P</span>
+        <span class="text-sm sm:text-base font-black text-sky-700">{{ dish.totalProtein | number:'1.0-0' }}g</span>
       </div>
       <div class="bg-amber-50/60 border border-amber-100 rounded-xl p-2.5">
         <span class="text-[10px] font-bold text-amber-600 uppercase tracking-wider block">Carbos</span>
-        <span class="text-sm sm:text-base font-black text-amber-700">{{ dish.totalCarbs }}g</span>
-        <span class="text-[9px] text-amber-500 block font-bold">C</span>
+        <span class="text-sm sm:text-base font-black text-amber-700">{{ dish.totalCarbs | number:'1.0-0' }}g</span>
       </div>
       <div class="bg-rose-50/60 border border-rose-100 rounded-xl p-2.5">
         <span class="text-[10px] font-bold text-rose-600 uppercase tracking-wider block">Grasas</span>
-        <span class="text-sm sm:text-base font-black text-rose-700">{{ dish.totalFats }}g</span>
-        <span class="text-[9px] text-rose-500 block font-bold">G</span>
+        <span class="text-sm sm:text-base font-black text-rose-700">{{ dish.totalFats | number:'1.0-0'}}g</span>
       </div>
     </div>
 
@@ -81,7 +78,8 @@
         <i class="pi pi-list text-awakin-sun text-xs"></i>
         Ingredientes ({{ dish.ingredients.length }})
         @if (dish.isOptimizerActive) {
-        <span class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 text-[9px] font-black uppercase tracking-wider">
+        <span
+          class="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 text-[9px] font-black uppercase tracking-wider">
           Optimizados
         </span>
         }

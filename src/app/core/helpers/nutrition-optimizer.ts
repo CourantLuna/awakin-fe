@@ -598,6 +598,55 @@ export const recalculatePlateTotals = (
 // 4. HELPERS DE INTEGRACIÓN CON MODELOS INTAKE (DishItem / MenuPlan)
 // =========================================================
 
+export function calculateLooseIngredientMacros(li: LooseIngredientItem): Macros {
+  return calculateIngredientMacros(
+    {
+      id: li.ingredientId || li.id,
+      name: li.name,
+      calories: Number(li.calories) || 0,
+      protein: Number(li.protein) || 0,
+      carbs: Number(li.carbs) || 0,
+      fats: Number(li.fats) || 0,
+      unit: li.unit,
+      serving_size: Number(li.servingSize) || 100,
+      unit_weight_grams: li.unitWeightGrams != null ? Number(li.unitWeightGrams) : undefined,
+    },
+    Number(li.quantity) || 0,
+    li.mode
+  );
+}
+
+export function calculateDishMacrosFromIngredients(ingredients: DishIngredient[]): Macros {
+  let calories = 0;
+  let protein = 0;
+  let carbs = 0;
+  let fat = 0;
+
+  for (const ing of ingredients) {
+    const m = calculateIngredientMacros(
+      {
+        id: ing.ingredient_id || ing.id || '',
+        name: ing.name,
+        calories: Number(ing.calories) || 0,
+        protein: Number(ing.protein) || 0,
+        carbs: Number(ing.carbs) || 0,
+        fats: Number(ing.fats) || 0,
+        unit: ing.unit,
+        serving_size: Number(ing.serving_size) || 100,
+        unit_weight_grams: ing.unit_weight_grams != null ? Number(ing.unit_weight_grams) : undefined,
+      },
+      Number(ing.quantity) || 0,
+      ing.mode
+    );
+    calories += m.calories;
+    protein += m.protein;
+    carbs += m.carbs;
+    fat += m.fat;
+  }
+
+  return { calories, protein, carbs, fat };
+}
+
 /**
  * Optimiza las cantidades de un DishItem si isOptimizerActive es true
  * y cuenta con optimizerTargets especificados.
@@ -703,12 +752,11 @@ export function applyOptimizationToMenu(menu: MenuPlan): MenuPlan {
 
   // Sumar ingredientes sueltos
   for (const li of menu.looseIngredients || []) {
-    const qty = Number(li.quantity) || 0;
-    const factor = qty / 100;
-    totalKcal += (Number(li.calories) || 0) * factor;
-    totalP += (Number(li.protein) || 0) * factor;
-    totalC += (Number(li.carbs) || 0) * factor;
-    totalF += (Number(li.fats) || 0) * factor;
+    const m = calculateLooseIngredientMacros(li);
+    totalKcal += m.calories;
+    totalP += m.protein;
+    totalC += m.carbs;
+    totalF += m.fat;
   }
 
   const roundedKcal = Math.round(totalKcal);

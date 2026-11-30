@@ -60,7 +60,7 @@
     </div>
     }
 
-    <p-accordion [multiple]="true" class="w-full">
+    <p-accordion [multiple]="true" [(value)]="expandedPlanIds" class="w-full">
       @for (plan of weeklyTemplates(); track plan.id) {
       <p-accordion-panel [value]="plan.id" class="w-full overflow-hidden">
         <p-accordion-header>
@@ -99,16 +99,30 @@
         <p-accordion-content class="w-full max-w-full overflow-x-hidden px-0 mx-0 [&_.p-accordioncontent-content]:!px-0"
           style="--p-accordion-content-padding: 0;">
           <div class="pt-2 pb-4 px-0 w-full max-w-full overflow-x-hidden">
-            <!-- Barra de Vigencia del Plan (Rige por fechas) -->
-            <div class="mb-4   rounded-2xl  flex items-center justify-between gap-3 flex-wrap">
-
-
+            <!-- Barra de Vigencia del Plan y Exportación PDF -->
+            <div class="mb-4 rounded-2xl flex items-center justify-between gap-2 flex-wrap px-1">
               @if (isPlanRunningThisWeek(plan)) {
               <span
                 class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] px-2.5 py-1 rounded-lg font-bold tracking-wider uppercase flex items-center gap-1 shrink-0">
                 <i class="pi pi-check-circle text-[8px]"></i> En curso
               </span>
+              } @else {
+              <span></span>
               }
+
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button type="button" (click)="exportMenusPdf(plan, $event)"
+                  [disabled]="isExportingPdf() === 'menus_' + plan.id"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold tracking-wide hover:bg-stone-800 active:scale-95 transition-all cursor-pointer disabled:opacity-60">
+                  <i class="pi text-[10px]" [ngClass]="isExportingPdf() === 'menus_' + plan.id ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+                  <span>Menús PDF</span>
+                </button>
+                <button type="button" (click)="exportScheduleTablePdf(plan, $event)"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-awakin-sun/10 text-awakin-sun border border-awakin-sun/25 text-[10px] font-bold tracking-wide hover:bg-awakin-sun/20 active:scale-95 transition-all cursor-pointer">
+                  <i class="pi pi-table text-[10px]"></i>
+                  <span>Cronograma PDF</span>
+                </button>
+              </div>
             </div>
 
 
@@ -305,9 +319,9 @@
                             <span class="font-bold text-stone-700">{{ dish.totalCalories }} kcal</span>
                           </div>
                           <div class="flex items-center gap-2 text-xs font-bold mt-1">
-                            <span class="text-sky-500">{{ dish.totalProtein }}P</span>
-                            <span class="text-amber-500">{{ dish.totalCarbs }}C</span>
-                            <span class="text-rose-500">{{ dish.totalFats }}G</span>
+                            <span class="text-sky-500">{{ dish.totalProtein | number:'1.0-0' }}P</span>
+                            <span class="text-amber-500">{{ dish.totalCarbs | number:'1.0-0' }}C</span>
+                            <span class="text-rose-500">{{ dish.totalFats | number:'1.0-0' }}G</span>
                           </div>
                         </div>
 
@@ -368,11 +382,12 @@
                           <h5 class="font-bold text-xs sm:text-sm text-stone-900 truncate leading-tight">
                             {{ ing.name }}
                           </h5>
+                          @let lm = getLooseMacros(ing);
                           <div class="flex items-center gap-2 text-xs font-bold mt-0.5">
-                            <span class="text-stone-700 font-extrabold">{{ ing.calories }} kcal</span>
-                            <span class="text-sky-500">{{ ing.protein }}P</span>
-                            <span class="text-amber-500">{{ ing.carbs }}C</span>
-                            <span class="text-rose-500">{{ ing.fats }}G</span>
+                            <span class="text-stone-700 font-extrabold">{{ lm.kcal }} kcal</span>
+                            <span class="text-sky-500">{{ lm.protein }}P</span>
+                            <span class="text-amber-500">{{ lm.carbs }}C</span>
+                            <span class="text-rose-500">{{ lm.fats }}G</span>
                           </div>
                         </div>
                       </div>
@@ -425,179 +440,6 @@
       </p-accordion-panel>
       }
     </p-accordion>
-
-    <div class="border-t border-stone-200/60 py-5 mt-4">
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <h3 class="text-xs font-bold text-stone-800 uppercase tracking-widest">
-            Catálogo de Menús
-          </h3>
-          <p class="text-[11px] text-stone-400 mt-0.5">
-            Menús asignados a tu plan y menús personales creados por ti
-          </p>
-        </div>
-        <span class="text-[11px] font-bold text-stone-500 bg-stone-100 px-2.5 py-1 rounded-lg">
-          {{ catalogMenus().length }} disponible{{ catalogMenus().length !== 1 ? 's' : '' }}
-        </span>
-      </div>
-
-      <div class="flex gap-4 overflow-x-auto pb-4 snap-x hide-scrollbar items-stretch">
-        @for (menu of catalogMenus(); track menu.id) {
-        @let isCoach = isMenuFromCoach(menu);
-        @let isSelected = isMenuSelectedForActiveDay(menu.id, activeTemplateId());
-        @let images = getMenuDishImages(menu);
-
-        <div
-          class="bg-white rounded-2xl border border-stone-200/90 shadow-xs hover:shadow-md transition-all duration-300 flex flex-col min-w-[270px] max-w-[285px] w-[275px] snap-center relative overflow-hidden group select-none"
-          [ngClass]="isSelected ? 'ring-2 ring-[#00C48C]/40 border-[#00C48C]' : ''">
-          <!-- SECCIÓN COLLAGE AUTOMÁTICO DE RECETAS -->
-          <div class="h-44 w-full relative overflow-hidden bg-stone-100 select-none shrink-0">
-            @if (images.length === 1) {
-            <img loading="lazy" decoding="async" [src]="images[0]" [alt]="menu.name"
-              class="w-full h-full object-cover group-hover:scale-102 transition-transform duration-500" />
-            } @else if (images.length === 2) {
-            <div class="grid grid-cols-2 h-full gap-[1.5px] bg-white">
-              <img loading="lazy" decoding="async" [src]="images[0]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-              <img loading="lazy" decoding="async" [src]="images[1]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-            </div>
-            } @else if (images.length === 3) {
-            <div class="grid grid-cols-3 h-full gap-[1.5px] bg-white">
-              <img loading="lazy" decoding="async" [src]="images[0]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-              <img loading="lazy" decoding="async" [src]="images[1]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-              <img loading="lazy" decoding="async" [src]="images[2]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-            </div>
-            } @else if (images.length === 4) {
-            <!-- 4 platillos: Grilla 2x2 (Referencia Imágenes 1 y 3) -->
-            <div class="grid grid-cols-2 grid-rows-2 h-full gap-[1.5px] bg-white">
-              <img loading="lazy" decoding="async" [src]="images[0]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-              <img loading="lazy" decoding="async" [src]="images[1]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-              <img loading="lazy" decoding="async" [src]="images[2]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-              <img loading="lazy" decoding="async" [src]="images[3]" [alt]="menu.name"
-                class="w-full h-full object-cover" />
-            </div>
-            } @else if (images.length === 5) {
-            <!-- 5 platillos: 2 arriba, 3 abajo (Referencia Imagen 2) -->
-            <div class="flex flex-col h-full gap-[1.5px] bg-white">
-              <div class="grid grid-cols-2 h-1/2 gap-[1.5px]">
-                <img loading="lazy" decoding="async" [src]="images[0]" [alt]="menu.name"
-                  class="w-full h-full object-cover" />
-                <img loading="lazy" decoding="async" [src]="images[1]" [alt]="menu.name"
-                  class="w-full h-full object-cover" />
-              </div>
-              <div class="grid grid-cols-3 h-1/2 gap-[1.5px]">
-                <img loading="lazy" decoding="async" [src]="images[2]" [alt]="menu.name"
-                  class="w-full h-full object-cover" />
-                <img loading="lazy" decoding="async" [src]="images[3]" [alt]="menu.name"
-                  class="w-full h-full object-cover" />
-                <img loading="lazy" decoding="async" [src]="images[4]" [alt]="menu.name"
-                  class="w-full h-full object-cover" />
-              </div>
-            </div>
-            } @else {
-            <!-- 6 o más platillos: Grilla 3x2 -->
-            <div class="grid grid-cols-3 grid-rows-2 h-full gap-[1.5px] bg-white">
-              @for (img of images.slice(0, 6); track $index) {
-              <img loading="lazy" decoding="async" [src]="img" [alt]="menu.name" class="w-full h-full object-cover" />
-              }
-            </div>
-            }
-
-            <!-- Badges Superpuestos (Esquina superior izquierda) -->
-            <div class="absolute top-2.5 left-2.5 flex flex-col items-start gap-1 z-10 pointer-events-none">
-              <!-- Tag de Creador (De tu Coach vs Personal) -->
-              @if (isCoach) {
-              <span
-                class="bg-[#5057FE] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 leading-tight tracking-tight">
-                De tu Coach
-              </span>
-              } @else {
-              <span
-                class="bg-[#00C48C] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-md flex items-center gap-1 leading-tight tracking-tight">
-                Personal
-              </span>
-              }
-
-              <!-- Tag de Día Seleccionado -->
-              @if (isSelected) {
-              <span
-                class="bg-[#00C48C] text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md flex items-center gap-1 leading-tight tracking-tight">
-                <i class="pi pi-calendar text-[9px]"></i> Día Seleccionado
-              </span>
-              }
-            </div>
-
-
-          </div>
-
-          <!-- CUERPO DEL CARD -->
-          <div class="p-4 flex flex-col flex-1 justify-between">
-            <div>
-              <!-- Título del Menú -->
-              <h4
-                class="font-black text-stone-900 text-sm sm:text-base leading-snug line-clamp-2 mb-2 group-hover:text-awakin-sun transition-colors">
-                {{ menu.name }}
-              </h4>
-
-              <!-- Tags / Etiquetas (como en imagen 3: detox, antioxidantes) -->
-              @if (menu.tags && menu.tags.length > 0) {
-              <div class="flex flex-wrap gap-1.5 mb-3">
-                @for (tag of menu.tags; track tag) {
-                <span class="text-[10px] font-semibold px-2 py-0.5 bg-stone-100 text-stone-600 rounded-full">
-                  {{ tag }}
-                </span>
-                }
-              </div>
-              }
-            </div>
-
-            <!-- Fila Inferior con Calorías y Macros coloreados -->
-            <div class="pt-3 border-t border-stone-100 flex items-center justify-between text-xs sm:text-sm mt-auto">
-              <span class="font-extrabold text-stone-900">
-                {{ menu.kcal }} kcal
-              </span>
-              <span class="font-bold text-[#3B82F6]">
-                {{ menu.protein }}P
-              </span>
-              <span class="font-bold text-[#F59E0B]">
-                {{ menu.carbs }}C
-              </span>
-              <span class="font-bold text-[#EF4444]">
-                {{ menu.fats }}G
-              </span>
-            </div>
-          </div>
-        </div>
-        }
-
-        <!-- Botón para Crear Menú Personalizado -->
-        <button type="button"
-          class="rounded-2xl p-4 border-2 border-dashed border-stone-200 bg-stone-50/50 hover:bg-white hover:border-[#FE970A] hover:shadow-md transition-all duration-300 flex flex-col items-center justify-center min-w-[200px] max-w-[200px] snap-center group cursor-pointer focus:outline-none shrink-0">
-          <div
-            class="w-12 h-12 rounded-xl bg-white border border-stone-100 group-hover:bg-[#FE970A] group-hover:border-[#FE970A] group-hover:-translate-y-1 flex items-center justify-center text-xl text-stone-400 group-hover:text-white transition-all duration-300 mb-3 shadow-xs">
-            <i class="pi pi-plus font-bold"></i>
-          </div>
-
-          <h4
-            class="font-black text-stone-500 group-hover:text-stone-900 text-xs leading-tight mb-1 uppercase tracking-wide transition-colors text-center">
-            Crear Menú Personalizado
-          </h4>
-
-          <div class="flex items-center flex-wrap gap-1 text-[9px] font-bold tracking-wide mt-1">
-            <span class="text-stone-400 group-hover:text-[#FE970A] transition-colors">
-              DISEÑO DE PROTOCOLO
-            </span>
-          </div>
-        </button>
-      </div>
-    </div>
   </div>
 
   <ng-template #footer>

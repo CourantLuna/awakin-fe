@@ -15,10 +15,40 @@ import {
   FoodPhotoEstimationResult,
   FormattedRecordIngredient,
 } from '../../features/intake/models/intake.models';
-import { applyOptimizationToMenu } from '../helpers/nutrition-optimizer';
+import {
+  applyOptimizationToMenu,
+  calculateDishMacrosFromIngredients,
+  calculateLooseIngredientMacros,
+} from '../helpers/nutrition-optimizer';
 import { compressImage } from '../helpers/image-compressor.helper';
 
 const DAY_NAMES = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+const MEAL_TYPE_MAP: Record<string, string> = {
+  DESAYUNO: 'BREAKFAST',
+  BREAKFAST: 'BREAKFAST',
+  MERIENDA_AM: 'SNACK_AM',
+  SNACK_AM: 'SNACK_AM',
+  ALMUERZO: 'LUNCH',
+  COMIDA: 'LUNCH',
+  LUNCH: 'LUNCH',
+  MERIENDA_PM: 'SNACK_PM',
+  MERIENDA: 'SNACK_PM',
+  SNACK: 'SNACK_PM',
+  SNACK_PM: 'SNACK_PM',
+  CENA: 'DINNER',
+  DINNER: 'DINNER',
+  MERIENDA_EXTRA: 'SNACK_EXTRA',
+  SNACK_EXTRA: 'SNACK_EXTRA',
+  BEBIDA: 'DRINK',
+  BEBIDAS: 'DRINK',
+  DRINK: 'DRINK',
+};
+
+export function normalizeMealType(raw?: string | null, fallback = 'BREAKFAST'): string {
+  const key = (raw || '').trim().toUpperCase().replace(/\s+/g, '_');
+  return MEAL_TYPE_MAP[key] || (key || fallback);
+}
 
 export function determineCoverIcon(name: string, tags: string[] = []): string {
   const text = (name + ' ' + tags.join(' ')).toLowerCase();
@@ -488,21 +518,34 @@ export class IntakeService {
         const optimizerTargets = opt.optimizer_targets ?? d.optimizer_targets ?? dishObj.optimizer_targets ?? d.optimizerTargets ?? null;
         const optimizerAthleteId = opt.athlete_id ? String(opt.athlete_id) : null;
 
+        let dishKcal = Math.round(Number(dishObj.total_calories || 0));
+        let dishP = Math.round(Number(dishObj.total_protein || 0));
+        let dishC = Math.round(Number(dishObj.total_carbs || 0));
+        let dishF = Math.round(Number(dishObj.total_fats || 0));
+
+        if (dishKcal === 0 && dishP === 0 && dishC === 0 && dishF === 0 && ingredients.length > 0) {
+          const computed = calculateDishMacrosFromIngredients(ingredients);
+          dishKcal = Math.round(computed.calories);
+          dishP = Math.round(computed.protein);
+          dishC = Math.round(computed.carbs);
+          dishF = Math.round(computed.fat);
+        }
+
         return {
           id: String(d.id || d.dish_id || dishObj.id),
           dishId: String(d.dish_id || dishObj.id),
           name: dishObj.name || 'Platillo',
-          mealType: d.meal_type || dishObj.meal_type || 'BREAKFAST',
+          mealType: normalizeMealType(d.meal_type || dishObj.meal_type, 'BREAKFAST'),
           meal_types: Array.isArray(dishObj.meal_types) ? dishObj.meal_types : (Array.isArray(dishObj.type) ? dishObj.type : []),
           type: Array.isArray(dishObj.type) ? dishObj.type : (Array.isArray(dishObj.meal_types) ? dishObj.meal_types : []),
           prepTimeMinutes: Number(dishObj.prep_time_minutes || 15),
           coverImageUrl: dishObj.cover_image_url || null,
           authorName: dishObj.author_name || 'Awakin Protocol',
           portions: Number(dishObj.portions || 1),
-          totalCalories: Math.round(Number(dishObj.total_calories || 0)),
-          totalProtein: Math.round(Number(dishObj.total_protein || 0)),
-          totalCarbs: Math.round(Number(dishObj.total_carbs || 0)),
-          totalFats: Math.round(Number(dishObj.total_fats || 0)),
+          totalCalories: dishKcal,
+          totalProtein: dishP,
+          totalCarbs: dishC,
+          totalFats: dishF,
           totalFiber: Number(dishObj.total_fiber || 0),
           totalWeightGrams: Number(dishObj.total_weight_grams || 0),
           satietyIndex: Number(dishObj.satiety_index || 0),
@@ -523,14 +566,18 @@ export class IntakeService {
           id: String(li.id || ing.id),
           ingredientId: String(li.ingredient_id || ing.id),
           name: ing.name || 'Ingrediente',
-          mealType: li.meal_type || 'SNACK_PM',
+          mealType: normalizeMealType(li.meal_type, 'SNACK_PM'),
           quantity: Number(li.quantity || 100),
           mode: li.mode || ing.unit || 'g',
           unit: ing.unit || 'g',
-          calories: Math.round(Number(ing.calories || 0)),
-          protein: Math.round(Number(ing.protein || 0)),
-          carbs: Math.round(Number(ing.carbs || 0)),
-          fats: Math.round(Number(ing.fats || 0)),
+          calories: Number(ing.calories || 0),
+          protein: Number(ing.protein || 0),
+          carbs: Number(ing.carbs || 0),
+          fats: Number(ing.fats || 0),
+          servingSize: Number(ing.serving_size || li.serving_size || 100),
+          unitWeightGrams: ing.unit_weight_grams != null
+            ? Number(ing.unit_weight_grams)
+            : (li.unit_weight_grams != null ? Number(li.unit_weight_grams) : undefined),
           sourceClassification: ing.source_classification
         };
       });
@@ -552,11 +599,11 @@ export class IntakeService {
           sumF += Number(d.totalFats) || 0;
         }
         for (const li of looseIngredients) {
-          const factor = (Number(li.quantity) || 100) / 100;
-          sumKcal += (Number(li.calories) || 0) * factor;
-          sumP += (Number(li.protein) || 0) * factor;
-          sumC += (Number(li.carbs) || 0) * factor;
-          sumF += (Number(li.fats) || 0) * factor;
+          const m = calculateLooseIngredientMacros(li);
+          sumKcal += m.calories;
+          sumP += m.protein;
+          sumC += m.carbs;
+          sumF += m.fat;
         }
         finalKcal = Math.round(sumKcal);
         finalP = Math.round(sumP);
@@ -656,10 +703,10 @@ export class IntakeService {
     }
 
     const planIds = plans.map((p) => p.id);
-    const { data: planMenus, error: epm } = await this.supabase
-      .from('intake_plan_menus')
-      .select('plan_id, menu_id, day_of_week')
-      .in('plan_id', planIds)
+    const { data: planMenus } = await this.supabase
+      .from('intake_weekly_plan_menus_new')
+      .select('id, intake_weekly_plan_id, intake_menus_new_id, day_of_week, name, meals')
+      .in('intake_weekly_plan_id', planIds)
       .order('day_of_week');
 
     const pmList = planMenus || [];
@@ -667,8 +714,8 @@ export class IntakeService {
     return plans.map((plan) => {
       const dayMap = new Map<number, string | null>();
       for (const pm of pmList) {
-        if (pm.plan_id === plan.id) {
-          dayMap.set(Number(pm.day_of_week), pm.menu_id || null);
+        if (pm.intake_weekly_plan_id === plan.id) {
+          dayMap.set(Number(pm.day_of_week), pm.id || pm.intake_menus_new_id || null);
         }
       }
 
