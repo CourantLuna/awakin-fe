@@ -41,6 +41,13 @@ export const routes: Routes = [
       import('./features/auth/join-invite/join-invite.component').then((m) => m.JoinInviteComponent),
   },
   {
+    path: 'w/:id',
+    loadComponent: () =>
+      import('./features/workout/public-workout-detail.component').then(
+        (m) => m.PublicWorkoutDetailComponent
+      ),
+  },
+  {
     path: 'onboarding',
     canActivate: [onboardingGuard],
     loadComponent: () =>

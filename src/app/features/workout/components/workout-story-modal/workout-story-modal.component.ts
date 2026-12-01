@@ -194,6 +194,21 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
   // Fondo
   backgroundMode = signal<'auto' | 'custom' | 'dark'>('auto');
   customPhotoUrl = signal<string | null>(null);
+  copiedShareLink = signal<boolean>(false);
+
+  publicWorkoutUrl = computed<string | null>(() => {
+    const id = this.currentLog()?.id;
+    if (!id || typeof window === 'undefined') return null;
+    return `${window.location.origin}/w/${id}`;
+  });
+
+  shareCaption = computed<string>(() => {
+    const url = this.publicWorkoutUrl();
+    if (url) {
+      return `Mira mi entrenamiento en AWAKIN WORKOUT ${url}`;
+    }
+    return `¡Completé mi sesión: ${this.routineTitle()} con Awakin!`;
+  });
 
   // Drag & Zoom Controls: rango 30% a 105%
   overlayScale = signal<number>(0.85); // 0.30 a 1.05
@@ -825,25 +840,33 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
             document.body.removeChild(link);
             URL.revokeObjectURL(url);
           } else {
+            const caption = this.shareCaption();
+            if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+              navigator.clipboard.writeText(caption).catch(() => {});
+            }
             const file = new File([blob], filename, { type: 'image/png' });
 
             if (navigator.canShare && navigator.canShare({ files: [file] })) {
-              await navigator.share({
-                files: [file],
-                title: 'Entrenamiento Awakin',
-                text: `¡Completé mi sesión: ${this.routineTitle()} con Awakin!`
-              });
-            } else {
-              // Fallback descarga
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement('a');
-              link.download = filename;
-              link.href = url;
-              document.body.appendChild(link);
-              link.click();
-              document.body.removeChild(link);
-              URL.revokeObjectURL(url);
+              try {
+                await navigator.share({
+                  files: [file],
+                  title: 'Entrenamiento Awakin Workout',
+                  text: caption,
+                });
+                return;
+              } catch (shareErr: any) {
+                if (shareErr?.name === 'AbortError') return;
+              }
             }
+            // Fallback descarga si navigator.share no está disponible o expiró el gesto
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = filename;
+            link.href = url;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
           }
         } catch (err) {
           console.error('Error exportando historia:', err);
@@ -913,6 +936,17 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
           el.style.stroke = strokeColor;
         });
       }
+
+  async copyShareCaption(): Promise<void> {
+    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(this.shareCaption());
+      this.copiedShareLink.set(true);
+      setTimeout(() => this.copiedShareLink.set(false), 2500);
+    } catch {
+      // Ignorar si no hay permiso
+    }
+  }
 
   private translateMuscle(raw: string): string {
         const clean = (raw || '').toLowerCase().trim();

@@ -356,4 +356,25 @@ export class KinService {
       return [];
     }
   }
+
+  getPublicWorkoutDetail(logId: string): Observable<PublicWorkoutResponse> {
+    return this.http.get<PublicWorkoutResponse>(
+      `${this.baseUrl}/workouts/${encodeURIComponent(logId)}/public`
+    );
+  }
+}
+
+export interface PublicWorkoutAthlete extends KinAuthorSummary {
+  current_level?: number;
+  streak_days?: number;
+}
+
+export interface PublicWorkoutResponse {
+  workout_log: WorkoutLog;
+  athlete: PublicWorkoutAthlete;
+  kin?: {
+    id: string;
+    team_name?: string | null;
+    team_logo_url?: string | null;
+  } | null;
 }
