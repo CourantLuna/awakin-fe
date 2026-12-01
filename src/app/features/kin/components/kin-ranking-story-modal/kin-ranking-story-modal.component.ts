@@ -63,7 +63,7 @@ type KinRankingTool = 'template' | 'mode' | 'ratio' | 'contrast' | 'overlay' | '
 
                 <!-- 1. FONDO: ranking_bg_url CON TRANSPARENCIA O DARK RITUAL AWAKIN -->
                 @if (safeBgUrl(); as bg) {
-                <img [src]="bg" alt="Fondo Podio"
+                <img [src]="bg" alt="Fondo Podio" crossorigin="anonymous"
                   class="absolute inset-0 w-full h-full object-cover select-none pointer-events-none" />
                 <div class="absolute inset-0 pointer-events-none transition-opacity duration-200"
                   [style.background]="'rgba(12, 10, 9, ' + (dimLevel() / 100) + ')'"></div>
@@ -664,7 +664,7 @@ export class KinRankingStoryModalComponent implements OnChanges, OnDestroy {
     if (changes['visible'] && this.visible) {
       this.activeMode.set(this.initialMode || 'streak');
       this.activeTool.set(null);
-      this.prepareAssets();
+      void this.prepareAssets();
     }
   }
 
@@ -676,21 +676,46 @@ export class KinRankingStoryModalComponent implements OnChanges, OnDestroy {
     this.activeTool.set(null);
   }
 
-  private prepareAssets(): void {
+  private async prepareAssets(): Promise<void> {
+    const tasks: Promise<void>[] = [];
+
     const bg = this.kin?.ranking_bg_url || null;
-    this.safeBgUrl.set(bg);
-    if (bg) this.toDataUrl(bg).then((safe) => this.safeBgUrl.set(safe));
+    if (bg) {
+      if (!this.safeBgUrl()) this.safeBgUrl.set(bg);
+      tasks.push(
+        this.toDataUrl(bg, true).then((safe) => {
+          this.safeBgUrl.set(safe);
+        })
+      );
+    } else {
+      this.safeBgUrl.set(null);
+    }
 
     const logo = this.kin?.team_logo_url || null;
-    this.safeKinLogo.set(logo);
-    if (logo) this.toDataUrl(logo).then((safe) => this.safeKinLogo.set(safe));
+    if (logo) {
+      if (!this.safeKinLogo()) this.safeKinLogo.set(logo);
+      tasks.push(
+        this.toDataUrl(logo, true).then((safe) => {
+          this.safeKinLogo.set(safe);
+        })
+      );
+    } else {
+      this.safeKinLogo.set(null);
+    }
 
-    (this.members || []).slice(0, 8).forEach((m) => {
+    const targetMembers = this.sortedMembers().slice(0, 10);
+    for (const m of targetMembers) {
+      const existing = this.safeAvatarMap()[m.id];
+      if (existing?.startsWith('data:')) continue;
       const rawUrl = m.profile_image_url || `https://i.pravatar.cc/120?u=${m.id}`;
-      this.toDataUrl(rawUrl).then((safe) => {
-        this.safeAvatarMap.update((map) => ({ ...map, [m.id]: safe }));
-      });
-    });
+      tasks.push(
+        this.toDataUrl(rawUrl, false, m.full_name).then((safe) => {
+          this.safeAvatarMap.update((map) => ({ ...map, [m.id]: safe }));
+        })
+      );
+    }
+
+    await Promise.all(tasks);
   }
 
   getSafeAvatar(member: KinMemberItem): string {
@@ -850,12 +875,26 @@ export class KinRankingStoryModalComponent implements OnChanges, OnDestroy {
     this.exportAction.set(action);
 
     try {
+      await this.prepareAssets();
+      await new Promise((r) => setTimeout(r, 60));
+
       const node = this.podiumCaptureArea.nativeElement;
-      const dataUrl = await htmlToImage.toPng(node, {
-        cacheBust: true,
+      const renderOptions = {
+        cacheBust: false,
         pixelRatio: 3,
         backgroundColor: '#0C0A09',
-      });
+      };
+
+      const isWebKit =
+        /Safari|iPhone|iPad|iPod/i.test(navigator.userAgent) &&
+        !/Chrome|CriOS/i.test(navigator.userAgent);
+      if (isWebKit) {
+        try {
+          await htmlToImage.toPng(node, renderOptions);
+        } catch { }
+      }
+
+      const dataUrl = await htmlToImage.toPng(node, renderOptions);
       const blob = await (await fetch(dataUrl)).blob();
       const teamSlug = (this.kin?.team_name || 'kin').toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const filename = `podio-${teamSlug}-${this.activeMode()}.png`;
@@ -886,19 +925,28 @@ export class KinRankingStoryModalComponent implements OnChanges, OnDestroy {
     }
   }
 
-  private async toDataUrl(url: string): Promise<string> {
+  private async toDataUrl(url: string, allowNullOnFail = false, fallbackName = 'A'): Promise<string> {
     if (!url || url.startsWith('data:')) return url;
     try {
-      const res = await fetch(url, { mode: 'cors' });
+      const res = await fetch(url, { mode: 'cors', cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       return await new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onloadend = () => resolve((reader.result as string) || url);
-        reader.onerror = () => resolve(url);
+        reader.onerror = () => resolve(allowNullOnFail ? '' : this.buildInitialsAvatarDataUrl(fallbackName));
         reader.readAsDataURL(blob);
       });
     } catch {
-      return url;
+      if (allowNullOnFail) return '';
+      return this.buildInitialsAvatarDataUrl(fallbackName);
     }
+  }
+
+  private buildInitialsAvatarDataUrl(name: string): string {
+    const parts = String(name || 'A').trim().split(/\s+/).filter(Boolean);
+    const initials = (parts.length >= 2 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2)).toUpperCase();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><rect width="120" height="120" rx="60" fill="#292524"/><text x="60" y="68" text-anchor="middle" fill="#FE970A" font-family="sans-serif" font-size="42" font-weight="900">${initials}</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 }
