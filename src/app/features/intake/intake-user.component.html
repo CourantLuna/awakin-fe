@@ -472,7 +472,9 @@
               @let selItems = selectedFoodItemsForLog();
               <button type="button" (click)="showPlannedFoodsOverlay.set(!showPlannedFoodsOverlay())"
                 class="pl-1.5 pr-2.5 py-1 rounded-full bg-white/95 backdrop-blur-md border text-[10px] font-black flex items-center gap-1.5 cursor-pointer hover:bg-white shadow-md transition-all"
-                [ngClass]="selItems.length > 0 ? 'border-kin-primary/60 text-stone-800' : 'border-amber-400 text-amber-700'">
+                [ngClass]="selItems.length > 0
+                  ? 'border-kin-primary/60 text-stone-800'
+                  : (selectedAdherence() === 'ADAPTATION' ? 'border-stone-300 text-stone-600' : 'border-amber-400 text-amber-700')">
                 @if (selItems.length > 0) {
                 <div class="flex -space-x-1.5">
                   @for (item of selItems.slice(0, 3); track item.id) {
@@ -482,6 +484,9 @@
                   }
                 </div>
                 <span>{{ selItems.length }}/{{ mealFoodsCount }} selec.</span>
+                } @else if (selectedAdherence() === 'ADAPTATION') {
+                <i class="pi pi-sliders-h text-stone-500 text-xs pl-1"></i>
+                <span>Plan (0/{{ mealFoodsCount }})</span>
                 } @else {
                 <i class="pi pi-exclamation-circle text-amber-500 text-xs pl-1"></i>
                 <span>Elegir (0/{{ mealFoodsCount }})</span>
@@ -519,23 +524,22 @@
                 </span>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                @if (mealFoods.length > 1) {
-                @if (selectedFoodItemsForLog().length < mealFoods.length) { <button type="button"
-                  (click)="selectAllFoodsForCurrentMeal()"
+                @if (selectedFoodItemsForLog().length < mealFoods.length) {
+                <button type="button" (click)="selectAllFoodsForCurrentMeal()"
                   class="text-[10px] font-bold text-stone-600 hover:text-kin-primary cursor-pointer">
                   Todos
-                  </button>
-                  } @else {
-                  <button type="button" (click)="deselectAllFoodsForCurrentMeal()"
-                    class="text-[10px] font-bold text-stone-400 hover:text-stone-700 cursor-pointer">
-                    Ninguno
-                  </button>
-                  }
-                  }
-                  <button type="button" (click)="showPlannedFoodsOverlay.set(false)"
-                    class="px-2.5 py-1 rounded-lg bg-kin-primary text-white text-[10px] font-black cursor-pointer">
-                    Listo
-                  </button>
+                </button>
+                }
+                @if (selectedFoodItemsForLog().length > 0) {
+                <button type="button" (click)="deselectAllFoodsForCurrentMeal()"
+                  class="text-[10px] font-bold text-stone-400 hover:text-stone-700 cursor-pointer">
+                  Ninguno
+                </button>
+                }
+                <button type="button" (click)="showPlannedFoodsOverlay.set(false)"
+                  class="px-2.5 py-1 rounded-lg bg-kin-primary text-white text-[10px] font-black cursor-pointer">
+                  Listo
+                </button>
               </div>
             </div>
 

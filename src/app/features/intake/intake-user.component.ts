@@ -1248,23 +1248,29 @@ export class IntakeUserComponent implements OnInit {
         return [...items, food];
       }
     });
-    this.syncNotesWithSelectedFoods();
+    if (this.selectedAdherence() === '100') {
+      this.syncNotesWithSelectedFoods();
+    }
   }
 
   selectAllFoodsForCurrentMeal() {
     const foods = this.getFoodsForMeal(this.selectedMealType());
     this.selectedFoodItemsForLog.set([...foods]);
-    this.syncNotesWithSelectedFoods();
+    if (this.selectedAdherence() === '100') {
+      this.syncNotesWithSelectedFoods();
+    }
   }
 
   deselectAllFoodsForCurrentMeal() {
     this.selectedFoodItemsForLog.set([]);
-    this.notesText.set('');
+    if (this.selectedAdherence() === '100') {
+      this.notesText.set('');
+    }
   }
 
   selectMealTypeInModal(type: MealType) {
     this.selectedMealType.set(type);
-    if (this.selectedAdherence() === 'FREE') {
+    if (this.selectedAdherence() === 'FREE' || this.selectedAdherence() === 'ADAPTATION') {
       this.selectedFoodItemsForLog.set([]);
       return;
     }
@@ -1342,7 +1348,8 @@ export class IntakeUserComponent implements OnInit {
   ];
 
   // Validación: foto obligatoria, tipo de comida obligatorio, evaluación de adherencia obligatoria.
-  // Si es 100% en el plan o Adaptación y hay alimentos planificados para esa comida, debe haber al menos 1 seleccionado.
+  // Solo si es 100% en el plan y hay alimentos planificados para esa comida, debe haber al menos 1 seleccionado.
+  // En Adaptación se permite deseleccionar todos los ingredientes/recetas del plan.
   // Si la adherencia no es 100% (o no hay plan), requiere estimación IA o ingreso manual válido (Vía A / Vía B).
   isRegisterFormValid = computed(() => {
     if (!this.uploadedPhotoUrl() || !this.selectedMealType() || !this.selectedAdherence()) {
@@ -1350,7 +1357,7 @@ export class IntakeUserComponent implements OnInit {
     }
     const adh = this.selectedAdherence();
     const mealFoods = this.getFoodsForMeal(this.selectedMealType());
-    if ((adh === '100' || adh === 'ADAPTATION') && mealFoods.length > 0 && this.selectedFoodItemsForLog().length === 0) {
+    if (adh === '100' && mealFoods.length > 0 && this.selectedFoodItemsForLog().length === 0) {
       return false;
     }
     if (this.requiresCustomNutrition() && this.customCalcMode() === 'INGREDIENTS') {
@@ -1963,8 +1970,14 @@ export class IntakeUserComponent implements OnInit {
       this.selectedDishFor100.set(null);
       this.showPlannedFoodsOverlay.set(false);
       this.notesText.set('');
-    } else if (adh === '100' || adh === 'ADAPTATION') {
-      // Al elegir Adaptación o 100% en el plan, mostrar y preseleccionar alimentos del tipo de comida actual
+    } else if (adh === 'ADAPTATION') {
+      // Adaptación: deseleccionar por defecto todos los platillos/ingredientes del plan (opcional seleccionar alguno)
+      this.selectedFoodItemsForLog.set([]);
+      this.targetFoodItem.set(null);
+      this.selectedDishFor100.set(null);
+      this.notesText.set('');
+    } else if (adh === '100') {
+      // 100% en el plan: preseleccionar obligatoriamente los alimentos del tipo de comida actual
       const type = this.selectedMealType();
       if (type && this.selectedFoodItemsForLog().length === 0) {
         const unloggedFoods = this.getFoodsForMeal(type).filter((f) => !f.isLogged);
@@ -1973,11 +1986,7 @@ export class IntakeUserComponent implements OnInit {
         this.targetFoodItem.set(foodsToSelect[0] || null);
         this.selectedDishFor100.set(foodsToSelect[0] || null);
       }
-      if (adh === 'ADAPTATION') {
-        this.notesText.set('');
-      } else {
-        this.syncNotesWithSelectedFoods();
-      }
+      this.syncNotesWithSelectedFoods();
     }
   }
 
