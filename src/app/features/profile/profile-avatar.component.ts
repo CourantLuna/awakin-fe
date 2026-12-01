@@ -113,6 +113,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
 
   // Estado del perfil del atleta activo (propio o público en modo lectura)
   athlete = computed(() => (this.isPublicProfileMode() ? this.publicAthlete() : this.athleteService.currentAthlete()));
+  isProfilePrivateForViewer = computed<boolean>(() => this.isPublicProfileMode() && this.athlete()?.is_public === false);
   athletesList = this.athleteService.availableAthletes;
   records = computed(() => (this.isPublicProfileMode() ? this.publicRecords() : this.athleteService.currentRecords()));
   posts = computed(() => (this.isPublicProfileMode() ? this.publicPosts() : this.athleteService.currentPosts()));
@@ -264,6 +265,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   editLastName = signal<string>('');
   editUsername = signal<string>('');
   editBio = signal<string>('');
+  editIsPublic = signal<boolean>(true);
   isSaving = signal<boolean>(false);
   saveSuccess = signal<boolean>(false);
   saveError = signal<string | null>(null);
@@ -732,19 +734,23 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
       this.publicAthlete.set(profile);
 
       if (profile?.id) {
-        // Cargar posts, comidas (sin progreso privado), protocolo y workouts en paralelo
-        this.athleteService.getPublicAthleteRecords(profile.id).subscribe({
-          next: (rec) => this.publicRecords.set({ ...rec, progress: [] }),
-          error: () => { },
-        });
-        this.athleteService.getPublicAthletePosts(profile.id).subscribe({
-          next: (p) => this.publicPosts.set(p || []),
-          error: () => { },
-        });
-        this.athleteService.getPublicNutritionProtocol(profile.id).then((proto) => {
-          this.publicNutritionProtocol.set(proto);
-        });
-        this.loadPublicWorkoutLogs(profile.id);
+        const isPublic = profile.is_public !== false;
+
+        if (isPublic) {
+          // Cargar posts, comidas (sin progreso privado), protocolo y workouts en paralelo
+          this.athleteService.getPublicAthleteRecords(profile.id).subscribe({
+            next: (rec) => this.publicRecords.set({ ...rec, progress: [] }),
+            error: () => { },
+          });
+          this.athleteService.getPublicAthletePosts(profile.id).subscribe({
+            next: (p) => this.publicPosts.set(p || []),
+            error: () => { },
+          });
+          this.athleteService.getPublicNutritionProtocol(profile.id).then((proto) => {
+            this.publicNutritionProtocol.set(proto);
+          });
+          this.loadPublicWorkoutLogs(profile.id);
+        }
 
         const myId = this.athleteService.currentAthlete()?.id;
         if (myId && myId !== profile.id) {
@@ -1656,6 +1662,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
       const uname = (current.username || '').toLowerCase();
       this.editUsername.set(uname);
       this.editBio.set(current.bio_description || '');
+      this.editIsPublic.set(current.is_public ?? true);
       this.usernameCheckStatus.set('available');
       this.usernameFeedbackMessage.set('Nombre de usuario actual');
     } else {
@@ -1743,7 +1750,8 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
       first_name: this.editFirstName().trim(),
       last_name: this.editLastName().trim(),
       username: this.editUsername().trim().toLowerCase(),
-      bio_description: this.editBio().trim()
+      bio_description: this.editBio().trim(),
+      is_public: this.editIsPublic()
     };
 
     this.athleteService.updateProfile(current.id, updates).subscribe({

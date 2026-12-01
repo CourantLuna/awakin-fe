@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import { AthleteProfile, AthleteService } from '../../../../core/services/athlete.service';
 import { WorkoutLog } from '../../models/workout.models';
 import {
@@ -17,6 +18,7 @@ import { BodyMapGender } from '../body-map/body-map.component';
 })
 export class WorkoutLogCardComponent {
   private readonly athleteService = inject(AthleteService);
+  private readonly router = inject(Router);
 
   log = input.required<WorkoutLog>();
   athlete = input<AthleteProfile | null>(null);
@@ -24,6 +26,22 @@ export class WorkoutLogCardComponent {
   onDetail = output<WorkoutLog>();
   onShare = output<WorkoutLog>();
   onEdit = output<WorkoutLog>();
+
+  openAuthorProfile(event: Event): void {
+    event.stopPropagation();
+    const ath = this.athlete();
+    const logAthleteId = this.log()?.athlete_id;
+    const targetId = ath?.id || logAthleteId;
+    const identifier = ath?.username || targetId;
+    if (!identifier) return;
+
+    const currentId = this.athleteService.currentAthlete()?.id;
+    if (currentId && targetId && currentId === targetId) {
+      this.router.navigate(['/avatar']);
+    } else {
+      this.router.navigate(['/avatar', identifier]);
+    }
+  }
 
   canManage = computed<boolean>(() => {
     const currentId = this.athleteService.currentAthlete()?.id;

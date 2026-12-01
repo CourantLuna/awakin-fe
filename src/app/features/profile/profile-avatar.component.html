@@ -14,14 +14,20 @@
       </div>
     </div>
     <span
-      class="px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200 text-[9px] font-black uppercase tracking-wider text-stone-500 shrink-0">
-      Perfil Público
+      class="px-2.5 py-1 rounded-full border text-[9px] font-black uppercase tracking-wider shrink-0 inline-flex items-center gap-1"
+      [ngClass]="isProfilePrivateForViewer()
+        ? 'bg-amber-50 border-amber-200 text-amber-700'
+        : 'bg-stone-100 border-stone-200 text-stone-500'">
+      <i class="pi text-[9px]" [ngClass]="isProfilePrivateForViewer() ? 'pi-lock' : 'pi-globe'"></i>
+      <span>{{ isProfilePrivateForViewer() ? 'Perfil Privado' : 'Perfil Público' }}</span>
     </span>
     } @else {
     <!-- Identificador de cuenta / Username bloqueado con credenciales -->
     <div
       class="flex items-center gap-1.5 text-sm font-black text-stone-900 bg-stone-100/90 px-3 py-1.5 rounded-full border border-stone-200 select-none shadow-xs">
-      <i class="pi pi-lock text-[10px] text-stone-500"></i>
+      <i class="pi text-[10px]"
+        [ngClass]="athlete()?.is_public === false ? 'pi-lock text-amber-600' : 'pi-globe text-emerald-600'"
+        [title]="athlete()?.is_public === false ? 'Perfil Privado' : 'Perfil Público'"></i>
       <span>@{{ athlete()?.username || 'mi_usuario_awakin' }}</span>
     </div>
 
@@ -134,7 +140,7 @@
       </div>
       <div class="flex flex-col items-center justify-center px-1 py-1.5 rounded-xl">
         <p class="font-black text-stone-900 text-lg tracking-tight leading-tight">
-          {{ posts().length }}
+          {{ isProfilePrivateForViewer() ? '—' : posts().length }}
         </p>
         <p class="text-[9px] font-semibold text-stone-500 uppercase tracking-wider leading-none mt-1 whitespace-nowrap">
           Posts</p>
@@ -280,6 +286,39 @@
     </button>
   </div>
 
+  @if (isProfilePrivateForViewer()) {
+  <!-- ESTADO DE PERFIL PRIVADO: OCULTA POSTS, COMIDAS INTAKE Y WORKOUT LOGS -->
+  <div class="border-t border-stone-200 px-4 py-12">
+    <div
+      class="max-w-sm mx-auto bg-white border border-stone-200 rounded-3xl p-7 text-center shadow-xs space-y-3 animate-fade-in">
+      <div
+        class="w-16 h-16 mx-auto rounded-full bg-stone-100 border-2 border-stone-200 flex items-center justify-center text-stone-700 shadow-2xs">
+        <i class="pi pi-lock text-2xl"></i>
+      </div>
+      <div class="space-y-1">
+        <h3 class="text-sm font-black text-stone-900 uppercase tracking-wider">
+          Este perfil es privado
+        </h3>
+        <p class="text-xs text-stone-500 leading-relaxed">
+          {{ athlete()?.first_name || athlete()?.username || 'Este atleta' }} mantiene ocultos sus registros de
+          comidas, publicaciones y entrenamientos.
+        </p>
+      </div>
+      <div
+        class="pt-2 flex items-center justify-center gap-2 text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-50 border border-stone-200">
+          <i class="pi pi-th-large text-[9px]"></i> Posts
+        </span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-50 border border-stone-200">
+          <i class="pi pi-apple text-[9px]"></i> Intake
+        </span>
+        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-stone-50 border border-stone-200">
+          <i class="pi pi-bolt text-[9px]"></i> Entrenos
+        </span>
+      </div>
+    </div>
+  </div>
+  } @else {
   <!-- BARRA DE PESTAÑAS DEL FEED (ICON ONLY CON BADGE EN ESQUINA SUPERIOR DERECHA) -->
   <div class="flex border-t border-b border-stone-200 bg-white sticky top-0 z-30 shadow-xs">
     <!-- Pestaña 1: Posts (Icon Only) -->
@@ -1073,6 +1112,7 @@
     </div>
   </div>
   }
+  }
 </div>
 
 
@@ -1450,6 +1490,36 @@
         <i class="pi pi-camera text-xs"></i>
         <span>Cambiar</span>
       </button>
+    </div>
+
+    <!-- Switch de Privacidad del Perfil (Público / Privado) -->
+    <div class="p-3.5 bg-stone-50 border border-stone-200/80 rounded-2xl flex items-center justify-between gap-3">
+      <div class="flex items-start gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border" [ngClass]="editIsPublic()
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+            : 'bg-amber-50 border-amber-200 text-amber-600'">
+          <i class="pi text-sm" [ngClass]="editIsPublic() ? 'pi-globe' : 'pi-lock'"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-black text-stone-900">
+              {{ editIsPublic() ? 'Perfil Público' : 'Perfil Privado' }}
+            </span>
+          </div>
+          <span class="text-[10px] text-stone-500 leading-snug block mt-0.5">
+            {{ editIsPublic()
+            ? 'Otros atletas pueden ver tus posts, comidas y entrenamientos.'
+            : 'Tu perfil sigue visible, pero tus comidas, posts y entrenamientos quedan ocultos.' }}
+          </span>
+        </div>
+      </div>
+      <label class="relative inline-flex items-center cursor-pointer shrink-0">
+        <input type="checkbox" class="sr-only peer" [checked]="editIsPublic()"
+          (change)="editIsPublic.set($any($event.target).checked)" />
+        <div
+          class="w-11 h-6 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:bg-emerald-500 transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5">
+        </div>
+      </label>
     </div>
 
     <!-- Retroalimentación de Error al Guardar -->

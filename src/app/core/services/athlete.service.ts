@@ -114,6 +114,7 @@ export interface AthleteProfile {
   birth_date?: string | null;
   nivel_actividad?: string | null;
   notifications_enabled?: boolean;
+  is_public?: boolean;
   sexo?: string | null;
   genero?: string | null;
   fecha_nacimiento?: string | null;

@@ -3,15 +3,17 @@
 
   <!-- 1. CABECERA DEL POST (ESTILO INSTAGRAM) -->
   <div class="p-3.5 sm:p-4 flex items-center justify-between gap-3 border-b border-stone-100 bg-stone-50/50">
-    <div class="flex items-center gap-3 min-w-0">
+    <div (click)="openAuthorProfile($event)"
+      class="flex items-center gap-3 min-w-0 cursor-pointer group"
+      title="Ver perfil del atleta">
       <!-- Avatar del atleta -->
       <div class="relative shrink-0">
         @if (athlete()?.profile_image_url) {
         <img [src]="athlete()?.profile_image_url" [alt]="athlete()?.first_name || athlete()?.username || 'Atleta'"
-          class="w-10 h-10 rounded-full object-cover border-2 border-awakin-sun/40 shadow-2xs" />
+          class="w-10 h-10 rounded-full object-cover border-2 border-awakin-sun/40 shadow-2xs group-hover:scale-105 transition-transform" />
         } @else {
         <div
-          class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-300 text-stone-900 font-black text-xs flex items-center justify-center border-2 border-white shadow-2xs">
+          class="w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 to-amber-300 text-stone-900 font-black text-xs flex items-center justify-center border-2 border-white shadow-2xs group-hover:scale-105 transition-transform">
           {{ getInitials() }}
         </div>
         }
@@ -20,7 +22,7 @@
       <!-- Datos del atleta, fecha y ubicación -->
       <div class="min-w-0">
         <div class="flex items-center gap-1.5 flex-wrap">
-          <h4 class="text-xs sm:text-sm font-black text-stone-900 tracking-tight truncate">
+          <h4 class="text-xs sm:text-sm font-black text-stone-900 group-hover:text-kin-primary transition-colors tracking-tight truncate">
             {{ athlete()?.first_name ? (athlete()!.first_name + ' ' + (athlete()?.last_name || '')) :
             (athlete()?.username || 'Atleta') }}
           </h4>
