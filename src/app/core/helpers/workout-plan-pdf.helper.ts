@@ -85,12 +85,19 @@ async function fetchImageBlobWithFallback(url: string): Promise<Blob | null> {
   }
 
   if (/^https?:\/\//i.test(url)) {
-    const proxyUrl = `https://api-instructor.awakin.app/api/v1/public/media-proxy?url=${encodeURIComponent(url)}`;
-    try {
-      const res = await fetch(proxyUrl, { mode: 'cors' });
-      if (res.ok) return await res.blob();
-    } catch {
-      // Ignorar si no hay red o proxy aún no desplegado
+    const proxyBases: string[] = [];
+    if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
+      proxyBases.push('http://localhost:8001/api/v1/public/media-proxy');
+    }
+    proxyBases.push('https://api-instructor.awakin.app/api/v1/public/media-proxy');
+
+    for (const base of proxyBases) {
+      try {
+        const res = await fetch(`${base}?url=${encodeURIComponent(url)}`, { mode: 'cors' });
+        if (res.ok) return await res.blob();
+      } catch {
+        // Intentar siguiente proxy
+      }
     }
   }
   return null;
@@ -133,19 +140,30 @@ async function loadImageAsPngDataUrl(url?: string | null): Promise<LoadedImg | n
   }
 }
 
+function isVideoMediaUrl(url: string): boolean {
+  return /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url);
+}
+
 function resolveExerciseMediaUrl(raw?: string | null): string {
   if (!raw) return '';
-  if (/^https?:\/\//i.test(raw) || raw.startsWith('data:') || raw.startsWith('/')) return raw;
-  const clean = raw.replace(/^\/+/, '');
-  return clean.startsWith('public/')
-    ? `https://exercises.awakin.app/${clean}`
-    : `https://exercises.awakin.app/public/${clean}`;
+  if (raw.startsWith('data:') || raw.startsWith('/')) return raw;
+  if (/^https?:\/\//i.test(raw)) {
+    return raw.replace(
+      /^(https:\/\/exercises\.awakin\.app)\/public\/(images|videos)\//i,
+      '$1/$2/'
+    );
+  }
+  let clean = raw.replace(/^\/+/, '');
+  if (clean.startsWith('public/')) clean = clean.slice('public/'.length);
+  return `https://exercises.awakin.app/${clean}`;
 }
 
 function getExerciseThumb(ex: WorkoutRoutineExercise): string {
   const anyEx = ex as any;
+  const mediaList = Array.isArray(ex.media_urls) ? ex.media_urls : [];
+  const firstImage = mediaList.find((u) => u && !isVideoMediaUrl(u));
   const raw =
-    ex.media_urls?.[0] ||
+    firstImage ||
     anyEx.image_url ||
     ex.apiDetail?.image ||
     anyEx.gif_url ||
