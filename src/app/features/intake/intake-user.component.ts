@@ -2363,6 +2363,10 @@ export class IntakeUserComponent implements OnInit {
             ];
           }
 
+          const nowForTs = new Date();
+          const hh = String(nowForTs.getUTCHours()).padStart(2, '0');
+          const mm = String(nowForTs.getUTCMinutes()).padStart(2, '0');
+          const ss = String(nowForTs.getUTCSeconds()).padStart(2, '0');
           const recordPayload = {
             id_original: idOriginal,
             email: email,
@@ -2378,6 +2382,7 @@ export class IntakeUserComponent implements OnInit {
             grasas: fat,
             plato_estimado: dishTitle,
             ingredientes: formattedIngredients,
+            timestamp: `${curDateStr} ${hh}:${mm}:${ss}`,
           };
 
           await this.intakeService.createFoodRecord(recordPayload).toPromise();
@@ -2474,6 +2479,10 @@ export class IntakeUserComponent implements OnInit {
         const customIngredients =
           resolvedCustom && resolvedCustom.ingredients.length > 0 ? resolvedCustom.ingredients : null;
 
+        const nowForTs = new Date();
+        const hh = String(nowForTs.getUTCHours()).padStart(2, '0');
+        const mm = String(nowForTs.getUTCMinutes()).padStart(2, '0');
+        const ss = String(nowForTs.getUTCSeconds()).padStart(2, '0');
         const recordPayload = {
           id_original: idOriginal,
           email: email,
@@ -2489,6 +2498,7 @@ export class IntakeUserComponent implements OnInit {
           grasas: fat,
           plato_estimado: dishTitle,
           ingredientes: customIngredients,
+          timestamp: `${curDateStr} ${hh}:${mm}:${ss}`,
         };
 
         await this.intakeService.createFoodRecord(recordPayload).toPromise();

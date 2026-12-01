@@ -411,10 +411,36 @@
     @if (mealPhotos().length > 0) {
     <div class="grid grid-cols-3 gap-0.5 rounded-2xl overflow-hidden border border-stone-200 bg-stone-100">
       @for (meal of mealPhotos(); track meal.id || meal.foto_url) {
+      @let photos = meal.foto_urls && meal.foto_urls.length > 0 ? meal.foto_urls : [meal.foto_url];
       <div (click)="selectedMeal.set(meal)"
         class="aspect-square bg-stone-100 relative group overflow-hidden cursor-pointer">
-        <img loading="lazy" decoding="async" [src]="meal.foto_url" [alt]="meal.nombre || 'Comida Kin'"
-          class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+        @if (photos.length === 1) {
+          <img loading="lazy" decoding="async" [src]="photos[0]" [alt]="meal.nombre || 'Comida Kin'"
+            class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+        } @else if (photos.length === 2) {
+          <div class="grid grid-cols-2 h-full w-full gap-0.5 bg-white">
+            <img loading="lazy" decoding="async" [src]="photos[0]" [alt]="meal.nombre || 'Comida Kin'"
+              class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+            <img loading="lazy" decoding="async" [src]="photos[1]" [alt]="meal.nombre || 'Comida Kin'"
+              class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+          </div>
+        } @else if (photos.length === 3) {
+          <div class="grid grid-cols-2 grid-rows-2 h-full w-full gap-0.5 bg-white">
+            <img loading="lazy" decoding="async" [src]="photos[0]" [alt]="meal.nombre || 'Comida Kin'"
+              class="row-span-2 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+            <img loading="lazy" decoding="async" [src]="photos[1]" [alt]="meal.nombre || 'Comida Kin'"
+              class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+            <img loading="lazy" decoding="async" [src]="photos[2]" [alt]="meal.nombre || 'Comida Kin'"
+              class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+          </div>
+        } @else {
+          <div class="grid grid-cols-2 grid-rows-2 h-full w-full gap-0.5 bg-white">
+            @for (p of photos.slice(0, 4); track p) {
+              <img loading="lazy" decoding="async" [src]="p" [alt]="meal.nombre || 'Comida Kin'"
+                class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+            }
+          </div>
+        }
 
         <!-- Mini avatar del integrante en esquina superior izquierda -->
         <img [src]="meal.author.profile_image_url || 'https://i.pravatar.cc/100?u=' + meal.author.id"
@@ -875,11 +901,20 @@
         </button>
       </div>
 
+      @let modalPhotos = meal.foto_urls && meal.foto_urls.length > 0 ? meal.foto_urls : [meal.foto_url];
+      @if (modalPhotos.length === 1) {
       <div class="bg-stone-950 max-h-[360px] flex items-center justify-center overflow-hidden">
-        <img [src]="meal.foto_url" [alt]="meal.nombre || 'Comida'" class="w-full max-h-[360px] object-contain" />
+        <img [src]="modalPhotos[0]" [alt]="meal.nombre || 'Comida'" class="w-full max-h-[360px] object-contain" />
       </div>
+      } @else {
+      <div class="bg-stone-950 grid grid-cols-2 gap-1 p-1 max-h-[360px] overflow-y-auto">
+        @for (p of modalPhotos; track p) {
+          <img [src]="p" [alt]="meal.nombre || 'Comida'" class="w-full h-40 object-cover rounded-xl" />
+        }
+      </div>
+      }
 
-      <div class="p-4 space-y-2">
+      <div class="p-4 space-y-2 max-h-[45vh] overflow-y-auto">
         <div class="flex items-center justify-between gap-2">
           <span class="px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 text-[9px] font-black uppercase">
             {{ translateMealType(meal.tipo_comida) }}
@@ -905,6 +940,17 @@
             <div class="text-[9px] font-bold text-stone-400 uppercase">Grasas</div>
             <div class="text-xs font-black text-stone-800">{{ meal.grasas_g || 0 }}g</div>
           </div>
+        </div>
+        }
+        @if (meal.items && meal.items.length > 1) {
+        <div class="pt-2 border-t border-stone-100 space-y-1">
+          <p class="text-[9px] font-black uppercase tracking-wider text-stone-400">Alimentos en esta comida ({{ meal.items.length }})</p>
+          @for (sub of meal.items; track sub.id || $index) {
+          <div class="flex items-center justify-between text-[11px] bg-stone-50 px-2.5 py-1.5 rounded-xl border border-stone-100">
+            <span class="font-bold text-stone-800 truncate pr-2">{{ sub.plato_estimado || sub.nombre || 'Alimento' }}</span>
+            <span class="text-[10px] font-black text-stone-500 shrink-0">{{ sub.calorias || 0 }} kcal</span>
+          </div>
+          }
         </div>
         }
       </div>

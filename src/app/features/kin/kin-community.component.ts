@@ -285,7 +285,88 @@ export class KinCommunityComponent {
     return items.sort((a, b) => (b.sort_date || '').localeCompare(a.sort_date || ''));
   });
 
-  public mealPhotos = computed(() => this.kinService.overview()?.meal_photos || []);
+  public mealPhotos = computed(() => {
+    const raw = this.kinService.overview()?.meal_photos || [];
+    const groups = new Map<string, KinMealPhotoItem[]>();
+
+    for (const meal of raw) {
+      const authorId = String(meal.author?.id || meal.email || 'unknown');
+      const idOrigMatch = String((meal as any).id_original || '').match(/^(\d{4}-\d{2}-\d{2})/);
+      let dateKey = '';
+      if ((meal as any).fecha && /^\d{4}-\d{2}-\d{2}/.test(String((meal as any).fecha))) {
+        dateKey = String((meal as any).fecha).slice(0, 10);
+      } else if (idOrigMatch) {
+        dateKey = idOrigMatch[1];
+      } else {
+        const rawTs = String(meal.timestamp || (meal as any).created_at || '');
+        const parsed = rawTs ? new Date(rawTs) : null;
+        if (parsed && !Number.isNaN(parsed.getTime())) {
+          dateKey = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+        } else {
+          dateKey = rawTs.length >= 10 ? rawTs.slice(0, 10) : 'nodate';
+        }
+      }
+      const mealType = String(meal.tipo_comida || 'SNACK_PM').toUpperCase().trim();
+      const key = `${authorId}|${dateKey}|${mealType}`;
+
+      const list = groups.get(key) || [];
+      list.push(meal);
+      groups.set(key, list);
+    }
+
+    const result: KinMealPhotoItem[] = [];
+    for (const [, groupItems] of groups.entries()) {
+      const first = groupItems[0];
+      const uniquePhotos: string[] = [];
+      for (const item of groupItems) {
+        const urls = Array.isArray(item.foto_urls) && item.foto_urls.length > 0
+          ? item.foto_urls
+          : (item.foto_url ? [item.foto_url] : []);
+        for (const u of urls) {
+          const clean = String(u || '').trim();
+          if (clean && !uniquePhotos.includes(clean)) {
+            uniquePhotos.push(clean);
+          }
+        }
+      }
+
+      if (uniquePhotos.length === 0) continue;
+
+      const dishNames: string[] = [];
+      let totalKcal = 0;
+      let totalP = 0;
+      let totalC = 0;
+      let totalF = 0;
+
+      for (const item of groupItems) {
+        const name = String(item.plato_estimado || item.nombre || '').trim();
+        if (name && !dishNames.includes(name)) {
+          dishNames.push(name);
+        }
+        totalKcal += Number(item.calorias || 0);
+        totalP += Number(item.proteina_g || 0);
+        totalC += Number(item.carbohidratos_g || 0);
+        totalF += Number(item.grasas_g || 0);
+      }
+
+      result.push({
+        ...first,
+        foto_url: uniquePhotos[0],
+        foto_urls: uniquePhotos,
+        nombre: dishNames.join(' + ') || first.nombre || 'Comida Kin',
+        plato_estimado: dishNames.join(' + ') || first.plato_estimado,
+        calorias: Math.round(totalKcal),
+        proteina_g: Math.round(totalP * 10) / 10,
+        carbohidratos_g: Math.round(totalC * 10) / 10,
+        grasas_g: Math.round(totalF * 10) / 10,
+        items_count: groupItems.length,
+        dishes: dishNames,
+        items: groupItems,
+      });
+    }
+
+    return result;
+  });
   public calendarEvents = computed(() => this.kinService.events());
 
   public eventsByDateMap = computed<Map<string, KinCalendarEvent[]>>(() => {

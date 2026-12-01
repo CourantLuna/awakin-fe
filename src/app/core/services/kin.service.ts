@@ -28,13 +28,16 @@ export interface KinMealPhotoItem {
   plato_estimado?: string | null;
   tipo_comida?: string | null;
   foto_url: string;
+  foto_urls?: string[];
   calorias?: number | null;
   proteina_g?: number | null;
   carbohidratos_g?: number | null;
   grasas_g?: number | null;
   timestamp?: string | null;
+  fecha?: string | null;
   items_count?: number;
   dishes?: string[];
+  items?: KinMealPhotoItem[];
   author: KinAuthorSummary;
 }
 
