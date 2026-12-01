@@ -101,6 +101,23 @@
         </button>
         }
 
+        @if (hasAssignedRecipeBooks()) {
+        <!-- Mis Recetarios Asignados (Optimizados a tus macros) -->
+        <button type="button" (click)="isRecipeBooksModalOpen.set(true)"
+          class="shrink-0 min-w-[155px]  border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-kin-primary/40 cursor-pointer">
+          <div
+            class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600 shrink-0">
+            <i class="pi pi-bookmark text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+              Mis Recetarios
+            </h3>
+            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Adaptados a ti</p>
+          </div>
+        </button>
+        }
+
         @if (hasMacroPreferences()) {
         <!-- 5. Tabla de Alimentos por Macros PDF -->
         <button type="button" (click)="generateMacroExchangePdf()" [disabled]="generatingMacroPdf()"
@@ -120,22 +137,7 @@
         </button>
         }
 
-        <!-- 6. Recetario (Próximamente) -->
-        <button type="button" (click)="openRecipeBookComingSoon()"
-          class="shrink-0 min-w-[150px] bg-white border border-stone-200 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-[0_4px_20px_rgb(0,0,0,0.03)] hover:border-stone-300 cursor-pointer">
-          <div
-            class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 flex items-center justify-center text-amber-600 shrink-0">
-            <i class="pi pi-book text-sm"></i>
-          </div>
-          <div class="min-w-0">
-            <div class="flex items-center gap-1">
-              <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
-                Recetario
-              </h3>
-            </div>
-            <p class="text-stone-400 text-[9px] font-medium truncate mt-0.5">Próximamente</p>
-          </div>
-        </button>
+
       </div>
 
       @if (macroPreferencesLoaded() && !hasMacroPreferences()) {
@@ -1136,4 +1138,6 @@
       title="Vista previa Tabla de Equivalencias por Macro" class="w-full flex-1 border-0 bg-stone-100"></iframe>
   </div>
   }
+
+  <app-athlete-recipe-books-modal [(visible)]="isRecipeBooksModalOpen" [athlete]="athleteService.currentAthlete()" />
 </div>

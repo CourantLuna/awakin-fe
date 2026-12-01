@@ -33,6 +33,8 @@ import { ProtocolMatrixDrawer } from './components/protocol-matrix-drawer/protoc
 import { ShoppingListDrawer } from './components/shopping-list-drawer/shopping-list-drawer';
 import { RecipeDetailsModal } from './components/recipe-details-modal/recipe-details-modal';
 import { FoodStoryModalComponent, translateMealType } from './components/food-story-modal/food-story-modal.component';
+import { AthleteRecipeBooksModalComponent } from './components/athlete-recipe-books-modal/athlete-recipe-books-modal.component';
+import { supabaseClient } from '../../core/services/supabase.service';
 import { buildMacroExchangeHtml, generateMacroExchangePdfBlob } from '../../core/helpers/macro-exchange-pdf.helper';
 import { exportWeeklyMenusPdf, exportWeeklyScheduleTablePdf } from '../../core/helpers/weekly-plan-pdf.helper';
 import {
@@ -165,6 +167,7 @@ export interface FoodItem {
     ShoppingListDrawer,
     RecipeDetailsModal,
     FoodStoryModalComponent,
+    AthleteRecipeBooksModalComponent,
     FormsModule,
     IntakeTopBar,
     IntakeLoaderComponent
@@ -177,6 +180,25 @@ export class IntakeUserComponent implements OnInit {
   public intakeService = inject(IntakeService);
   public streakService = inject(StreakService);
   isLoading = signal(true);
+  isRecipeBooksModalOpen = signal(false);
+  hasAssignedRecipeBooks = signal(false);
+
+  private readonly checkAssignedRecipeBooksEffect = effect(() => {
+    const athId = this.athleteService.currentAthlete()?.id;
+    if (!athId) return;
+    untracked(async () => {
+      try {
+        const { count } = await supabaseClient
+          .from('athlete_recipe_books')
+          .select('id', { count: 'exact', head: true })
+          .eq('athlete_id', athId)
+          .eq('is_active', true);
+        this.hasAssignedRecipeBooks.set((count || 0) > 0);
+      } catch {
+        this.hasAssignedRecipeBooks.set(false);
+      }
+    });
+  });
   private loadingStartTime = Date.now();
   private loadingTimer: any = null;
 
