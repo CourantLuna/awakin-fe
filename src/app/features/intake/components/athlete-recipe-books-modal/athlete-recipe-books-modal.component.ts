@@ -51,11 +51,11 @@ export interface HydratedRecipeBook {
   template: `
     @if (visible) {
       <div
-        class="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+        class="fixed inset-0 z-[1200] bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
         (click)="close()"
       >
         <div
-          class="bg-white w-full sm:max-w-3xl rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border border-stone-200 flex flex-col max-h-[90vh]"
+          class="bg-white w-full sm:max-w-3xl rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border border-stone-200 flex flex-col h-[88dvh] sm:h-[85vh]"
           (click)="$event.stopPropagation()"
         >
           <!-- HEADER -->
@@ -160,6 +160,11 @@ export interface HydratedRecipeBook {
                       </button>
                     }
                   </div>
+                } @else {
+                  <div class="py-10 text-center space-y-1.5 rounded-2xl border border-dashed border-stone-200 bg-stone-50/70">
+                    <i class="pi pi-info-circle text-xl text-stone-400"></i>
+                    <p class="text-xs font-bold text-stone-600">No se pudieron cargar las recetas de este recetario.</p>
+                  </div>
                 }
 
                 @if (activeSection(); as sec) {
@@ -219,17 +224,51 @@ export interface HydratedRecipeBook {
                         >
                           <span class="flex items-center gap-1.5 font-bold text-stone-700">
                             <i class="pi pi-chevron-down text-[9px] text-stone-400 transition-transform" [class.rotate-180]="exp"></i>
-                            <span>Ver ingredientes ({{ d.ingredients.length || 0 }})</span>
+                            <span>Ver receta ({{ d.ingredients.length || 0 }} ing.{{ d.instructions.length ? ' · ' + d.instructions.length + ' pasos' : '' }})</span>
                           </span>
-                          <span class="font-black text-emerald-600">{{ exp ? 'Ocultar' : 'Mostrar' }}</span>
+                          <span class="font-black text-emerald-600">{{ exp ? 'Ocultar' : 'Expandir' }}</span>
                         </div>
 
                         @if (exp) {
-                          <div class="p-2.5 bg-stone-50/40 border-t border-stone-100 space-y-1.5 max-h-48 overflow-y-auto">
-                            @for (ing of (d.ingredients || []); track ing.id || $index) {
-                              <div class="flex items-center justify-between gap-2 text-[11px] py-1 px-2 rounded-lg bg-white border border-stone-200/70">
-                                <span class="font-bold text-stone-800 truncate">{{ ing.name }}</span>
-                                <span class="font-black text-stone-900 shrink-0">{{ fmtQty(ing.quantity, ing.unit, ing.mode) }}</span>
+                          <div class="p-3 bg-stone-50/40 border-t border-stone-100 space-y-3 max-h-72 overflow-y-auto">
+                            @if (d.prepTimeMinutes || d.utensils.length > 0) {
+                              <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-bold text-stone-600">
+                                @if (d.prepTimeMinutes) {
+                                  <span class="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800">
+                                    ⏱ {{ d.prepTimeMinutes }} min
+                                  </span>
+                                }
+                                @for (u of d.utensils; track u) {
+                                  <span class="px-2 py-0.5 rounded-md bg-white border border-stone-200 text-stone-600">
+                                    {{ u }}
+                                  </span>
+                                }
+                              </div>
+                            }
+
+                            <div class="space-y-1.5">
+                              <span class="text-[10px] font-black uppercase tracking-wider text-stone-500 block">Ingredientes</span>
+                              @for (ing of (d.ingredients || []); track ing.id || $index) {
+                                <div class="flex items-center justify-between gap-2 text-[11px] py-1 px-2 rounded-lg bg-white border border-stone-200/70">
+                                  <span class="font-bold text-stone-800 truncate">{{ ing.name }}</span>
+                                  <span class="font-black text-stone-900 shrink-0">{{ fmtQty(ing.quantity, ing.unit, ing.mode) }}</span>
+                                </div>
+                              }
+                            </div>
+
+                            @if (d.instructions && d.instructions.length > 0) {
+                              <div class="space-y-1.5 pt-1 border-t border-stone-200/70">
+                                <span class="text-[10px] font-black uppercase tracking-wider text-stone-500 block">Preparación</span>
+                                <ol class="space-y-1.5">
+                                  @for (step of d.instructions; track $index) {
+                                    <li class="flex items-start gap-2 text-[11px] text-stone-700 leading-relaxed bg-white p-2 rounded-lg border border-stone-200/70">
+                                      <span class="w-4 h-4 rounded-full bg-kin-primary/15 text-kin-primary font-black text-[9px] flex items-center justify-center shrink-0 mt-0.5">
+                                        {{ $index + 1 }}
+                                      </span>
+                                      <span>{{ step }}</span>
+                                    </li>
+                                  }
+                                </ol>
                               </div>
                             }
                           </div>
@@ -371,14 +410,25 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
     try {
       const { data: links } = await supabaseClient
         .from('athlete_recipe_books')
-        .select('recipe_book_id, recipe_books(*)')
+        .select('recipe_book_id')
         .eq('athlete_id', athleteId)
         .eq('is_active', true);
 
-      const rawBooks = (links || [])
-        .map((l: any) => l.recipe_books)
-        .filter(Boolean);
+      const bookIds = Array.from(
+        new Set((links || []).map((l: any) => l?.recipe_book_id).filter(Boolean))
+      );
 
+      if (bookIds.length === 0) {
+        this.books.set([]);
+        return;
+      }
+
+      const { data: rawBooksData } = await supabaseClient
+        .from('recipe_books')
+        .select('*')
+        .in('id', bookIds);
+
+      const rawBooks = rawBooksData || [];
       if (rawBooks.length === 0) {
         this.books.set([]);
         return;
@@ -395,12 +445,31 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
 
       const dishMap = new Map<string, any>();
       if (dishIds.size > 0) {
-        const { data: dishes } = await supabaseClient
+        const idsArr = Array.from(dishIds);
+        const { data: dishes, error: dishesErr } = await supabaseClient
           .from('intake_dishes')
-          .select('*, intake_dish_ingredients(*, intake_ingredients(*))')
-          .in('id', Array.from(dishIds));
-        for (const d of dishes || []) {
-          dishMap.set(d.id, d);
+          .select('*, intake_dish_ingredients!intake_dish_ingredients_dish_id_fkey(*, intake_ingredients(*))')
+          .in('id', idsArr);
+
+        if (!dishesErr && dishes) {
+          for (const d of dishes) {
+            dishMap.set(d.id, d);
+          }
+        } else {
+          console.warn('Fallback cargando intake_dishes sin join:', dishesErr);
+          const [{ data: plainDishes }, { data: dishIngs }] = await Promise.all([
+            supabaseClient.from('intake_dishes').select('*').in('id', idsArr),
+            supabaseClient.from('intake_dish_ingredients').select('*, intake_ingredients(*)').in('dish_id', idsArr),
+          ]);
+          const ingByDish = new Map<string, any[]>();
+          for (const di of dishIngs || []) {
+            const list = ingByDish.get(di.dish_id) || [];
+            list.push(di);
+            ingByDish.set(di.dish_id, list);
+          }
+          for (const d of plainDishes || []) {
+            dishMap.set(d.id, { ...d, intake_dish_ingredients: ingByDish.get(d.id) || [] });
+          }
         }
       }
 
