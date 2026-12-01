@@ -349,10 +349,18 @@
           {{ plan.name }} ({{ plan.start_date }} ~ {{ plan.end_date }})
         </p>
       </div>
-      <button type="button" (click)="isWeeklyPlanDrawerOpen.set(true)"
-        class="text-[10px] font-black text-kin-primary hover:underline uppercase tracking-wider cursor-pointer">
-        Ver Todo
-      </button>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" (click)="exportWeeklyPlanPdf()" [disabled]="isExportingPlanPdf()"
+          class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-50"
+          title="Descargar Cronograma en PDF">
+          <i class="pi text-[11px] text-rose-600" [ngClass]="isExportingPlanPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+          <span>PDF</span>
+        </button>
+        <button type="button" (click)="isWeeklyPlanDrawerOpen.set(true)"
+          class="text-[10px] font-black text-kin-primary hover:underline uppercase tracking-wider cursor-pointer">
+          Ver Todo
+        </button>
+      </div>
     </div>
 
     <!-- CARRUSEL DE CARDS DE RUTINAS DEL PLAN -->
@@ -664,10 +672,15 @@
         }
       </div>
 
-      <div class="relative z-10 flex items-center gap-2">
+      <div class="relative z-10 flex items-center gap-2.5 flex-wrap">
         <span class="text-xs font-bold text-stone-500">
           {{ scheduledPlanRoutines().length }} días de entrenamiento
         </span>
+        <button type="button" (click)="exportWeeklyPlanPdf()" [disabled]="isExportingPlanPdf()"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-50 shadow-xs">
+          <i class="pi text-xs text-amber-400" [ngClass]="isExportingPlanPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+          <span>{{ isExportingPlanPdf() ? 'Generando...' : 'Descargar PDF' }}</span>
+        </button>
       </div>
     </div>
 

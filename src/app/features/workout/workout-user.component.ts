@@ -38,6 +38,7 @@ import { MuscleLoadStoryModalComponent } from './components/muscle-load-story-mo
 import { WorkoutLoaderComponent } from '../../components/workout-loader/workout-loader-component';
 import { ChartImageExportService } from '../profile/services/chart-image-export.service';
 import { BodyMapGender } from './components/body-map/body-map.component';
+import { generateWorkoutPlanPdf } from '../../core/helpers/workout-plan-pdf.helper';
 
 const DOMINICAN_MOTIVATIONAL_TEMPLATES: string[] = [
   '¡Mete mano, {nombre}, que hoy se rompe ese hierro!',
@@ -178,6 +179,30 @@ export class WorkoutUserComponent implements OnInit {
   // Datos reactivos desde WorkoutSupabaseService
   athlete = this.athleteService.currentAthlete;
   activePlan = this.workoutService.activePlan;
+  isExportingPlanPdf = signal<boolean>(false);
+
+  async exportWeeklyPlanPdf(): Promise<void> {
+    const plan = this.activePlan();
+    if (!plan || this.isExportingPlanPdf()) return;
+    this.isExportingPlanPdf.set(true);
+    try {
+      const kin = this.themeService.activeKin();
+      const a = this.athlete();
+      const athleteName = a ? `${a.first_name || ''} ${a.last_name || ''}`.trim() || a.username : null;
+      await generateWorkoutPlanPdf(plan, {
+        kinName: kin?.team_name || 'AWAKIN',
+        kinLogoUrl: kin?.team_logo_url || null,
+        awakinWorkoutIconUrl: '/icons/workout-active.png',
+        primaryColor: this.themeService.kinPrimaryColor(),
+        secondaryColor: this.themeService.kinSecondaryColor(),
+        athleteName,
+      });
+    } catch (err) {
+      console.error('Error generando PDF de plan semanal:', err);
+    } finally {
+      this.isExportingPlanPdf.set(false);
+    }
+  }
   availableRoutines = this.workoutService.allRoutines;
   workoutLogs = this.workoutService.workoutLogs;
   // Estado de carga con duración mínima para permitir animación fluida de carga
