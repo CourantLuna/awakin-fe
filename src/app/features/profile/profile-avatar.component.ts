@@ -38,6 +38,8 @@ import { WorkoutLogCardComponent } from '../workout/components/workout-log-card/
 import { WorkoutLogEditModalComponent } from '../workout/components/workout-log-edit-modal/workout-log-edit-modal.component';
 import { WorkoutStoryModalComponent } from '../workout/components/workout-story-modal/workout-story-modal.component';
 import { FoodStoryModalComponent, StoryShareData, translateMealType } from '../intake/components/food-story-modal/food-story-modal.component';
+import { KinMealsCollageModalComponent } from '../kin/components/kin-meals-collage-modal/kin-meals-collage-modal.component';
+import { KinMealPhotoItem } from '../../core/services/kin.service';
 
 export type ProfileFeedTab = 'posts' | 'meals' | 'workouts' | 'progress';
 
@@ -52,7 +54,8 @@ export type ProfileFeedTab = 'posts' | 'meals' | 'workouts' | 'progress';
     WorkoutLogCardComponent,
     WorkoutLogEditModalComponent,
     WorkoutStoryModalComponent,
-    FoodStoryModalComponent
+    FoodStoryModalComponent,
+    KinMealsCollageModalComponent
   ],
   templateUrl: './profile-avatar.component.html',
   styleUrl: './profile-avatar.component.css',
@@ -198,9 +201,11 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   // Modal de Historia de Comida Interactiva 9:16
   protected readonly translateMealType = translateMealType;
   isFoodStoryModalOpen = signal<boolean>(false);
+  isAthleteMealsCollageOpen = signal<boolean>(false);
   foodStoryData = signal<StoryShareData | null>(null);
 
   openFoodStoryModal(meal?: NutritionMealRecord | null): void {
+    if (!this.canShareFoodStory()) return;
     const m = meal || this.selectedMeal();
     if (!m) return;
     const d = m.timestamp ? new Date(m.timestamp) : new Date();
@@ -351,6 +356,55 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
     }
 
     return false;
+  });
+
+  canShareFoodStory = computed<boolean>(() => {
+    const current = this.athlete();
+    const session = this.authService.currentSession();
+    if (!current || !session?.avatar) return false;
+
+    const authId = session.avatar.id;
+    const sEmail = session.avatar.email?.trim().toLowerCase();
+    const aEmail = current.email?.trim().toLowerCase();
+
+    // 1. Es el propio atleta (incluso si navega a su propio perfil público)
+    if ((authId && current.id && authId === current.id) || (sEmail && aEmail && sEmail === aEmail)) {
+      return true;
+    }
+
+    // 2. Es Head Coach o Instructor/Coach del Kin del atleta
+    if (authId && current.kin?.id) {
+      if (current.kin.head_coach_id === authId) return true;
+      const isKinInstructor = (current.kin.instructors || []).some(
+        (inst) => inst.instructor_id === authId
+      );
+      if (isKinInstructor) return true;
+    }
+
+    return false;
+  });
+
+  athleteCollageMeals = computed<KinMealPhotoItem[]>(() => {
+    const ath = this.athlete();
+    const authorName = ath ? `${ath.first_name || ''} ${ath.last_name || ''}`.trim() : '';
+    const author = {
+      id: ath?.id || '',
+      username: ath?.username || '',
+      first_name: ath?.first_name || null,
+      last_name: ath?.last_name || null,
+      full_name: authorName || ath?.username || 'Atleta',
+      profile_image_url: ath?.profile_image_url || null,
+    };
+    return this.mealPhotos().map((m) => ({
+      id: m.id,
+      foto_url: m.foto_url || '',
+      timestamp: m.timestamp || '',
+      tipo_comida: m.tipo_comida,
+      nombre: m.nombre,
+      plato_estimado: m.plato_estimado,
+      calorias: m.calorias,
+      author,
+    }));
   });
 
   // Preferencia de unidad de peso en visualización ('lb' o 'kg')

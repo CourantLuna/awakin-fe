@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { KinInfo } from './athlete.service';
 import { WorkoutLog } from '../../features/workout/models/workout.models';
@@ -93,7 +94,17 @@ export interface KinOverviewResponse {
   feed_posts: KinFeedPostItem[];
   workout_logs?: KinWorkoutFeedItem[];
   meal_photos?: KinMealPhotoItem[];
+  meal_photos_total?: number;
+  meal_photos_has_more?: boolean;
   events: KinCalendarEvent[];
+}
+
+export interface KinMealPhotosPageResponse {
+  items: KinMealPhotoItem[];
+  total: number;
+  page: number;
+  limit: number;
+  has_more: boolean;
 }
 
 const DISMISSED_EVENTS_KEY = 'awakin_dismissed_kin_events';
@@ -143,6 +154,12 @@ export class KinService {
 
     return candidate || null;
   });
+
+  public getKinMealPhotos(kinId: string, page = 1, limit = 50): Observable<KinMealPhotosPageResponse> {
+    return this.http.get<KinMealPhotosPageResponse>(`${this.baseUrl}/${kinId}/meal-photos`, {
+      params: { page: String(page), limit: String(Math.min(50, Math.max(1, limit))) },
+    });
+  }
 
   public loadOverview(kinId: string): void {
     if (!kinId) return;

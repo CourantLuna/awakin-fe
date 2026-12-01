@@ -184,6 +184,7 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
   currentLog = signal<WorkoutLog | null>(null);
   currentAthlete = signal<AthleteProfile | null>(null);
   currentGender = signal<BodyMapGender>('male');
+  safeAthleteAvatar = signal<string | null>(null);
 
   // Gesto táctil pinch-to-zoom en mobile
   private initialPinchDistance = 0;
@@ -260,6 +261,52 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
     if (ath?.first_name) return `@${ath.first_name.toLowerCase().replace(/\s+/g, '')}`;
     return '@awakinapp';
   });
+
+  athleteInitials = computed(() => {
+    const name = this.athleteDisplayName().replace(/^@/, '').trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return (parts[0]?.slice(0, 2) || 'AW').toUpperCase();
+  });
+
+  private static avatarDataUrlCache = new Map<string, string>();
+
+  private syncSafeAthleteAvatar(ath: AthleteProfile | null): void {
+    const url = ath?.profile_image_url;
+    if (!url) {
+      this.safeAthleteAvatar.set(null);
+      return;
+    }
+    const cached = WorkoutStoryModalComponent.avatarDataUrlCache.get(url);
+    if (cached) {
+      this.safeAthleteAvatar.set(cached);
+      return;
+    }
+    this.safeAthleteAvatar.set(url);
+    this.toDataUrl(url).then((safe) => {
+      if (safe !== url) {
+        WorkoutStoryModalComponent.avatarDataUrlCache.set(url, safe);
+      }
+      this.safeAthleteAvatar.set(safe);
+    });
+  }
+
+  private async toDataUrl(url: string): Promise<string> {
+    if (!url || url.startsWith('data:')) return url;
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) return url;
+      const blob = await res.blob();
+      return await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve((reader.result as string) || url);
+        reader.onerror = () => resolve(url);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return url;
+    }
+  }
 
   routineTitle = computed(() => {
     const name = this.currentLog()?.routine_name?.trim();
@@ -505,6 +552,9 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
     }
     if (changes['athlete']) {
       this.currentAthlete.set(this.athlete);
+      if (this.visible) {
+        this.syncSafeAthleteAvatar(this.athlete);
+      }
     }
     if (changes['gender']) {
       this.currentGender.set(this.gender);
@@ -517,6 +567,7 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
   resetEditorState(): void {
     this.currentLog.set(this.log);
     this.currentAthlete.set(this.athlete);
+    this.syncSafeAthleteAvatar(this.athlete);
     this.currentGender.set(this.gender);
     this.overlayScale.set(0.85);
     this.overlayPosition.set({ x: 0, y: 0 });

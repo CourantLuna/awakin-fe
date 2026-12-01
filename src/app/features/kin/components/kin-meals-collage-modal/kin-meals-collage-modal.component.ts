@@ -15,13 +15,13 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DialogModule } from 'primeng/dialog';
 import * as htmlToImage from 'html-to-image';
-import { KinInfo } from '../../../../core/services/athlete.service';
+import { AthleteProfile, KinInfo } from '../../../../core/services/athlete.service';
 import { KinMealPhotoItem } from '../../../../core/services/kin.service';
 
 export type KinCollageRatio = '9:16' | '16:9' | '4:5' | '1:1';
 export type KinCollageCardStyle = 'transparent' | 'glass' | 'dark';
 export type KinCollageTemplateId = 'editorial' | 'ritual' | 'sticker' | 'stats' | 'minimal';
-export type KinCollageDatePreset = 'today' | '7d' | '14d' | 'month' | 'custom';
+export type KinCollageDatePreset = 'today' | '7d' | '14d' | 'month' | 'pick-month' | 'custom';
 type KinCollageTool = 'template' | 'date' | 'ratio' | 'text' | 'contrast' | 'overlay' | 'transform';
 
 @Component({
@@ -66,9 +66,9 @@ type KinCollageTool = 'template' | 'date' | 'ratio' | 'text' | 'contrast' | 'ove
 
                 <!-- 1. FONDO: COLLAGE DINÁMICO SIN ESPACIOS VACÍOS (PARTICIÓN EN FILAS FLEX) -->
                 @if (photoRows().length > 0) {
-                <div class="absolute inset-0 flex flex-col gap-0.5 bg-stone-950 select-none pointer-events-none">
+                <div class="absolute inset-0 flex flex-col gap-0 bg-stone-950 select-none pointer-events-none">
                   @for (row of photoRows(); track $index) {
-                  <div class="flex-1 min-h-0 flex flex-row gap-0.5 w-full">
+                  <div class="flex-1 min-h-0 flex flex-row gap-0 w-full">
                     @for (photoUrl of row; track $index) {
                     <div class="flex-1 min-w-0 h-full overflow-hidden bg-stone-900 relative">
                       <img [src]="getSafePhotoUrl(photoUrl)" alt="Comida del Kin"
@@ -133,9 +133,11 @@ type KinCollageTool = 'template' | 'date' | 'ratio' | 'text' | 'contrast' | 'ove
                           <span class="px-2 py-0.5 rounded-full bg-white/10 border border-white/15">
                             🥗 {{ displayPhotos().length }} {{ displayPhotos().length === 1 ? 'plato' : 'platos' }}
                           </span>
+                          @if (mode === 'kin') {
                           <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300">
                             {{ uniqueAuthorsCount() }} {{ uniqueAuthorsCount() === 1 ? 'integrante' : 'integrantes' }}
                           </span>
+                          }
                         </div>
                       </div>
                       }
@@ -225,9 +227,9 @@ type KinCollageTool = 'template' | 'date' | 'ratio' | 'text' | 'contrast' | 'ove
                       </div>
                       }
 
-                      <!-- BRANDING FOOTER EN CADA PLANTILLA (ISOTIPO AWAKIN × LOGO KIN) -->
-                      <div class="pt-2 mt-2 border-t border-white/15 flex items-center justify-between text-left">
-                        <div class="flex items-center gap-1.5">
+                      <!-- BRANDING FOOTER EN CADA PLANTILLA (ISOTIPO AWAKIN × LOGO KIN + ATLETA) -->
+                      <div class="pt-2 mt-2 border-t border-white/15 flex items-center justify-between text-left gap-2">
+                        <div class="flex items-center gap-1.5 shrink-0">
                           <img src="/icons/awakin-isotipo.png" alt="Awakin" class="w-4 h-4 object-contain shrink-0" />
                           @if (safeKinLogo()) {
                           <span class="text-[9px] text-stone-400 font-bold">×</span>
@@ -235,9 +237,31 @@ type KinCollageTool = 'template' | 'date' | 'ratio' | 'text' | 'contrast' | 'ove
                             class="h-4 object-contain shrink-0 rounded-xs" />
                           }
                         </div>
+                        @if (currentAthlete(); as ath) {
+                        <div class="flex items-center gap-1.5 min-w-0 shrink-0">
+                          @if (safeAthleteAvatar(); as avatarUrl) {
+                          <img [src]="avatarUrl" [alt]="athleteDisplayName()"
+                            class="w-5 h-5 rounded-full object-cover border border-white/30 shrink-0" />
+                          } @else {
+                          <div
+                            class="w-5 h-5 rounded-full bg-awakin-sun/25 border border-awakin-sun/50 text-awakin-sun flex items-center justify-center text-[8px] font-black shrink-0">
+                            {{ athleteInitials() }}
+                          </div>
+                          }
+                          <div class="flex flex-col text-left min-w-0">
+                            <span class="text-[9px] font-black text-white leading-tight truncate max-w-[105px]">
+                              {{ athleteDisplayName() }}
+                            </span>
+                            <span class="text-[8px] font-bold text-stone-300 leading-tight truncate max-w-[105px]">
+                              {{ athleteHandle() }}
+                            </span>
+                          </div>
+                        </div>
+                        } @else {
                         <div class="text-[9px] font-black uppercase tracking-widest text-stone-300">
                           {{ kin?.team_name || 'KIN' }}
                         </div>
+                        }
                       </div>
 
                     </div>
@@ -327,7 +351,15 @@ type KinCollageTool = 'template' | 'date' | 'ratio' | 'text' | 'contrast' | 'ove
                 }
               </div>
 
-              @if (datePreset() === 'custom') {
+              @if (datePreset() === 'pick-month') {
+              <div class="pt-0.5">
+                <label class="space-y-0.5 block">
+                  <span class="text-[8px] font-black uppercase tracking-wider text-stone-300 block px-0.5">Seleccionar mes</span>
+                  <input type="month" [ngModel]="selectedMonth()" (ngModelChange)="onSelectedMonthChange($event)"
+                    class="w-full bg-white/20 border border-white/20 rounded-xl px-2 py-1 text-[10px] font-bold text-white focus:outline-none focus:border-awakin-sun" />
+                </label>
+              </div>
+              } @else if (datePreset() === 'custom') {
               <div class="grid grid-cols-2 gap-1.5 pt-0.5">
                 <label class="space-y-0.5">
                   <span class="text-[8px] font-black uppercase tracking-wider text-stone-300 block px-0.5">Desde</span>
@@ -344,7 +376,7 @@ type KinCollageTool = 'template' | 'date' | 'ratio' | 'text' | 'contrast' | 'ove
 
               <div class="flex items-center justify-between px-1 text-[9px] text-stone-300 font-bold">
                 <span>{{ filteredPhotoUrls().length }} {{ filteredPhotoUrls().length === 1 ? 'foto encontrada' : 'fotos encontradas' }}</span>
-                @if (filteredPhotoUrls().length > maxCollagePhotos) {
+                @if (displayPhotos().length > 0) {
                 <span class="text-awakin-sun">Mostrando {{ displayPhotos().length }}</span>
                 }
               </div>
@@ -485,6 +517,8 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
 
   @Input() visible = false;
   @Input() kin: KinInfo | null = null;
+  @Input() athlete: AthleteProfile | null = null;
+  @Input() mode: 'kin' | 'athlete' = 'kin';
   @Input() mealPhotos: KinMealPhotoItem[] = [];
   @Output() visibleChange = new EventEmitter<boolean>();
 
@@ -507,16 +541,40 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
   readonly datePresets: { id: KinCollageDatePreset; label: string }[] = [
     { id: 'today', label: 'Hoy' },
     { id: '7d', label: '7 días' },
-    { id: '14d', label: '14 días' },
-    { id: 'month', label: 'Este mes' },
+    { id: 'month', label: 'Último mes' },
+    { id: 'pick-month', label: 'Elegir mes' },
     { id: 'custom', label: 'Rango' },
   ];
 
   // Signals reactivas de entrada y filtro
   private rawMeals = signal<KinMealPhotoItem[]>([]);
+  currentAthlete = signal<AthleteProfile | null>(null);
+  safeAthleteAvatar = signal<string | null>(null);
   datePreset = signal<KinCollageDatePreset>('7d');
+  selectedMonth = signal<string>(this.formatCurrentYM());
   customStartDate = signal<string>(this.formatYMD(new Date(Date.now() - 6 * 86400000)));
   customEndDate = signal<string>(this.formatYMD(new Date()));
+
+  athleteDisplayName = computed(() => {
+    const ath = this.currentAthlete();
+    const fullName = `${ath?.first_name || ''} ${ath?.last_name || ''}`.trim();
+    if (fullName) return fullName;
+    if (ath?.username) return `@${ath.username}`;
+    return 'Atleta Awakin';
+  });
+
+  athleteHandle = computed(() => {
+    const ath = this.currentAthlete();
+    if (ath?.username) return `@${ath.username}`;
+    return '@awakin.athlete';
+  });
+
+  athleteInitials = computed(() => {
+    const name = this.athleteDisplayName().replace(/^@/, '').trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return (parts[0]?.slice(0, 2) || 'AW').toUpperCase();
+  });
 
   selectedTemplate = signal<KinCollageTemplateId>('editorial');
   aspectRatio = signal<KinCollageRatio>('9:16');
@@ -577,9 +635,15 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
         return { startMs: startOfToday - 6 * 86400000, endMs: endOfToday };
       case '14d':
         return { startMs: startOfToday - 13 * 86400000, endMs: endOfToday };
-      case 'month': {
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).getTime();
-        return { startMs: startOfMonth, endMs: endOfToday };
+      case 'month':
+        return { startMs: startOfToday - 29 * 86400000, endMs: endOfToday };
+      case 'pick-month': {
+        const [yStr, mStr] = (this.selectedMonth() || '').split('-');
+        const y = Number(yStr) || now.getFullYear();
+        const m = (Number(mStr) || now.getMonth() + 1) - 1;
+        const startMs = new Date(y, m, 1, 0, 0, 0, 0).getTime();
+        const endMs = new Date(y, m + 1, 0, 23, 59, 59, 999).getTime();
+        return { startMs, endMs };
       }
       case 'custom': {
         const s = this.parseLocalYMD(this.customStartDate(), false);
@@ -604,9 +668,15 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
       case '14d':
         return 'ÚLTIMOS 14 DÍAS';
       case 'month':
+        return 'ÚLTIMOS 30 DÍAS';
+      case 'pick-month': {
+        const [yStr, mStr] = (this.selectedMonth() || '').split('-');
+        const y = Number(yStr) || now.getFullYear();
+        const m = (Number(mStr) || now.getMonth() + 1) - 1;
         return new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' })
-          .format(now)
+          .format(new Date(y, m, 1))
           .toUpperCase();
+      }
       case 'custom': {
         const s = this.parseLocalYMD(this.customStartDate(), false);
         const e = this.parseLocalYMD(this.customEndDate(), false);
@@ -645,15 +715,16 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
     return out;
   });
 
-  // Fotos activas en el collage (hasta maxCollagePhotos, con soporte de mezcla/offset)
+  // Fotos activas en el collage (sin límite: muestra todas las fotos filtradas, con soporte de mezcla/offset)
   displayPhotos = computed<string[]>(() => {
     const list = this.filteredPhotoUrls();
     if (list.length === 0) return [];
-    const count = Math.min(this.maxCollagePhotos, list.length);
-    const start = this.photoOffset() % list.length;
+    const count = list.length;
+    const start = this.photoOffset() % count;
+    if (start === 0) return list;
     const out: string[] = [];
     for (let i = 0; i < count; i++) {
-      out.push(list[(start + i) % list.length]);
+      out.push(list[(start + i) % count]);
     }
     return out;
   });
@@ -738,16 +809,61 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
     if (changes['mealPhotos']) {
       this.rawMeals.set(this.mealPhotos || []);
     }
+    if (changes['athlete']) {
+      this.currentAthlete.set(this.athlete || null);
+      if (this.visible) {
+        this.prepareAthleteAvatar();
+      }
+    }
     if (changes['visible'] && this.visible) {
       this.rawMeals.set(this.mealPhotos || []);
+      this.currentAthlete.set(this.athlete || null);
+      if (this.mode === 'athlete' && this.headline() === 'Así come mi equipo') {
+        this.headline.set('Mis comidas');
+      }
       this.activeTool.set(null);
       this.photoOffset.set(0);
       this.autoSelectBestInitialPreset();
       this.warmVisiblePhotoCache();
       this.prepareKinLogo();
+      this.prepareAthleteAvatar();
     } else if (changes['mealPhotos'] && this.visible) {
       this.warmVisiblePhotoCache();
     }
+  }
+
+  private formatCurrentYM(): string {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  onSelectedMonthChange(ym: string): void {
+    if (!ym) return;
+    this.selectedMonth.set(ym);
+    this.photoOffset.set(0);
+    this.warmVisiblePhotoCache();
+  }
+
+  private static avatarDataUrlCache = new Map<string, string>();
+
+  private prepareAthleteAvatar(): void {
+    const url = this.currentAthlete()?.profile_image_url || null;
+    if (!url) {
+      this.safeAthleteAvatar.set(null);
+      return;
+    }
+    const cached = KinMealsCollageModalComponent.avatarDataUrlCache.get(url);
+    if (cached) {
+      this.safeAthleteAvatar.set(cached);
+      return;
+    }
+    this.safeAthleteAvatar.set(url);
+    this.toDataUrl(url).then((safe) => {
+      if (safe !== url) {
+        KinMealsCollageModalComponent.avatarDataUrlCache.set(url, safe);
+      }
+      this.safeAthleteAvatar.set(safe);
+    });
   }
 
   // Si el preset actual (ej. 7d) no tiene fotos al abrir, buscar el primer preset con fotos (14d -> month)
@@ -990,12 +1106,17 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
       if (action === 'share' && navigator.canShare) {
         const file = new File([blob], filename, { type: 'image/png' });
         if (navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: `${this.headline()} - ${this.kin?.team_name || 'Awakin Kin'}`,
-            text: `🥗 ${this.headline()} (${this.periodLabel()}) · ${this.kin?.team_name || 'Mi Kin'} en Awakin`,
-          });
-          return;
+          try {
+            await navigator.share({
+              files: [file],
+              title: `${this.headline()} - ${this.kin?.team_name || 'Awakin Kin'}`,
+              text: `🥗 ${this.headline()} (${this.periodLabel()}) · ${this.kin?.team_name || 'Mi Kin'} en Awakin`,
+            });
+            return;
+          } catch (shareErr: any) {
+            if (shareErr?.name === 'AbortError') return;
+            // Si el render tardó y expiró el gesto de usuario (NotAllowedError), hacemos fallback a descarga directa
+          }
         }
       }
 
@@ -1017,6 +1138,7 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
     if (!url || url.startsWith('data:')) return url;
     try {
       const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) return url;
       const blob = await res.blob();
       return await new Promise<string>((resolve) => {
         const reader = new FileReader();

@@ -425,6 +425,23 @@
   @if (activeTab() === 'meals') {
   <div class="mt-0.5 animate-fade-in">
     @if (mealPhotos().length > 0) {
+    @if (canShareFoodStory()) {
+    <div class="px-2 py-2 flex items-center justify-between gap-2 bg-stone-50 border-b border-stone-100">
+      <div class="min-w-0">
+        <p class="text-[10px] font-black uppercase tracking-wider text-stone-800 leading-tight">
+          Collage de Comidas
+        </p>
+        <p class="text-[10px] text-stone-500 truncate">
+          Hoy, últimos 7 días, último mes o elige un mes
+        </p>
+      </div>
+      <button type="button" (click)="isAthleteMealsCollageOpen.set(true)"
+        class="px-3 py-1.5 rounded-xl bg-awakin-sun hover:bg-awakin-sun-dark text-stone-950 font-black text-[10px] uppercase tracking-wider flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95 shrink-0">
+        <i class="pi pi-th-large text-[10px]"></i>
+        <span>Collage</span>
+      </button>
+    </div>
+    }
     <div class="grid grid-cols-3 gap-0.5">
       @for (meal of mealPhotos(); track meal.foto_url || meal.id) {
       <div (click)="selectedMeal.set(meal)"
@@ -1662,7 +1679,8 @@
     </p>
     }
 
-    <!-- Botón Crear Historia 9:16 -->
+    <!-- Botón Crear Historia 9:16 (solo dueño del perfil o su Coach) -->
+    @if (canShareFoodStory()) {
     <div class="pt-2 border-t border-stone-100">
       <button type="button" (click)="openFoodStoryModal(selectedMeal())"
         class="w-full py-2.5 px-3 rounded-xl bg-awakin-sun hover:bg-awakin-sun-dark text-stone-950 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer active:scale-98">
@@ -1670,6 +1688,7 @@
         <span>Crear Historia 9:16</span>
       </button>
     </div>
+    }
   </div>
 </p-dialog>
 }
@@ -2306,6 +2325,12 @@
 <!-- ========================================================================= -->
 <app-food-story-modal [(visible)]="isFoodStoryModalOpen" [storyData]="foodStoryData()" [athlete]="athlete()"
   [athleteKin]="athlete()?.kin" />
+
+<!-- ========================================================================= -->
+<!-- MODAL: COLLAGE DE COMIDAS POR RANGO DE FECHAS (ATLETA)                    -->
+<!-- ========================================================================= -->
+<app-kin-meals-collage-modal [(visible)]="isAthleteMealsCollageOpen" mode="athlete" [athlete]="athlete()"
+  [kin]="athlete()?.kin || null" [mealPhotos]="athleteCollageMeals()" />
 
 <!-- ========================================================================= -->
 <!-- MODAL: SEGUIDORES / SIGUIENDO (RED SOCIAL AWAKIN)                         -->

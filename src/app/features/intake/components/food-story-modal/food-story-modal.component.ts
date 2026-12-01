@@ -233,6 +233,7 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
 
   // Toggle de ingredientes en template 'chef'
   showIngredientsList = signal<boolean>(false);
+  safeAthleteAvatar = signal<string | null>(null);
 
   // Export State
   isExporting = signal<boolean>(false);
@@ -245,6 +246,9 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
     }
     if (changes['athlete']) {
       this.currentAthlete.set(this.athlete);
+      if (this.visible) {
+        this.syncSafeAthleteAvatar(this.athlete);
+      }
     }
     if (changes['athleteKin']) {
       this.currentKin.set(this.athleteKin || null);
@@ -257,6 +261,7 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
   resetEditorState(): void {
     this.currentData.set(this.storyData);
     this.currentAthlete.set(this.athlete);
+    this.syncSafeAthleteAvatar(this.athlete);
     this.currentKin.set(this.athleteKin || this.athlete?.kin || null);
     this.overlayScale.set(0.88);
     this.overlayPosition.set({ x: 0, y: 0 });
@@ -315,6 +320,52 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
     if (ath?.username) return `@${ath.username}`;
     return '@awakin.athlete';
   });
+
+  athleteInitials = computed(() => {
+    const name = this.athleteDisplayName().replace(/^@/, '').trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    return (parts[0]?.slice(0, 2) || 'AW').toUpperCase();
+  });
+
+  private static avatarDataUrlCache = new Map<string, string>();
+
+  private syncSafeAthleteAvatar(ath: AthleteProfile | null): void {
+    const url = ath?.profile_image_url;
+    if (!url) {
+      this.safeAthleteAvatar.set(null);
+      return;
+    }
+    const cached = FoodStoryModalComponent.avatarDataUrlCache.get(url);
+    if (cached) {
+      this.safeAthleteAvatar.set(cached);
+      return;
+    }
+    this.safeAthleteAvatar.set(url);
+    this.toDataUrl(url).then((safe) => {
+      if (safe !== url) {
+        FoodStoryModalComponent.avatarDataUrlCache.set(url, safe);
+      }
+      this.safeAthleteAvatar.set(safe);
+    });
+  }
+
+  private async toDataUrl(url: string): Promise<string> {
+    if (!url || url.startsWith('data:')) return url;
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) return url;
+      const blob = await res.blob();
+      return await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve((reader.result as string) || url);
+        reader.onerror = () => resolve(url);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return url;
+    }
+  }
 
   kinTeam = computed<KinInfo | null>(() => {
     return this.currentKin() || this.currentAthlete()?.kin || null;

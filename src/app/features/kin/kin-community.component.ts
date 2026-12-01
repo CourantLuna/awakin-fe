@@ -285,8 +285,49 @@ export class KinCommunityComponent {
     return items.sort((a, b) => (b.sort_date || '').localeCompare(a.sort_date || ''));
   });
 
+  public extraMealPhotos = signal<KinMealPhotoItem[]>([]);
+  public mealPhotosPage = signal<number>(1);
+  public loadingMoreMeals = signal<boolean>(false);
+  public extraHasMoreMeals = signal<boolean | null>(null);
+  private prefetchedMealPages = signal<Record<number, { items: KinMealPhotoItem[]; has_more: boolean }>>({});
+  private prefetchingKinId = signal<string | null>(null);
+  private prefetchToken = 0;
+
+  public hasMoreMealPhotos = computed(() => {
+    const extraFlag = this.extraHasMoreMeals();
+    if (extraFlag !== null) return extraFlag;
+    return Boolean(this.kinService.overview()?.meal_photos_has_more);
+  });
+
   public mealPhotos = computed(() => {
-    const raw = this.kinService.overview()?.meal_photos || [];
+    const base = this.kinService.overview()?.meal_photos || [];
+    const extra = this.extraMealPhotos();
+    return this.groupMealPhotos([...base, ...extra]);
+  });
+
+  public allMealPhotosForCollage = computed(() => {
+    const base = this.kinService.overview()?.meal_photos || [];
+    const extra = this.extraMealPhotos();
+    const prefetchedMap = this.prefetchedMealPages();
+    const prefetchedPages = Object.keys(prefetchedMap)
+      .map((k) => Number(k))
+      .sort((a, b) => a - b);
+    const prefetched: KinMealPhotoItem[] = [];
+    for (const p of prefetchedPages) {
+      prefetched.push(...(prefetchedMap[p]?.items || []));
+    }
+    return this.groupMealPhotos([...base, ...extra, ...prefetched]);
+  });
+
+  private groupMealPhotos(items: KinMealPhotoItem[]): KinMealPhotoItem[] {
+    const seenIds = new Set<string>();
+    const raw: KinMealPhotoItem[] = [];
+    for (const item of items) {
+      const uid = String(item.id || `${item.foto_url}_${item.timestamp}`);
+      if (seenIds.has(uid)) continue;
+      seenIds.add(uid);
+      raw.push(item);
+    }
     const groups = new Map<string, KinMealPhotoItem[]>();
 
     for (const meal of raw) {
@@ -366,7 +407,91 @@ export class KinCommunityComponent {
     }
 
     return result;
-  });
+  }
+
+  public loadMoreMealPhotos(): void {
+    const kinId = this.kinSummary()?.id;
+    if (!kinId || this.loadingMoreMeals() || !this.hasMoreMealPhotos()) return;
+
+    const nextPage = this.mealPhotosPage() + 1;
+    const cached = this.prefetchedMealPages()[nextPage];
+    if (cached) {
+      this.extraMealPhotos.update((curr) => [...curr, ...cached.items]);
+      this.mealPhotosPage.set(nextPage);
+      this.extraHasMoreMeals.set(Boolean(cached.has_more));
+      return;
+    }
+
+    this.loadingMoreMeals.set(true);
+    this.kinService.getKinMealPhotos(kinId, nextPage, 50).subscribe({
+      next: (res) => {
+        const incoming = res?.items || [];
+        this.extraMealPhotos.update((curr) => [...curr, ...incoming]);
+        this.mealPhotosPage.set(nextPage);
+        this.extraHasMoreMeals.set(Boolean(res?.has_more));
+        this.loadingMoreMeals.set(false);
+      },
+      error: () => {
+        this.loadingMoreMeals.set(false);
+      },
+    });
+  }
+
+  private resetMealPagination(): void {
+    this.prefetchToken++;
+    this.extraMealPhotos.set([]);
+    this.mealPhotosPage.set(1);
+    this.extraHasMoreMeals.set(null);
+    this.prefetchedMealPages.set({});
+    this.prefetchingKinId.set(null);
+  }
+
+  private preloadMealImages(items: KinMealPhotoItem[]): void {
+    if (typeof Image === 'undefined') return;
+    for (const item of items) {
+      if (item.foto_url) {
+        const img = new Image();
+        img.src = item.foto_url;
+      }
+    }
+  }
+
+  private startBackgroundMealPrefetch(kinId: string, startPage = 2): void {
+    const token = ++this.prefetchToken;
+    this.prefetchingKinId.set(kinId);
+
+    const fetchPage = (page: number) => {
+      if (token !== this.prefetchToken) return;
+      if (this.prefetchedMealPages()[page]) {
+        if (this.prefetchedMealPages()[page].has_more) {
+          fetchPage(page + 1);
+        }
+        return;
+      }
+
+      this.kinService.getKinMealPhotos(kinId, page, 50).subscribe({
+        next: (res) => {
+          if (token !== this.prefetchToken) return;
+          const items = res?.items || [];
+          const hasMore = Boolean(res?.has_more);
+          this.prefetchedMealPages.update((curr) => ({
+            ...curr,
+            [page]: { items, has_more: hasMore },
+          }));
+          this.preloadMealImages(items);
+          if (hasMore && items.length > 0) {
+            fetchPage(page + 1);
+          }
+        },
+        error: () => {
+          // Silently stop background prefetch; user can still load on demand
+        },
+      });
+    };
+
+    fetchPage(startPage);
+  }
+
   public calendarEvents = computed(() => this.kinService.events());
 
   public eventsByDateMap = computed<Map<string, KinCalendarEvent[]>>(() => {
@@ -464,9 +589,24 @@ export class KinCommunityComponent {
       const kinId = this.activeKin()?.id;
       if (!kinId) return;
       untracked(() => {
+        this.resetMealPagination();
         this.kinService.loadOverview(kinId);
         if (this.canEditKinBranding()) {
           this.loadPendingJoinRequestsBadge(kinId);
+        }
+      });
+    });
+
+    effect(() => {
+      const ov = this.kinService.overview();
+      const kinId = ov?.kin?.id;
+      if (!ov || !kinId) return;
+      untracked(() => {
+        if (ov.meal_photos?.length) {
+          this.preloadMealImages(ov.meal_photos);
+        }
+        if (ov.meal_photos_has_more && this.prefetchingKinId() !== kinId) {
+          this.startBackgroundMealPrefetch(kinId, 2);
         }
       });
     });
@@ -475,6 +615,7 @@ export class KinCommunityComponent {
   public refreshKin(): void {
     const kinId = this.activeKin()?.id;
     if (kinId) {
+      this.resetMealPagination();
       this.kinService.loadOverview(kinId);
     }
   }

@@ -36,32 +36,32 @@
             <div class="absolute inset-0 w-full h-full overflow-hidden select-none pointer-events-none">
               @let pList = currentData()!.photoUrls!;
               @if (pList.length === 2) {
-              <div class="grid grid-rows-2 h-full w-full gap-0.5">
+              <div class="grid grid-rows-2 h-full w-full gap-0">
                 <img [src]="pList[0]" alt="Foto 1" class="w-full h-full object-cover" />
                 <img [src]="pList[1]" alt="Foto 2" class="w-full h-full object-cover" />
               </div>
               } @else if (pList.length === 3) {
-              <div class="grid grid-rows-2 h-full w-full gap-0.5">
+              <div class="grid grid-rows-2 h-full w-full gap-0">
                 <img [src]="pList[0]" alt="Foto 1" class="w-full h-full object-cover" />
-                <div class="grid grid-cols-2 h-full w-full gap-0.5">
+                <div class="grid grid-cols-2 h-full w-full gap-0">
                   <img [src]="pList[1]" alt="Foto 2" class="w-full h-full object-cover" />
                   <img [src]="pList[2]" alt="Foto 3" class="w-full h-full object-cover" />
                 </div>
               </div>
               } @else if (pList.length === 4) {
-              <div class="grid grid-cols-2 grid-rows-2 h-full w-full gap-0.5">
+              <div class="grid grid-cols-2 grid-rows-2 h-full w-full gap-0">
                 <img [src]="pList[0]" alt="Foto 1" class="w-full h-full object-cover" />
                 <img [src]="pList[1]" alt="Foto 2" class="w-full h-full object-cover" />
                 <img [src]="pList[2]" alt="Foto 3" class="w-full h-full object-cover" />
                 <img [src]="pList[3]" alt="Foto 4" class="w-full h-full object-cover" />
               </div>
               } @else if (pList.length === 5) {
-              <div class="grid grid-rows-2 h-full w-full gap-0.5">
-                <div class="grid grid-cols-2 h-full w-full gap-0.5">
+              <div class="grid grid-rows-2 h-full w-full gap-0">
+                <div class="grid grid-cols-2 h-full w-full gap-0">
                   <img [src]="pList[0]" alt="Foto 1" class="w-full h-full object-cover" />
                   <img [src]="pList[1]" alt="Foto 2" class="w-full h-full object-cover" />
                 </div>
-                <div class="grid grid-cols-3 h-full w-full gap-0.5">
+                <div class="grid grid-cols-3 h-full w-full gap-0">
                   <img [src]="pList[2]" alt="Foto 3" class="w-full h-full object-cover" />
                   <img [src]="pList[3]" alt="Foto 4" class="w-full h-full object-cover" />
                   <img [src]="pList[4]" alt="Foto 5" class="w-full h-full object-cover" />
@@ -69,7 +69,7 @@
               </div>
               } @else {
               <!-- 6 o más fotos: cuadrícula 2x3 -->
-              <div class="grid grid-cols-2 grid-rows-3 h-full w-full gap-0.5">
+              <div class="grid grid-cols-2 grid-rows-3 h-full w-full gap-0">
                 <img [src]="pList[0]" alt="Foto 1" class="w-full h-full object-cover" />
                 <img [src]="pList[1]" alt="Foto 2" class="w-full h-full object-cover" />
                 <img [src]="pList[2]" alt="Foto 3" class="w-full h-full object-cover" />
@@ -482,8 +482,24 @@
                       }
                     </div>
 
-                    <div class="text-[9px] font-bold text-stone-300 tracking-tight shrink-0">
-                      {{ athleteHandle() }}
+                    <div class="flex items-center gap-1.5 min-w-0 shrink-0">
+                      @if (safeAthleteAvatar(); as avatarUrl) {
+                      <img [src]="avatarUrl" [alt]="athleteDisplayName()"
+                        class="w-5 h-5 rounded-full object-cover border border-white/30 shrink-0" />
+                      } @else {
+                      <div
+                        class="w-5 h-5 rounded-full bg-awakin-sun/25 border border-awakin-sun/50 text-awakin-sun flex items-center justify-center text-[8px] font-black shrink-0">
+                        {{ athleteInitials() }}
+                      </div>
+                      }
+                      <div class="flex flex-col text-left min-w-0">
+                        <span class="text-[9px] font-black text-white leading-tight truncate max-w-[105px]">
+                          {{ athleteDisplayName() }}
+                        </span>
+                        <span class="text-[8px] font-bold text-stone-300 leading-tight truncate max-w-[105px]">
+                          {{ athleteHandle() }}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
