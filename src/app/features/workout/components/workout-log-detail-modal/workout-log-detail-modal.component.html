@@ -84,12 +84,21 @@
             <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-black/40 pointer-events-none">
             </div>
 
-            <!-- Botón ampliar imagen en la esquina superior derecha -->
-            <button type="button" (click)="openLightbox(detail.photo_url)"
-              class="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center transition-all cursor-pointer shadow-md active:scale-95 z-10"
-              title="Ampliar imagen" aria-label="Ampliar imagen">
-              <i class="pi pi-search-plus text-xs"></i>
-            </button>
+            <!-- Botones overlay en la esquina superior derecha: Compartir + Ampliar imagen -->
+            <div class="absolute top-3 right-3 flex items-center gap-1.5 z-10">
+              @if (canManage()) {
+              <button type="button" (click)="shareStory.emit(detail)"
+                class="w-8 h-8 rounded-full bg-awakin-sun/90 hover:bg-awakin-sun text-stone-950 backdrop-blur-md flex items-center justify-center transition-all cursor-pointer shadow-md active:scale-95"
+                title="Compartir historia" aria-label="Compartir historia">
+                <i class="pi pi-share-alt text-xs"></i>
+              </button>
+              }
+              <button type="button" (click)="openLightbox(detail.photo_url)"
+                class="w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md flex items-center justify-center transition-all cursor-pointer shadow-md active:scale-95"
+                title="Ampliar imagen" aria-label="Ampliar imagen">
+                <i class="pi pi-search-plus text-xs"></i>
+              </button>
+            </div>
 
             <!-- Overlay inferior: Volumen Total y Series Totales -->
             <div
@@ -116,7 +125,14 @@
           } @else {
           <!-- Banner sin foto: Estilo Awakin con Volumen y Series Totales -->
           <div
-            class="relative w-full rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-stone-900 to-stone-800 text-white shadow-sm flex items-center justify-between">
+            class="relative w-full rounded-3xl p-4 sm:p-5 bg-gradient-to-br from-stone-900 to-stone-800 text-white shadow-sm flex items-center justify-between gap-3">
+            @if (canManage()) {
+            <button type="button" (click)="shareStory.emit(detail)"
+              class="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-awakin-sun/90 hover:bg-awakin-sun text-stone-950 flex items-center justify-center transition-all cursor-pointer shadow-md active:scale-95 z-10"
+              title="Compartir historia" aria-label="Compartir historia">
+              <i class="pi pi-share-alt text-xs"></i>
+            </button>
+            }
             <div>
               <span class="text-[10px] font-black uppercase tracking-wider text-amber-400 block mb-0.5">Volumen
                 Total</span>

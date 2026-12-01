@@ -21,12 +21,30 @@ import {
   getAwakinSunTone,
 } from '../body-map/workout-mini-body-map.component';
 import { BodyMapGender } from '../body-map/body-map.component';
+import { WorkoutStoryModalComponent } from '../workout-story-modal/workout-story-modal.component';
 
 @Component({
   selector: 'app-workout-story-auto-publisher',
   standalone: true,
-  imports: [CommonModule, WorkoutMiniBodyMapComponent],
+  imports: [CommonModule, WorkoutMiniBodyMapComponent, WorkoutStoryModalComponent],
   template: `
+    @if (savedToastMessage(); as toastMsg) {
+      <div
+        class="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-black uppercase tracking-wider shadow-xl flex items-center gap-2 animate-fadeIn"
+      >
+        <i class="pi pi-check-circle text-sm"></i>
+        <span>{{ toastMsg }}</span>
+      </div>
+    }
+
+    <app-workout-story-modal
+      [(visible)]="isPostSaveStoryOpen"
+      [log]="postSaveStoryLog()"
+      [athlete]="currentAthlete()"
+      [gender]="athleteGender()"
+      (closed)="closePostSaveStory()"
+    />
+
     @if (activeLog(); as log) {
       <div
         class="fixed top-0 left-0 w-[360px] h-[640px] opacity-[0.001] -z-50 overflow-hidden pointer-events-none select-none"
@@ -161,6 +179,10 @@ export class WorkoutStoryAutoPublisherComponent {
   safeBgPhoto = signal<string | null>(null);
   safeAthleteAvatar = signal<string | null>(null);
   safeKinLogo = signal<string | null>(null);
+  savedToastMessage = signal<string | null>(null);
+  isPostSaveStoryOpen = signal<boolean>(false);
+  postSaveStoryLog = signal<WorkoutLog | null>(null);
+  private toastTimer: any = null;
 
   private static urlCache = new Map<string, string>();
 
@@ -273,6 +295,29 @@ export class WorkoutStoryAutoPublisherComponent {
         void this.publishStoryToWhatsapp(log);
       });
     });
+
+    effect(() => {
+      const savedLog = this.workoutSupabase.recentSavedWorkoutForStory();
+      if (!savedLog || !savedLog.id) return;
+      untracked(() => {
+        this.workoutSupabase.recentSavedWorkoutForStory.set(null);
+        this.showSavedToastAndOpenStory(savedLog);
+      });
+    });
+  }
+
+  private showSavedToastAndOpenStory(log: WorkoutLog): void {
+    this.savedToastMessage.set('¡Entrenamiento guardado con éxito!');
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => this.savedToastMessage.set(null), 4000);
+
+    this.postSaveStoryLog.set(log);
+    this.isPostSaveStoryOpen.set(true);
+  }
+
+  closePostSaveStory(): void {
+    this.isPostSaveStoryOpen.set(false);
+    this.postSaveStoryLog.set(null);
   }
 
   private async publishStoryToWhatsapp(log: WorkoutLog): Promise<void> {
