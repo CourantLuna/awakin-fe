@@ -2475,7 +2475,8 @@ export class IntakeUserComponent implements OnInit {
         // 5. Disparar envío automático a WhatsApp con foto + overlay Anillo de Macros
         this.intakeService.pendingWhatsappMealStory.set({
           recordId: results[0]?.recordPayload?.id_original || `${curDateStr}_${Date.now()}`,
-          photoUrl: localPhotoData,
+          photoUrl: localPhotoData || photoUrl || '',
+          fallbackPhotoUrl: photoUrl || '',
           dateFormatted: storyDateFormatted,
           mealTitle: storyMealTitle,
           dishName: combinedTitle,
@@ -2600,7 +2601,8 @@ export class IntakeUserComponent implements OnInit {
         // Disparar envío automático a WhatsApp con foto + overlay Anillo de Macros
         this.intakeService.pendingWhatsappMealStory.set({
           recordId: idOriginal,
-          photoUrl: localPhotoData,
+          photoUrl: localPhotoData || photoUrl || '',
+          fallbackPhotoUrl: photoUrl || '',
           dateFormatted: customStoryDateFormatted,
           mealTitle: customStoryMealTitle,
           dishName: dishTitle,

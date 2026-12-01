@@ -348,16 +348,20 @@ export class FoodStoryAutoPublisherComponent {
 
     try {
       const ath = this.currentAthlete();
-      const [bgDataUrl, avatarDataUrl, kinLogoDataUrl, intakeIconDataUrl] = await Promise.all([
+      const [primaryBg, fallbackBg, avatarDataUrl, kinLogoDataUrl, intakeIconDataUrl] = await Promise.all([
         payload.photoUrl ? this.toDataUrl(payload.photoUrl) : Promise.resolve(null),
+        payload.fallbackPhotoUrl && payload.fallbackPhotoUrl !== payload.photoUrl
+          ? this.toDataUrl(payload.fallbackPhotoUrl)
+          : Promise.resolve(null),
         ath?.profile_image_url ? this.toDataUrl(ath.profile_image_url) : Promise.resolve(null),
         ath?.kin?.team_logo_url ? this.toDataUrl(ath.kin.team_logo_url) : Promise.resolve(null),
         this.toDataUrl('/icons/intake-active.png'),
       ]);
 
-      this.safeBgPhoto.set(bgDataUrl);
-      this.safeAthleteAvatar.set(avatarDataUrl);
-      this.safeKinLogo.set(kinLogoDataUrl);
+      const resolvedBg = primaryBg || fallbackBg || payload.photoUrl || payload.fallbackPhotoUrl || null;
+      this.safeBgPhoto.set(resolvedBg);
+      this.safeAthleteAvatar.set(avatarDataUrl || ath?.profile_image_url || null);
+      this.safeKinLogo.set(kinLogoDataUrl || ath?.kin?.team_logo_url || null);
       this.safeIntakeIcon.set(intakeIconDataUrl || '/icons/intake-active.png');
       this.activePayload.set(payload);
 
@@ -367,12 +371,20 @@ export class FoodStoryAutoPublisherComponent {
       const el = this.captureRoot?.nativeElement;
       if (!el) return;
 
-      const dataUrl = await htmlToImage.toPng(el, {
+      const renderOptions = {
         quality: 0.92,
         pixelRatio: 2,
-        cacheBust: true,
+        cacheBust: false,
         backgroundColor: '#0C0A09',
-      });
+      };
+
+      // Primer pase de calentamiento (evita imágenes en blanco en Safari/WebKit y Chromium móvil)
+      try {
+        await htmlToImage.toPng(el, renderOptions);
+      } catch { }
+      await new Promise((r) => setTimeout(r, 120));
+
+      const dataUrl = await htmlToImage.toPng(el, renderOptions);
 
       const athleteName = this.athleteDisplayName();
       const mealType = this.formattedMealTitle();
@@ -416,19 +428,25 @@ export class FoodStoryAutoPublisherComponent {
   }
 
   private async waitForRenderAndImages(): Promise<void> {
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 250));
     const el = this.captureRoot?.nativeElement;
     if (el) {
       const imgs = Array.from(el.querySelectorAll('img'));
       await Promise.all(
-        imgs.map((img) => {
-          if (img.complete && img.naturalWidth > 0) return Promise.resolve();
-          return new Promise<void>((resolve) => {
-            const done = () => resolve();
-            img.addEventListener('load', done, { once: true });
-            img.addEventListener('error', done, { once: true });
-            setTimeout(done, 2500);
-          });
+        imgs.map(async (img) => {
+          if (!img.complete || img.naturalWidth === 0) {
+            await new Promise<void>((resolve) => {
+              const done = () => resolve();
+              img.addEventListener('load', done, { once: true });
+              img.addEventListener('error', done, { once: true });
+              setTimeout(done, 3500);
+            });
+          }
+          if (typeof img.decode === 'function') {
+            try {
+              await img.decode();
+            } catch { }
+          }
         })
       );
     }
@@ -438,18 +456,70 @@ export class FoodStoryAutoPublisherComponent {
   private async toDataUrl(url: string): Promise<string | null> {
     if (!url) return null;
     if (url.startsWith('data:')) return url;
-    try {
-      const res = await fetch(url, { mode: 'cors' });
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      return await new Promise<string | null>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve((reader.result as string) || null);
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(blob);
-      });
-    } catch {
-      return null;
+
+    // 1. Blob URL o ruta relativa local: fetch sin mode:'cors'
+    if (url.startsWith('blob:') || url.startsWith('/')) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const blob = await res.blob();
+          const dataUrl = await this.blobToDataUrl(blob);
+          if (dataUrl) return dataUrl;
+        }
+      } catch { }
     }
+
+    // 2. URL remota HTTP(S): intentar fetch CORS y luego fallback por canvas con crossOrigin='anonymous'
+    try {
+      const res = await fetch(url, { mode: 'cors', cache: 'no-cache' });
+      if (res.ok) {
+        const blob = await res.blob();
+        const dataUrl = await this.blobToDataUrl(blob);
+        if (dataUrl) return dataUrl;
+      }
+    } catch { }
+
+    try {
+      const canvasUrl = await this.imageUrlToCanvasDataUrl(url);
+      if (canvasUrl) return canvasUrl;
+    } catch { }
+
+    return url;
+  }
+
+  private blobToDataUrl(blob: Blob): Promise<string | null> {
+    return new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve((reader.result as string) || null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  private imageUrlToCanvasDataUrl(url: string): Promise<string | null> {
+    return new Promise<string | null>((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const timer = setTimeout(() => resolve(null), 4000);
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.naturalWidth || 720;
+          canvas.height = img.naturalHeight || 720;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(null);
+          ctx.drawImage(img, 0, 0);
+          resolve(canvas.toDataURL('image/png'));
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
+      img.src = url;
+    });
   }
 }

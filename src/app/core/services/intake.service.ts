@@ -67,6 +67,7 @@ export function determineCoverIcon(name: string, tags: string[] = []): string {
 export interface FoodWhatsappStoryPayload {
   recordId: string;
   photoUrl: string;
+  fallbackPhotoUrl?: string;
   dateFormatted: string;
   mealTitle: string;
   dishName: string;

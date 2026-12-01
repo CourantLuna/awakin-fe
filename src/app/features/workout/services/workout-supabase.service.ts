@@ -216,15 +216,30 @@ export class WorkoutSupabaseService {
 
     this.isLoading.set(true);
     try {
-      // 1. Buscar planes asignados al atleta
+      // 1. Buscar planes asignados al atleta (incluyendo custom_schedule JSONB por atleta)
       const { data: planLinks, error: planLinkErr } = await this.supabase
         .from('workout_plan_athletes')
-        .select('plan_id')
+        .select('plan_id, custom_schedule')
         .eq('athlete_id', athleteId)
         .eq('is_active', true);
 
       if (planLinkErr) {
         console.warn('Error cargando planes del atleta:', planLinkErr.message);
+      }
+
+      const customScheduleByPlan = new Map<string, { day_of_week: number; routine_id: string }[]>();
+      for (const l of planLinks || []) {
+        if (l?.plan_id && Array.isArray(l.custom_schedule)) {
+          const valid = l.custom_schedule
+            .filter((item: any) => Number(item?.day_of_week) >= 1 && Number(item?.day_of_week) <= 7 && item?.routine_id)
+            .map((item: any) => ({
+              day_of_week: Number(item.day_of_week),
+              routine_id: String(item.routine_id),
+            }));
+          if (valid.length > 0) {
+            customScheduleByPlan.set(l.plan_id, valid);
+          }
+        }
       }
 
       const planIds = (planLinks || []).map((l: any) => l.plan_id).filter(Boolean);
@@ -259,26 +274,81 @@ export class WorkoutSupabaseService {
         if (plansData && plansData.length > 0) {
           const rawPlan = plansData[0];
           const rawLinks: any[] = rawPlan.workout_plan_routines || [];
+          const customSchedule = customScheduleByPlan.get(rawPlan.id);
 
-          const parsedLinks: WorkoutPlanRoutine[] = rawLinks
-            .map((link: any) => {
-              const rawRoutine = link.workout_routines;
-              const parsedRoutine = rawRoutine
-                ? this.normalizeRoutine(rawRoutine, link.day_of_week)
-                : undefined;
-              if (parsedRoutine) {
-                planRoutinesMap.set(parsedRoutine.id, parsedRoutine);
+          let parsedLinks: WorkoutPlanRoutine[] = [];
+
+          if (customSchedule && customSchedule.length > 0) {
+            // Resolver primero las rutinas ya cargadas en workout_plan_routines
+            const rawRoutineById = new Map<string, any>();
+            for (const link of rawLinks) {
+              if (link?.workout_routines?.id) {
+                rawRoutineById.set(link.workout_routines.id, link.workout_routines);
               }
-              return {
-                id: link.id,
-                plan_id: link.plan_id,
-                routine_id: link.routine_id,
-                day_of_week: link.day_of_week,
-                sort_order: link.sort_order ?? 1,
-                routine: parsedRoutine
-              };
-            })
-            .sort((a, b) => a.day_of_week - b.day_of_week || a.sort_order - b.sort_order);
+            }
+
+            // Cargar desde workout_routines cualquier rutina personalizada que no esté en la plantilla base
+            const missingIds = Array.from(
+              new Set(customSchedule.map((item) => item.routine_id).filter((id) => !rawRoutineById.has(id)))
+            );
+            if (missingIds.length > 0) {
+              const { data: extraRoutines } = await this.supabase
+                .from('workout_routines')
+                .select(`
+                  *,
+                  workout_routine_exercises (
+                    *,
+                    workout_routine_sets (*)
+                  )
+                `)
+                .in('id', missingIds);
+
+              for (const r of extraRoutines || []) {
+                if (r?.id) rawRoutineById.set(r.id, r);
+              }
+            }
+
+            parsedLinks = customSchedule
+              .map((item, idx) => {
+                const rawRoutine = rawRoutineById.get(item.routine_id);
+                const parsedRoutine = rawRoutine
+                  ? this.normalizeRoutine(rawRoutine, item.day_of_week)
+                  : undefined;
+                if (parsedRoutine) {
+                  planRoutinesMap.set(parsedRoutine.id, parsedRoutine);
+                }
+                return {
+                  id: `custom-${rawPlan.id}-${item.day_of_week}-${item.routine_id}`,
+                  plan_id: rawPlan.id,
+                  routine_id: item.routine_id,
+                  day_of_week: item.day_of_week,
+                  sort_order: idx + 1,
+                  routine: parsedRoutine,
+                };
+              })
+              .sort((a, b) => a.day_of_week - b.day_of_week || a.sort_order - b.sort_order);
+          } else {
+            // Fallback a la distribución original del plan (workout_plan_routines)
+            parsedLinks = rawLinks
+              .map((link: any) => {
+                const rawRoutine = link.workout_routines;
+                const parsedRoutine = rawRoutine
+                  ? this.normalizeRoutine(rawRoutine, link.day_of_week)
+                  : undefined;
+                if (parsedRoutine) {
+                  planRoutinesMap.set(parsedRoutine.id, parsedRoutine);
+                }
+                return {
+                  id: link.id,
+                  plan_id: link.plan_id,
+                  routine_id: link.routine_id,
+                  day_of_week: link.day_of_week,
+                  sort_order: link.sort_order ?? 1,
+                  routine: parsedRoutine
+                };
+              })
+              .sort((a, b) => a.day_of_week - b.day_of_week || a.sort_order - b.sort_order);
+          }
 
           loadedPlan = {
             id: rawPlan.id,
