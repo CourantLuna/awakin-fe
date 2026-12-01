@@ -167,6 +167,34 @@ export class WorkoutSupabaseService {
     }
   }
 
+  private async prefetchRoutineMedia(routines: WorkoutRoutine[], plan: WorkoutPlan | null): Promise<void> {
+    if (typeof window === 'undefined' || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
+
+    const urls = new Set<string>();
+    if (plan?.banner_url) urls.add(plan.banner_url);
+    for (const r of routines) {
+      if (r.banner_url) urls.add(r.banner_url);
+      for (const ex of r.exercises || []) {
+        for (const m of ex.media_urls || []) {
+          if (m && /^https?:\/\//i.test(m)) urls.add(m);
+        }
+      }
+    }
+
+    const list = Array.from(urls);
+    const batchSize = 4;
+    for (let i = 0; i < list.length; i += batchSize) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) break;
+      const batch = list.slice(i, i + batchSize);
+      await Promise.all(
+        batch.map(
+          (url) =>
+            fetch(url, { mode: 'no-cors' }).catch(() => undefined)
+        )
+      );
+    }
+  }
+
   /**
    * Carga planes asignados, rutinas propias e historial de entrenamientos desde Supabase (con caché offline)
    */
@@ -302,6 +330,7 @@ export class WorkoutSupabaseService {
       await this.loadWorkoutLogs(athleteId);
       this.lastLoadedAthleteId.set(athleteId);
       this.saveToCache(athleteId);
+      void this.prefetchRoutineMedia(routinesList, loadedPlan);
     } catch (err) {
       console.error('Error cargando datos de entrenamiento:', err);
     } finally {

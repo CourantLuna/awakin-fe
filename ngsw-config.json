@@ -20,7 +20,7 @@
     },
     {
       "name": "assets",
-      "installMode": "lazy",
+      "installMode": "prefetch",
       "updateMode": "prefetch",
       "resources": {
         "files": [
@@ -57,12 +57,14 @@
     {
       "name": "exercises-media-assets",
       "urls": [
+        "https://exercises.awakin.app/images/**",
+        "https://exercises.awakin.app/videos/**",
         "https://exercises.awakin.app/public/images/**",
         "https://exercises.awakin.app/public/videos/**"
       ],
       "cacheConfig": {
-        "maxSize": 500,
-        "maxAge": "30d",
+        "maxSize": 1000,
+        "maxAge": "90d",
         "strategy": "performance"
       }
     }
