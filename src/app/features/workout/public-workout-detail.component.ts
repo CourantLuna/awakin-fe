@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { KinService, PublicWorkoutResponse } from '../../core/services/kin.service';
 import { AuthService } from '../../core/services/auth.service';
-import { WorkoutLog } from './models/workout.models';
+import { WorkoutLog, WorkoutLogExercise } from './models/workout.models';
+import { WorkoutSupabaseService } from './services/workout-supabase.service';
 import {
   WorkoutMiniBodyMapComponent,
   WorkoutMuscleLegendItem,
@@ -24,12 +25,14 @@ export class PublicWorkoutDetailComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly kinService = inject(KinService);
   private readonly authService = inject(AuthService);
+  private readonly workoutSupabase = inject(WorkoutSupabaseService);
 
   loading = signal<boolean>(true);
   error = signal<string | null>(null);
   data = signal<PublicWorkoutResponse | null>(null);
   copiedLink = signal<boolean>(false);
   lightboxUrl = signal<string | null>(null);
+  inspectedExercise = signal<WorkoutLogExercise | null>(null);
 
   getCompactSetDisplay = getCompactSetDisplay;
 
@@ -174,7 +177,14 @@ export class PublicWorkoutDetailComponent implements OnInit {
     }
 
     this.kinService.getPublicWorkoutDetail(id).subscribe({
-      next: (res) => {
+      next: async (res) => {
+        if (res?.workout_log) {
+          try {
+            await this.workoutSupabase.enrichWorkoutLogsMedia([res.workout_log]);
+          } catch {
+            // Continuar con los datos base si falla la hidratación de media
+          }
+        }
         this.data.set(res);
         this.loading.set(false);
       },

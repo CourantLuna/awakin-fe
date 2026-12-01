@@ -217,17 +217,22 @@
       @for (ex of detail.exercises || []; track ex.id || $index) {
       <div class="bg-white border border-stone-200/90 rounded-3xl p-4 shadow-xs space-y-3">
         <div class="flex items-start gap-3">
-          <div
-            class="w-14 h-14 rounded-2xl bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center">
-            @if (ex.image_url) {
-            <img [src]="ex.image_url" [alt]="ex.exercise_name" class="w-full h-full object-cover" />
+          <button type="button" (click)="inspectedExercise.set(ex)"
+            class="w-16 h-16 rounded-2xl bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center relative group cursor-pointer">
+            @if (ex.image_url || ex.gif_url) {
+            <img [src]="ex.image_url || ex.gif_url" [alt]="ex.exercise_name" class="w-full h-full object-cover" />
+            <div
+              class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <i class="pi pi-play text-white text-xs"></i>
+            </div>
             } @else {
             <i class="pi pi-bolt text-awakin-sun text-lg"></i>
             }
-          </div>
+          </button>
 
           <div class="flex-1 min-w-0">
-            <h4 class="text-sm font-black text-stone-900 uppercase tracking-tight leading-snug">
+            <h4 (click)="inspectedExercise.set(ex)"
+              class="text-sm font-black text-stone-900 uppercase tracking-tight leading-snug hover:text-awakin-sun transition-colors cursor-pointer select-none">
               {{ $index + 1 }}. {{ ex.exercise_name }}
             </h4>
             <div class="flex items-center gap-1.5 flex-wrap mt-1">
@@ -340,6 +345,43 @@
     </button>
     <img [src]="imgUrl" alt="Foto del entrenamiento" (click)="$event.stopPropagation()"
       class="max-w-full max-h-[90vh] object-contain rounded-2xl shadow-2xl" />
+  </div>
+  }
+
+  <!-- MODAL INSPECCIÓN DE EJERCICIO (GIF + INSTRUCCIONES) -->
+  @if (inspectedExercise(); as ex) {
+  <div (click)="inspectedExercise.set(null)"
+    class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
+    <div (click)="$event.stopPropagation()"
+      class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-2xl border border-stone-200 max-h-[85vh] flex flex-col">
+      <div class="px-4 py-3 border-b border-stone-100 flex items-center justify-between gap-2 shrink-0">
+        <h3 class="text-sm font-black text-stone-900 uppercase tracking-tight truncate">
+          {{ ex.exercise_name }}
+        </h3>
+        <button type="button" (click)="inspectedExercise.set(null)"
+          class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer shrink-0">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3">
+        @if (ex.gif_url || ex.image_url) {
+        <div class="rounded-2xl overflow-hidden bg-stone-100 border border-stone-200 flex items-center justify-center">
+          <img [src]="ex.gif_url || ex.image_url" [alt]="ex.exercise_name" class="w-full max-h-72 object-contain" />
+        </div>
+        }
+        @if (ex.instruction_steps && ex.instruction_steps.length > 0) {
+        <div class="space-y-1.5">
+          <span class="text-[10px] font-black uppercase tracking-wider text-stone-400 block">Instrucciones</span>
+          <ol class="list-decimal list-inside space-y-1 text-xs text-stone-700 leading-relaxed">
+            @for (step of ex.instruction_steps; track $index) {
+            <li>{{ step }}</li>
+            }
+          </ol>
+        </div>
+        }
+      </div>
+    </div>
   </div>
   }
 </div>
