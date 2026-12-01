@@ -4,7 +4,7 @@
     <div class="w-12 h-12 rounded-xl flex items-center justify-center text-2xl shrink-0 transition-all duration-300 overflow-hidden"
         [ngClass]="food().isLogged ? 'bg-awakin-surface/50' : 'bg-stone-100 grayscale opacity-70'">
         @if (food().coverImageUrl) {
-        <img [src]="food().coverImageUrl" [alt]="food().name" class="w-full h-full object-cover" />
+        <img [src]="food().coverImageUrl | recipeImg" [alt]="food().name" class="w-full h-full object-cover" />
         } @else {
         <img src="/icons/intake-active.png" alt="Awakin Intake" class="w-7 h-7 object-contain p-0.5" />
         }

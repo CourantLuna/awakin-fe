@@ -237,7 +237,7 @@
                           <span class="text-xs font-bold flex items-center gap-2"
                             [ngClass]="currentDay && currentDay.menuId === menu.id ? 'text-awakin-sun' : 'text-stone-800'">
                             @if (menu.coverImageUrl) {
-                            <img loading="lazy" decoding="async" [src]="menu.coverImageUrl" [alt]="menu.name"
+                            <img loading="lazy" decoding="async" [src]="menu.coverImageUrl | recipeImg" [alt]="menu.name"
                               class="w-6 h-6 rounded-lg object-cover shrink-0" />
                             } @else {
                             <img src="/icons/intake-active.png" alt="Awakin Intake"
@@ -293,7 +293,7 @@
                       <div class="flex items-start gap-3">
                         <!-- Foto cuadrada del platillo o icono Intake Active -->
                         @if (dish.coverImageUrl) {
-                        <img loading="lazy" decoding="async" [src]="dish.coverImageUrl" [alt]="dish.name"
+                        <img loading="lazy" decoding="async" [src]="dish.coverImageUrl | recipeImg: dish.dishId" [alt]="dish.name"
                           (error)="dish.coverImageUrl = null"
                           class="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover shrink-0 border border-stone-100 shadow-2xs" />
                         } @else {

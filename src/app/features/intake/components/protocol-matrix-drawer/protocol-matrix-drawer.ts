@@ -8,6 +8,7 @@ import { PopoverModule } from 'primeng/popover';
 import { IntakeService } from '../../../../core/services/intake.service';
 import { AthleteService } from '../../../../core/services/athlete.service';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { RecipeImageCacheService, RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
 import { calculateLooseIngredientMacros, formatQuantity, toFraction } from '../../../../core/helpers/nutrition-optimizer';
 import { exportWeeklyMenusPdf, exportWeeklyScheduleTablePdf } from '../../../../core/helpers/weekly-plan-pdf.helper';
 import { RecipeDetailsModal } from '../recipe-details-modal/recipe-details-modal';
@@ -15,7 +16,7 @@ import { RecipeDetailsModal } from '../recipe-details-modal/recipe-details-modal
 @Component({
   selector: 'app-protocol-matrix-drawer',
   standalone: true,
-  imports: [CommonModule, FormsModule, PrimeNGModule, SelectModule, PopoverModule, RecipeDetailsModal],
+  imports: [CommonModule, FormsModule, PrimeNGModule, SelectModule, PopoverModule, RecipeDetailsModal, RecipeImagePipe],
   templateUrl: './protocol-matrix-drawer.html',
   styleUrl: './protocol-matrix-drawer.css',
 })
@@ -23,6 +24,7 @@ export class ProtocolMatrixDrawer {
   private intakeService = inject(IntakeService);
   private athleteService = inject(AthleteService);
   private themeService = inject(ThemeService);
+  private recipeImageCache = inject(RecipeImageCacheService);
 
   isOpen = model<boolean>(false);
   athleteId = input<string | null>(null);
@@ -154,16 +156,16 @@ export class ProtocolMatrixDrawer {
   getMenuDishImages(menu: MenuPlan): string[] {
     if (!menu.dishes || menu.dishes.length === 0) {
       return menu.coverImageUrl
-        ? [menu.coverImageUrl]
+        ? [this.recipeImageCache.getUrl(menu.coverImageUrl)]
         : ['https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&q=80'];
     }
     const imgs = menu.dishes
-      .map((d) => d.coverImageUrl)
+      .map((d) => (d.coverImageUrl ? this.recipeImageCache.getUrl(d.coverImageUrl, d.dishId) : null))
       .filter((img): img is string => Boolean(img));
     return imgs.length > 0
       ? imgs
       : (menu.coverImageUrl
-          ? [menu.coverImageUrl]
+          ? [this.recipeImageCache.getUrl(menu.coverImageUrl)]
           : ['https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&q=80']);
   }
 

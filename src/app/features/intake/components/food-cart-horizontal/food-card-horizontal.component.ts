@@ -1,11 +1,12 @@
 import { Component, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FoodItem } from '../../models/intake.models';
+import { RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
 
 @Component({
   selector: 'app-food-card-horizontal', // <-- NUEVO SELECTOR
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RecipeImagePipe],
   templateUrl: './food-card-horizontal.component.html', // <-- NUEVA RUTA
 })
 export class FoodCardHorizontalComponent {

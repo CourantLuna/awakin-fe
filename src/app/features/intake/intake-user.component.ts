@@ -65,6 +65,7 @@ import {
   calculateIngredientMacros,
 } from '../../core/helpers/nutrition-optimizer';
 import { IntakeLoaderComponent } from '../../components/intake-loader/intake-loader-component';
+import { RecipeImagePipe } from '../../core/services/recipe-image-cache.service';
 
 // 1. Tipos de comida del protocolo
 export type MealType =
@@ -170,7 +171,8 @@ export interface FoodItem {
     AthleteRecipeBooksModalComponent,
     FormsModule,
     IntakeTopBar,
-    IntakeLoaderComponent
+    IntakeLoaderComponent,
+    RecipeImagePipe
   ],
   templateUrl: './intake-user.component.html',
 })

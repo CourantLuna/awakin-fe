@@ -6,6 +6,7 @@ import { Observable, tap, catchError, throwError, firstValueFrom, timeout } from
 import { SupabaseClient, Session } from '@supabase/supabase-js'; 
 import { supabaseClient } from './supabase.service'; 
 import { AthleteService } from './athlete.service';
+import { RecipeImageCacheService } from './recipe-image-cache.service';
 import { environment } from '../../../environments/environment';
 
 export const LAST_ROUTE_STORAGE_KEY = 'awakin_last_route';
@@ -56,6 +57,7 @@ export class AuthService {
   private http = inject(HttpClient);
   private router = inject(Router);
   private athleteService = inject(AthleteService);
+  private recipeImageCache = inject(RecipeImageCacheService);
   private supabase: SupabaseClient = supabaseClient; 
   private readonly AUTH_URL = `${environment.apiUrl}/auth`;
   private readonly KIN_URL = `${environment.apiUrl}/kin`;
@@ -77,9 +79,11 @@ export class AuthService {
   private bootstrappedAthleteId: string | null = null;
 
   constructor() {
+    void this.recipeImageCache.hydrateFromIndexedDb();
     this.hydrateProtocol();
     if (this.#sessionState()) {
       this.verifyCurrentAccountAccess();
+      void this.recipeImageCache.warmUpAll();
     }
     
     // Escuchar cambios de sesión de Supabase
@@ -185,6 +189,8 @@ export class AuthService {
 
     // 2. Verificar estado real de is_active en Supabase/Backend
     await this.verifyCurrentAccountAccess(true);
+    // 3. Precargar en segundo plano todas las portadas de recetas en IndexedDB
+    void this.recipeImageCache.warmUpAll();
   }
 
   /**

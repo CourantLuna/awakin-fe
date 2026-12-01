@@ -4,6 +4,7 @@ import { RouterOutlet, Router } from '@angular/router'; // <-- Importamos Router
 import { PrimeNGModule } from './shared/prime-ng.module';
 import { NavigationComponent } from './components/navigation/navigation.component';
 import { AuthService } from './core/services/auth.service';
+import { installGlobalAvatarFallback } from './core/helpers/avatar-fallback.helper';
 import { ThemeService } from './core/services/theme.service';
 import { PwaUpdateService } from './core/services/pwa-update.service';
 import { KinService } from './core/services/kin.service';
@@ -38,6 +39,7 @@ export class App {
   public readonly activeSession = inject(ActiveWorkoutSessionService);
 
   constructor() {
+    installGlobalAvatarFallback();
     effect(() => {
       const loggedIn = this.isLoggedIn();
       const kinId = this.themeService.activeKin()?.id;

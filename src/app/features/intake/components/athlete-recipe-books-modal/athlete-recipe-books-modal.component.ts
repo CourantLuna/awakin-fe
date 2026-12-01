@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { supabaseClient } from '../../../../core/services/supabase.service';
 import { AthleteProfile, AthleteService } from '../../../../core/services/athlete.service';
+import { RecipeImageCacheService, RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
 import {
   applyOptimizationToDish,
   formatQuantity,
@@ -47,7 +48,7 @@ export interface HydratedRecipeBook {
 @Component({
   selector: 'app-athlete-recipe-books-modal',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RecipeImagePipe],
   template: `
     @if (visible) {
       <div
@@ -119,7 +120,7 @@ export interface HydratedRecipeBook {
                 <!-- Banner del Recetario -->
                 <div class="relative rounded-3xl overflow-hidden bg-stone-900 text-white min-h-[128px] flex items-end p-4">
                   @if (book.cover_image_url) {
-                    <img [src]="book.cover_image_url" [alt]="book.title" class="absolute inset-0 w-full h-full object-cover opacity-75" />
+                    <img [src]="book.cover_image_url | recipeImg" [alt]="book.title" class="absolute inset-0 w-full h-full object-cover opacity-75" />
                   } @else {
                     @let rows = getBookCoverRows(book);
                     @if (rows.length > 0) {
@@ -191,7 +192,7 @@ export interface HydratedRecipeBook {
                       <div class="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-xs flex flex-col">
                         <div class="relative h-40 w-full bg-stone-900 overflow-hidden">
                           @if (item.coverImageUrl) {
-                            <img [src]="item.coverImageUrl" [alt]="d.name" class="w-full h-full object-cover" />
+                            <img [src]="item.coverImageUrl | recipeImg: item.dishId" [alt]="d.name" class="w-full h-full object-cover" />
                           } @else {
                             <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-stone-800 to-stone-950 text-3xl">🍽️</div>
                           }
@@ -343,11 +344,13 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
     return formatQuantity(qty, unit, mode);
   }
 
+  private readonly recipeImageCache = inject(RecipeImageCacheService);
+
   getBookCoverRows(book: HydratedRecipeBook): string[][] {
     const urls: string[] = [];
     for (const sec of book.sections || []) {
       for (const item of sec.dishes || []) {
-        const u = item.coverImageUrl;
+        const u = item.coverImageUrl ? this.recipeImageCache.getUrl(item.coverImageUrl, item.dishId) : null;
         if (u && !urls.includes(u)) {
           urls.push(u);
         }

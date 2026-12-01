@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { PrimeNGModule } from '../../../../shared/prime-ng.module';
 import { DishItem } from '../../models/intake.models';
 import { formatQuantity, toFraction, applyOptimizationToDish } from '../../../../core/helpers/nutrition-optimizer';
+import { RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
 
 @Component({
   selector: 'app-recipe-details-modal',
   standalone: true,
-  imports: [CommonModule, PrimeNGModule],
+  imports: [CommonModule, PrimeNGModule, RecipeImagePipe],
   templateUrl: './recipe-details-modal.html',
   styleUrl: './recipe-details-modal.css',
 })

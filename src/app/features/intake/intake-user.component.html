@@ -317,7 +317,7 @@
                 <div
                   class="w-11 h-11 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0 shadow-xs">
                   @if (food.coverImageUrl) {
-                  <img loading="lazy" decoding="async" [src]="food.coverImageUrl" [alt]="food.name"
+                  <img loading="lazy" decoding="async" [src]="food.coverImageUrl | recipeImg: food.dishItem?.dishId" [alt]="food.name"
                     class="w-full h-full object-cover"
                     (error)="$any($event.target).src = '/icons/intake-active.png'; $any($event.target).className = 'w-7 h-7 object-contain p-0.5'" />
                   } @else {
@@ -476,7 +476,7 @@
                 @if (selItems.length > 0) {
                 <div class="flex -space-x-1.5">
                   @for (item of selItems.slice(0, 3); track item.id) {
-                  <img [src]="item.coverImageUrl || '/icons/intake-active.png'" [alt]="item.name"
+                  <img [src]="(item.coverImageUrl | recipeImg) || '/icons/intake-active.png'" [alt]="item.name"
                     (error)="$any($event.target).src = '/icons/intake-active.png'"
                     class="w-5 h-5 rounded-full object-cover border border-white bg-stone-100 shadow-2xs" />
                   }
@@ -547,7 +547,7 @@
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
                 <div
                   class="w-10 h-10 rounded-xl bg-white border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
-                  <img [src]="food.coverImageUrl || '/icons/intake-active.png'" [alt]="food.name"
+                  <img [src]="(food.coverImageUrl | recipeImg: food.dishItem?.dishId) || '/icons/intake-active.png'" [alt]="food.name"
                     (error)="$any($event.target).src = '/icons/intake-active.png'" class="w-full h-full object-cover" />
                 </div>
                 <div class="min-w-0 flex-1">
