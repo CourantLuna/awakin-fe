@@ -105,13 +105,84 @@ export class WorkoutSupabaseService {
   public recentSavedWorkoutForStory = signal<WorkoutLog | null>(null);
   public isLoading = signal<boolean>(false);
   public lastLoadedAthleteId = signal<string | null>(null);
+  public pendingOfflineLogsCount = signal<number>(this.readPendingQueue().length);
+
+  private isSyncingPending = false;
+  private readonly PENDING_LOGS_KEY = 'awakin_pending_workout_logs';
+
+  private getWorkoutCacheKey(athleteId: string): string {
+    return `awakin_workout_cache_${athleteId}`;
+  }
+
+  private readPendingQueue(): any[] {
+    if (typeof localStorage === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(this.PENDING_LOGS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private writePendingQueue(queue: any[]): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(this.PENDING_LOGS_KEY, JSON.stringify(queue));
+    } catch {
+      // Ignorar cuota llena
+    }
+    this.pendingOfflineLogsCount.set(queue.length);
+  }
+
+  private hydrateFromCache(athleteId: string): boolean {
+    if (typeof localStorage === 'undefined') return false;
+    try {
+      const raw = localStorage.getItem(this.getWorkoutCacheKey(athleteId));
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (parsed.activePlan !== undefined) this.activePlan.set(parsed.activePlan);
+      if (Array.isArray(parsed.allRoutines)) this.allRoutines.set(parsed.allRoutines);
+      if (Array.isArray(parsed.workoutLogs)) this.workoutLogs.set(parsed.workoutLogs);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private saveToCache(athleteId: string): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(
+        this.getWorkoutCacheKey(athleteId),
+        JSON.stringify({
+          activePlan: this.activePlan(),
+          allRoutines: this.allRoutines(),
+          workoutLogs: this.workoutLogs(),
+          cachedAt: Date.now()
+        })
+      );
+    } catch {
+      // Ignorar si excede cuota
+    }
+  }
 
   /**
-   * Carga planes asignados, rutinas propias e historial de entrenamientos desde Supabase
+   * Carga planes asignados, rutinas propias e historial de entrenamientos desde Supabase (con caché offline)
    */
   public async loadAthleteWorkoutData(athleteId: string, force = false): Promise<void> {
     if (!athleteId) return;
     if (!force && this.lastLoadedAthleteId() === athleteId && this.allRoutines().length > 0) {
+      return;
+    }
+
+    // Hidratar inmediatamente desde caché local para disponibilidad instantánea y modo offline
+    if (this.allRoutines().length === 0) {
+      this.hydrateFromCache(athleteId);
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.lastLoadedAthleteId.set(athleteId);
       return;
     }
 
@@ -230,6 +301,7 @@ export class WorkoutSupabaseService {
       // 4. Cargar historial de entrenamientos (workout_logs)
       await this.loadWorkoutLogs(athleteId);
       this.lastLoadedAthleteId.set(athleteId);
+      this.saveToCache(athleteId);
     } catch (err) {
       console.error('Error cargando datos de entrenamiento:', err);
     } finally {
@@ -282,6 +354,100 @@ export class WorkoutSupabaseService {
    * Guarda una sesión completada en workout_logs + workout_log_exercises + workout_log_sets
    */
   public async saveWorkoutLog(input: SaveWorkoutLogInput): Promise<WorkoutLog> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return this.queueOfflineWorkoutLog(input);
+    }
+
+    try {
+      return await this.saveWorkoutLogOnline(input);
+    } catch (err: any) {
+      const msg = String(err?.message || err || '').toLowerCase();
+      if (
+        (typeof navigator !== 'undefined' && !navigator.onLine) ||
+        msg.includes('failed to fetch') ||
+        msg.includes('network')
+      ) {
+        return this.queueOfflineWorkoutLog(input);
+      }
+      throw err;
+    }
+  }
+
+  private queueOfflineWorkoutLog(input: SaveWorkoutLogInput): WorkoutLog {
+    const queue = this.readPendingQueue();
+    const { photoFile: _omitFile, ...serializable } = input;
+    const tempId = `offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    queue.push({
+      ...serializable,
+      workoutDate: input.workoutDate.toISOString(),
+      tempId,
+    });
+    this.writePendingQueue(queue);
+
+    const optimisticLog: WorkoutLog = {
+      id: tempId,
+      athlete_id: input.athleteId,
+      plan_id: input.planId || null,
+      routine_id: input.routineId || null,
+      routine_name: input.routineName,
+      routine_description: input.routineDescription || null,
+      workout_date: input.workoutDate.toISOString(),
+      duration_minutes: Math.max(1, Math.round(input.durationMinutes)),
+      location: input.location?.trim() || null,
+      photo_url: null,
+      total_volume: 0,
+      volume_unit: input.volumeUnit,
+      total_sets: input.exercises.reduce(
+        (acc, ex) => acc + ex.sets.filter((s) => s.is_completed).length,
+        0
+      ),
+      sets_by_muscle: {},
+      notes: input.notes?.trim() || null,
+      is_active: true,
+    };
+
+    this.workoutLogs.update((prev) => [optimisticLog, ...prev]);
+    this.saveToCache(input.athleteId);
+    return optimisticLog;
+  }
+
+  public async syncPendingWorkoutLogs(): Promise<void> {
+    if (this.isSyncingPending) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const queue = this.readPendingQueue();
+    if (queue.length === 0) return;
+
+    this.isSyncingPending = true;
+    try {
+      const remaining: any[] = [];
+      let syncedAthleteId: string | null = null;
+
+      for (const item of queue) {
+        try {
+          await this.saveWorkoutLogOnline({
+            ...item,
+            workoutDate: new Date(item.workoutDate),
+            photoFile: null,
+          });
+          syncedAthleteId = item.athleteId || syncedAthleteId;
+        } catch {
+          remaining.push(item);
+        }
+      }
+
+      this.writePendingQueue(remaining);
+      if (syncedAthleteId) {
+        await this.loadWorkoutLogs(syncedAthleteId);
+        this.saveToCache(syncedAthleteId);
+      }
+    } finally {
+      this.isSyncingPending = false;
+    }
+  }
+
+  private async saveWorkoutLogOnline(input: SaveWorkoutLogInput): Promise<WorkoutLog> {
     let photoUrl: string | null = null;
     if (input.photoFile) {
       photoUrl = await this.uploadWorkoutPhoto(input.photoFile, input.athleteId);
@@ -377,6 +543,7 @@ export class WorkoutSupabaseService {
     }
 
     await this.loadWorkoutLogs(input.athleteId);
+    this.saveToCache(input.athleteId);
     const createdLog = this.workoutLogs().find((l) => l.id === logRow.id);
     const finalLog = createdLog || (logRow as WorkoutLog);
     this.pendingWhatsappStoryLog.set(finalLog);

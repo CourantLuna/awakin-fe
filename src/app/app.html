@@ -1,3 +1,27 @@
+@if (!networkStatus.isOnline()) {
+  <div
+    class="fixed top-2 left-1/2 -translate-x-1/2 z-[1100] w-[92vw] max-w-md bg-stone-900/95 backdrop-blur-md text-white border border-amber-500/40 rounded-2xl px-3.5 py-2 shadow-xl flex items-center justify-between gap-2.5 animate-fadeIn">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+      <div class="min-w-0">
+        <p class="text-[11px] font-black uppercase tracking-wider text-amber-300 truncate">Sin conexión a internet</p>
+        <p class="text-[10px] text-stone-300 truncate">Entreno disponible offline · Otros módulos bloqueados</p>
+      </div>
+    </div>
+    @if (workoutSupabase.pendingOfflineLogsCount() > 0) {
+      <span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/30 text-amber-200 text-[9px] font-black shrink-0">
+        {{ workoutSupabase.pendingOfflineLogsCount() }} pendiente
+      </span>
+    }
+  </div>
+} @else if (networkStatus.justReconnected()) {
+  <div
+    class="fixed top-2 left-1/2 -translate-x-1/2 z-[1100] w-[92vw] max-w-md bg-emerald-950/95 backdrop-blur-md text-white border border-emerald-500/40 rounded-2xl px-3.5 py-2 shadow-xl flex items-center gap-2.5 animate-fadeIn">
+    <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+    <p class="text-[11px] font-black uppercase tracking-wider text-emerald-300">Conexión restablecida</p>
+  </div>
+}
+
 <router-outlet></router-outlet>
 
 @if (isLoggedIn() && activeSession.hasActiveSession() && !activeSession.isDrawerOpen()) {

@@ -7,6 +7,8 @@ import { AuthService } from './core/services/auth.service';
 import { ThemeService } from './core/services/theme.service';
 import { PwaUpdateService } from './core/services/pwa-update.service';
 import { KinService } from './core/services/kin.service';
+import { NetworkStatusService } from './core/services/network-status.service';
+import { WorkoutSupabaseService } from './features/workout/services/workout-supabase.service';
 import { WorkoutSessionDrawerComponent } from './features/workout/components/workout-session-drawer/workout-session-drawer.component';
 import { WorkoutStoryAutoPublisherComponent } from './features/workout/components/workout-story-auto-publisher/workout-story-auto-publisher.component';
 import { ActiveWorkoutSessionService } from './features/workout/services/active-workout-session.service';
@@ -31,14 +33,29 @@ export class App {
   public readonly themeService = inject(ThemeService);
   public readonly pwaUpdate = inject(PwaUpdateService);
   public readonly kinService = inject(KinService);
+  public readonly networkStatus = inject(NetworkStatusService);
+  public readonly workoutSupabase = inject(WorkoutSupabaseService);
   public readonly activeSession = inject(ActiveWorkoutSessionService);
 
   constructor() {
     effect(() => {
       const loggedIn = this.isLoggedIn();
       const kinId = this.themeService.activeKin()?.id;
-      if (loggedIn && kinId) {
+      const online = this.networkStatus.isOnline();
+      if (loggedIn && kinId && online) {
         this.kinService.loadEvents(kinId);
+      }
+    });
+
+    effect(() => {
+      if (this.networkStatus.isOnline()) {
+        void this.workoutSupabase.syncPendingWorkoutLogs();
+      } else {
+        const clean = this.router.url.split('?')[0].split('#')[0];
+        const seg = clean.split('/').filter(Boolean)[0] || '';
+        if (['intake', 'home', 'kin', 'avatar'].includes(seg)) {
+          void this.router.navigate(['/offline'], { queryParams: { module: seg } });
+        }
       }
     });
   }
