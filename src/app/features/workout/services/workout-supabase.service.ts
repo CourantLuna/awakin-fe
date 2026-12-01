@@ -101,6 +101,7 @@ export class WorkoutSupabaseService {
   public activePlan = signal<WorkoutPlan | null>(null);
   public allRoutines = signal<WorkoutRoutine[]>([]);
   public workoutLogs = signal<WorkoutLog[]>([]);
+  public pendingWhatsappStoryLog = signal<WorkoutLog | null>(null);
   public isLoading = signal<boolean>(false);
   public lastLoadedAthleteId = signal<string | null>(null);
 
@@ -375,7 +376,9 @@ export class WorkoutSupabaseService {
 
     await this.loadWorkoutLogs(input.athleteId);
     const createdLog = this.workoutLogs().find((l) => l.id === logRow.id);
-    return createdLog || (logRow as WorkoutLog);
+    const finalLog = createdLog || (logRow as WorkoutLog);
+    this.pendingWhatsappStoryLog.set(finalLog);
+    return finalLog;
   }
 
   /**

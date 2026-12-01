@@ -8,6 +8,7 @@ import { ThemeService } from './core/services/theme.service';
 import { PwaUpdateService } from './core/services/pwa-update.service';
 import { KinService } from './core/services/kin.service';
 import { WorkoutSessionDrawerComponent } from './features/workout/components/workout-session-drawer/workout-session-drawer.component';
+import { WorkoutStoryAutoPublisherComponent } from './features/workout/components/workout-story-auto-publisher/workout-story-auto-publisher.component';
 import { ActiveWorkoutSessionService } from './features/workout/services/active-workout-session.service';
 
 // ¡OJO! Hemos borrado la importación de IntakeUserComponent porque ahora es Lazy Loaded
@@ -16,7 +17,7 @@ import { ActiveWorkoutSessionService } from './features/workout/services/active-
   selector: 'app-root',
   standalone: true,
   // Ya no declaramos IntakeUserComponent en los imports
-  imports: [CommonModule, RouterOutlet, PrimeNGModule, NavigationComponent, WorkoutSessionDrawerComponent],
+  imports: [CommonModule, RouterOutlet, PrimeNGModule, NavigationComponent, WorkoutSessionDrawerComponent, WorkoutStoryAutoPublisherComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

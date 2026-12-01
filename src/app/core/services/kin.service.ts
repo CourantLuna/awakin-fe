@@ -362,6 +362,22 @@ export class KinService {
       `${this.baseUrl}/workouts/${encodeURIComponent(logId)}/public`
     );
   }
+
+  notifyWorkoutWhatsapp(
+    logId: string,
+    imageBase64: string,
+    publicUrl: string,
+    caption?: string
+  ): Observable<{ status: string; media_url: string; caption: string }> {
+    return this.http.post<{ status: string; media_url: string; caption: string }>(
+      `${this.baseUrl}/workouts/${encodeURIComponent(logId)}/notify-whatsapp`,
+      {
+        image_base64: imageBase64,
+        public_url: publicUrl,
+        caption,
+      }
+    );
+  }
 }
 
 export interface PublicWorkoutAthlete extends KinAuthorSummary {
