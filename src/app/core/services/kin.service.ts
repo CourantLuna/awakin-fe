@@ -385,6 +385,24 @@ export class KinService {
       }
     );
   }
+
+  notifyMealWhatsapp(payload: {
+    image_base64: string;
+    caption?: string;
+    record_id?: string;
+    athlete_name?: string;
+    meal_type?: string;
+    dish_name?: string;
+    kcal?: number;
+    protein?: number;
+    carbs?: number;
+    fat?: number;
+  }): Observable<{ status: string; media_url: string; caption: string }> {
+    return this.http.post<{ status: string; media_url: string; caption: string }>(
+      `${this.baseUrl}/meals/notify-whatsapp`,
+      payload
+    );
+  }
 }
 
 export interface PublicWorkoutAthlete extends KinAuthorSummary {

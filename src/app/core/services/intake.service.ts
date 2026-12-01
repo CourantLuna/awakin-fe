@@ -64,6 +64,19 @@ export function determineCoverIcon(name: string, tags: string[] = []): string {
   return '🍽️';
 }
 
+export interface FoodWhatsappStoryPayload {
+  recordId: string;
+  photoUrl: string;
+  dateFormatted: string;
+  mealTitle: string;
+  dishName: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  athleteName?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class IntakeService {
   private http = inject(HttpClient);
@@ -75,6 +88,7 @@ export class IntakeService {
   public weeklyPlans = signal<WeeklyTemplate[]>([]);
   public isLoading = signal<boolean>(false);
   public currentAthleteId = signal<string | null>(null);
+  public pendingWhatsappMealStory = signal<FoodWhatsappStoryPayload | null>(null);
 
   constructor() {
     this.hydrateFromCache();

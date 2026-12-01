@@ -12,6 +12,7 @@ import { NetworkStatusService } from './core/services/network-status.service';
 import { WorkoutSupabaseService } from './features/workout/services/workout-supabase.service';
 import { WorkoutSessionDrawerComponent } from './features/workout/components/workout-session-drawer/workout-session-drawer.component';
 import { WorkoutStoryAutoPublisherComponent } from './features/workout/components/workout-story-auto-publisher/workout-story-auto-publisher.component';
+import { FoodStoryAutoPublisherComponent } from './features/intake/components/food-story-auto-publisher/food-story-auto-publisher.component';
 import { ActiveWorkoutSessionService } from './features/workout/services/active-workout-session.service';
 
 // ¡OJO! Hemos borrado la importación de IntakeUserComponent porque ahora es Lazy Loaded
@@ -20,7 +21,7 @@ import { ActiveWorkoutSessionService } from './features/workout/services/active-
   selector: 'app-root',
   standalone: true,
   // Ya no declaramos IntakeUserComponent en los imports
-  imports: [CommonModule, RouterOutlet, PrimeNGModule, NavigationComponent, WorkoutSessionDrawerComponent, WorkoutStoryAutoPublisherComponent],
+  imports: [CommonModule, RouterOutlet, PrimeNGModule, NavigationComponent, WorkoutSessionDrawerComponent, WorkoutStoryAutoPublisherComponent, FoodStoryAutoPublisherComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })

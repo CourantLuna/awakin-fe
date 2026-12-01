@@ -2469,11 +2469,28 @@ export class IntakeUserComponent implements OnInit {
             }))
             : undefined;
 
+        const storyDateFormatted = this.getStoryDateFormatted(this.selectedDate());
+        const storyMealTitle = translateMealType(this.mealDefinitions[chosenMealType]?.title || chosenMealType);
+
+        // 5. Disparar envío automático a WhatsApp con foto + overlay Anillo de Macros
+        this.intakeService.pendingWhatsappMealStory.set({
+          recordId: results[0]?.recordPayload?.id_original || `${curDateStr}_${Date.now()}`,
+          photoUrl: localPhotoData,
+          dateFormatted: storyDateFormatted,
+          mealTitle: storyMealTitle,
+          dishName: combinedTitle,
+          kcal: totalKcals,
+          protein: totalP,
+          carbs: totalC,
+          fat: totalG,
+          athleteName,
+        });
+
         // 6. Abrir automáticamente la vista de Historia para compartir
         this.openStoryShareModal({
           photoUrl: localPhotoData,
-          dateFormatted: this.getStoryDateFormatted(this.selectedDate()),
-          mealTitle: translateMealType(this.mealDefinitions[chosenMealType]?.title || chosenMealType),
+          dateFormatted: storyDateFormatted,
+          mealTitle: storyMealTitle,
           dishName: combinedTitle,
           emoji: selectedItems[0]?.emoji || '🍲',
           portionText:
@@ -2575,10 +2592,29 @@ export class IntakeUserComponent implements OnInit {
 
         this.loadNutritionHistory();
 
+        const customStoryDateFormatted = this.getStoryDateFormatted(this.selectedDate());
+        const customStoryMealTitle = translateMealType(
+          this.mealDefinitions[chosenMealType]?.title || chosenMealType
+        );
+
+        // Disparar envío automático a WhatsApp con foto + overlay Anillo de Macros
+        this.intakeService.pendingWhatsappMealStory.set({
+          recordId: idOriginal,
+          photoUrl: localPhotoData,
+          dateFormatted: customStoryDateFormatted,
+          mealTitle: customStoryMealTitle,
+          dishName: dishTitle,
+          kcal: calories,
+          protein: protein,
+          carbs: carbs,
+          fat: fat,
+          athleteName,
+        });
+
         this.openStoryShareModal({
           photoUrl: localPhotoData,
-          dateFormatted: this.getStoryDateFormatted(this.selectedDate()),
-          mealTitle: translateMealType(this.mealDefinitions[chosenMealType]?.title || chosenMealType),
+          dateFormatted: customStoryDateFormatted,
+          mealTitle: customStoryMealTitle,
           dishName: dishTitle,
           emoji:
             chosenMealType === 'BREAKFAST' ? '🍳' : chosenMealType === 'LUNCH' ? '🍲' : '🥗',
