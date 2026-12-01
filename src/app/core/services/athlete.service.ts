@@ -33,6 +33,14 @@ export interface KinInstructor {
   profile_image_url?: string | null;
 }
 
+export interface KinCustomLink {
+  id: string;
+  label: string;
+  url: string;
+  icon?: string | null;
+  description?: string | null;
+}
+
 export interface KinInfo {
   id: string;
   team_name: string;
@@ -51,6 +59,7 @@ export interface KinInfo {
   ranking_bg_url?: string | null;
   agenda_bg_url?: string | null;
   body_map_bg_url?: string | null;
+  custom_links?: KinCustomLink[];
   role_in_kin?: string;
   instructors?: KinInstructor[];
 }

@@ -2,7 +2,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AthleteProfile, AthleteService } from '../../core/services/athlete.service';
+import { AthleteProfile, AthleteService, KinCustomLink } from '../../core/services/athlete.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import {
@@ -23,7 +23,7 @@ import { KinMealsCollageModalComponent } from './components/kin-meals-collage-mo
 import { KinRankingStoryModalComponent } from './components/kin-ranking-story-modal/kin-ranking-story-modal.component';
 
 type LeaderboardMode = 'streak' | 'workouts' | 'level';
-type KinSectionTab = 'feed' | 'meals' | 'leaderboard' | 'agenda';
+type KinSectionTab = 'feed' | 'meals' | 'leaderboard' | 'agenda' | 'more';
 type AgendaViewMode = 'month' | 'week' | 'list';
 
 export interface KinMuroItem {
@@ -1006,6 +1006,122 @@ export class KinCommunityComponent {
       error: (err) => {
         this.isLeavingKin.set(false);
         this.leaveKinError.set(err?.error?.detail || 'No se pudo salir del Kin.');
+      },
+    });
+  }
+
+  // Gestión de botones / enlaces personalizados en tab "Más opciones" (Solo Head Coach)
+  public customLinks = computed<KinCustomLink[]>(() => this.kinSummary()?.custom_links || []);
+  public isCustomLinkModalOpen = signal<boolean>(false);
+  public editingCustomLinkId = signal<string | null>(null);
+  public customLinkLabel = signal<string>('');
+  public customLinkUrl = signal<string>('');
+  public customLinkDescription = signal<string>('');
+  public customLinkIcon = signal<string>('pi-link');
+  public isSavingCustomLinks = signal<boolean>(false);
+  public customLinksError = signal<string | null>(null);
+  public readonly customLinkIconOptions: { icon: string; label: string }[] = [
+    { icon: 'pi-link', label: 'Enlace' },
+    { icon: 'pi-shopping-bag', label: 'Tienda' },
+    { icon: 'pi-whatsapp', label: 'WhatsApp' },
+    { icon: 'pi-youtube', label: 'YouTube' },
+    { icon: 'pi-instagram', label: 'Instagram' },
+    { icon: 'pi-file-pdf', label: 'Guía / PDF' },
+    { icon: 'pi-book', label: 'Manual' },
+    { icon: 'pi-calendar', label: 'Reservas' },
+    { icon: 'pi-star', label: 'Destacado' },
+    { icon: 'pi-bolt', label: 'Reto' },
+    { icon: 'pi-globe', label: 'Web' },
+    { icon: 'pi-heart', label: 'Comunidad' },
+  ];
+
+  public openAddCustomLink(): void {
+    if (!this.isHeadCoachOfActiveKin()) return;
+    this.editingCustomLinkId.set(null);
+    this.customLinkLabel.set('');
+    this.customLinkUrl.set('');
+    this.customLinkDescription.set('');
+    this.customLinkIcon.set('pi-link');
+    this.customLinksError.set(null);
+    this.isCustomLinkModalOpen.set(true);
+  }
+
+  public openEditCustomLink(link: KinCustomLink): void {
+    if (!this.isHeadCoachOfActiveKin()) return;
+    this.editingCustomLinkId.set(link.id);
+    this.customLinkLabel.set(link.label || '');
+    this.customLinkUrl.set(link.url || '');
+    this.customLinkDescription.set(link.description || '');
+    this.customLinkIcon.set(link.icon || 'pi-link');
+    this.customLinksError.set(null);
+    this.isCustomLinkModalOpen.set(true);
+  }
+
+  public saveCustomLink(): void {
+    const kinId = this.kinSummary()?.id;
+    const athleteId = this.athleteService.currentAthlete()?.id;
+    if (!kinId || !athleteId || !this.isHeadCoachOfActiveKin()) return;
+
+    const label = this.customLinkLabel().trim();
+    const url = this.customLinkUrl().trim();
+    if (!label || !url) {
+      this.customLinksError.set('Ingresa el nombre del botón y la URL.');
+      return;
+    }
+
+    const editId = this.editingCustomLinkId();
+    const current = [...this.customLinks()];
+    const item: KinCustomLink = {
+      id: editId || `lnk-${Date.now()}`,
+      label,
+      url,
+      icon: this.customLinkIcon() || 'pi-link',
+      description: this.customLinkDescription().trim() || null,
+    };
+
+    const next = editId ? current.map((l) => (l.id === editId ? item : l)) : [...current, item];
+    this.persistCustomLinks(kinId, athleteId, next, true);
+  }
+
+  public deleteCustomLink(linkId: string): void {
+    const kinId = this.kinSummary()?.id;
+    const athleteId = this.athleteService.currentAthlete()?.id;
+    if (!kinId || !athleteId || !this.isHeadCoachOfActiveKin()) return;
+    const next = this.customLinks().filter((l) => l.id !== linkId);
+    this.persistCustomLinks(kinId, athleteId, next, false);
+  }
+
+  public moveCustomLink(linkId: string, delta: -1 | 1): void {
+    const kinId = this.kinSummary()?.id;
+    const athleteId = this.athleteService.currentAthlete()?.id;
+    if (!kinId || !athleteId || !this.isHeadCoachOfActiveKin()) return;
+    const list = [...this.customLinks()];
+    const idx = list.findIndex((l) => l.id === linkId);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    this.persistCustomLinks(kinId, athleteId, list, false);
+  }
+
+  private persistCustomLinks(
+    kinId: string,
+    athleteId: string,
+    nextLinks: KinCustomLink[],
+    closeModalOnSuccess: boolean
+  ): void {
+    this.isSavingCustomLinks.set(true);
+    this.customLinksError.set(null);
+    this.kinService.updateKinCustomLinks(kinId, athleteId, nextLinks).subscribe({
+      next: () => {
+        this.isSavingCustomLinks.set(false);
+        if (closeModalOnSuccess) {
+          this.isCustomLinkModalOpen.set(false);
+        }
+        this.kinService.loadOverview(kinId);
+      },
+      error: (err) => {
+        this.isSavingCustomLinks.set(false);
+        this.customLinksError.set(err?.error?.detail || 'No se pudieron guardar los botones.');
       },
     });
   }

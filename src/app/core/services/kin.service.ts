@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { KinInfo } from './athlete.service';
+import { KinCustomLink, KinInfo } from './athlete.service';
 import { WorkoutLog } from '../../features/workout/models/workout.models';
 
 export interface KinAuthorSummary {
@@ -203,6 +203,13 @@ export class KinService {
     }
   ) {
     return this.http.patch<{ status: string; kin: KinInfo }>(`${this.baseUrl}/${kinId}/branding`, payload);
+  }
+
+  public updateKinCustomLinks(kinId: string, athleteId: string, customLinks: KinCustomLink[]) {
+    return this.http.patch<{ status: string; custom_links: KinCustomLink[] }>(
+      `${this.baseUrl}/${kinId}/custom-links`,
+      { athlete_id: athleteId, custom_links: customLinks }
+    );
   }
 
   public leaveKin(kinId: string, athleteId: string, scope: 'member' | 'instructor' = 'member') {
