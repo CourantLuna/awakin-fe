@@ -14,6 +14,7 @@ import {
 } from '../body-map/workout-mini-body-map.component';
 import { BodyMapGender } from '../body-map/body-map.component';
 import { AthleteService } from '../../../../core/services/athlete.service';
+import { WorkoutSupabaseService } from '../../services/workout-supabase.service';
 import { getEquipmentMeta } from '../exercise-gallery-drawer/equipment-icons';
 import { getCompactSetDisplay } from '../set-type-sheet/set-type-sheet.component';
 
@@ -25,6 +26,7 @@ import { getCompactSetDisplay } from '../set-type-sheet/set-type-sheet.component
 })
 export class WorkoutLogDetailModalComponent {
   private readonly athleteService = inject(AthleteService);
+  private readonly workoutSupabase = inject(WorkoutSupabaseService);
 
   visible = model<boolean>(false);
   log = input<WorkoutLog | null>(null);
@@ -33,11 +35,16 @@ export class WorkoutLogDetailModalComponent {
   // Evento opcional para compartir en historia (si la vista padre lo implementa)
   shareStory = output<WorkoutLog>();
   edit = output<WorkoutLog>();
+  deleted = output<string>();
   getCompactSetDisplay = getCompactSetDisplay;
 
   // Lightbox interno para ampliar la foto del entrenamiento
   isLightboxOpen = signal<boolean>(false);
   lightboxImageUrl = signal<string | null>(null);
+
+  // Eliminación (soft-delete is_active = false)
+  confirmingDelete = signal<boolean>(false);
+  isDeleting = signal<boolean>(false);
 
   // Inspección de ejercicio (Instrucciones + GIF)
   inspectedExercise = signal<WorkoutLogExercise | null>(null);
@@ -223,7 +230,24 @@ export class WorkoutLogDetailModalComponent {
   }
 
   closeModal(): void {
+    this.confirmingDelete.set(false);
     this.visible.set(false);
+  }
+
+  async confirmDeleteLog(): Promise<void> {
+    const detail = this.log();
+    if (!detail || !this.canManage() || this.isDeleting()) return;
+    this.isDeleting.set(true);
+    try {
+      await this.workoutSupabase.deleteWorkoutLog(detail.id, detail.athlete_id);
+      this.deleted.emit(detail.id);
+      this.confirmingDelete.set(false);
+      this.visible.set(false);
+    } catch (err) {
+      console.error('Error deshabilitando entrenamiento:', err);
+    } finally {
+      this.isDeleting.set(false);
+    }
   }
 
   openLightbox(url: string | null | undefined): void {

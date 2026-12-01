@@ -931,6 +931,13 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
     }
   }
 
+  onWorkoutLogDeleted(logId: string): void {
+    this.isWorkoutDetailOpen.set(false);
+    if (this.selectedWorkoutDetail()?.id === logId) {
+      this.selectedWorkoutDetail.set(null);
+    }
+  }
+
   // Diccionario exhaustivo para traducción de grupos musculares a español
   private muscleTranslations: Record<string, string> = {
     // Pectoral / Pecho

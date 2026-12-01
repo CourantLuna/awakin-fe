@@ -33,6 +33,11 @@
             title="Editar entrenamiento">
             <i class="pi pi-pencil text-xs"></i>
           </button>
+          <button type="button" (click)="confirmingDelete.set(!confirmingDelete())"
+            class="w-8 h-8 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-95"
+            title="Eliminar entrenamiento">
+            <i class="pi pi-trash text-xs"></i>
+          </button>
           }
           <button type="button" (click)="closeModal()"
             class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 hover:text-stone-900 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-95"
@@ -41,6 +46,25 @@
           </button>
         </div>
       </div>
+
+      @if (confirmingDelete()) {
+      <div class="px-5 py-3 bg-rose-50 border-b border-rose-200 flex items-center justify-between gap-3 shrink-0">
+        <span class="text-xs font-bold text-rose-900">¿Eliminar esta sesión de entrenamiento?</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" (click)="confirmingDelete.set(false)" [disabled]="isDeleting()"
+            class="px-3 py-1.5 rounded-xl bg-white border border-stone-200 text-stone-700 text-[11px] font-bold hover:bg-stone-50 cursor-pointer">
+            Cancelar
+          </button>
+          <button type="button" (click)="confirmDeleteLog()" [disabled]="isDeleting()"
+            class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50 flex items-center gap-1.5">
+            @if (isDeleting()) {
+            <i class="pi pi-spin pi-spinner text-[10px]"></i>
+            }
+            <span>Eliminar</span>
+          </button>
+        </div>
+      </div>
+      }
 
       <!-- CONTENIDO SCROLLEABLE -->
         <div class="p-4 sm:p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 min-h-0">

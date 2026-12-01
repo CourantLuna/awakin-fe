@@ -131,6 +131,7 @@ export interface WorkoutLog {
   total_sets: number;
   sets_by_muscle: Record<string, number>;
   notes?: string | null;
+  is_active?: boolean;
   created_at?: string;
   exercises?: WorkoutLogExercise[];
 }

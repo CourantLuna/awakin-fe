@@ -970,7 +970,7 @@
   <!-- Modal Detalle de Entrenamiento -->
   <app-workout-log-detail-modal [(visible)]="showWorkoutDetail" [log]="selectedWorkoutLog()"
     [gender]="selectedWorkoutGender()" (shareStory)="openWorkoutStoryModal($event)"
-    (edit)="openWorkoutEditModal($event)">
+    (edit)="openWorkoutEditModal($event)" (deleted)="onWorkoutLogSaved()">
   </app-workout-log-detail-modal>
 
   <!-- Modal Editar Entrenamiento -->

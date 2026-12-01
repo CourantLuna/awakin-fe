@@ -249,6 +249,7 @@ export class WorkoutSupabaseService {
           )
         `)
         .eq('athlete_id', athleteId)
+        .neq('is_active', false)
         .order('workout_date', { ascending: false })
         .limit(40);
 
@@ -379,6 +380,24 @@ export class WorkoutSupabaseService {
     const finalLog = createdLog || (logRow as WorkoutLog);
     this.pendingWhatsappStoryLog.set(finalLog);
     return finalLog;
+  }
+
+  /**
+   * Deshabilita (soft-delete) una sesión de entrenamiento marcando is_active = false
+   */
+  public async deleteWorkoutLog(logId: string, athleteId: string): Promise<void> {
+    if (!logId || !athleteId) return;
+    const { error } = await this.supabase
+      .from('workout_logs')
+      .update({ is_active: false })
+      .eq('id', logId)
+      .eq('athlete_id', athleteId);
+
+    if (error) {
+      throw new Error(error.message || 'No se pudo eliminar el entrenamiento');
+    }
+
+    this.workoutLogs.update((list) => list.filter((l) => l.id !== logId));
   }
 
   /**

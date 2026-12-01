@@ -2033,7 +2033,8 @@
 <!-- MODAL: DETALLE DEL ENTRENAMIENTO ESTILO HEVY -->
 <!-- ========================================== -->
 <app-workout-log-detail-modal [(visible)]="isWorkoutDetailOpen" [log]="selectedWorkoutDetail()"
-  [gender]="athleteGender()" (shareStory)="openWorkoutStoryModal($event)" (edit)="openWorkoutEditModal($event)">
+  [gender]="athleteGender()" (shareStory)="openWorkoutStoryModal($event)" (edit)="openWorkoutEditModal($event)"
+  (deleted)="onWorkoutLogDeleted($event)">
 </app-workout-log-detail-modal>
 
 <!-- ========================================== -->
