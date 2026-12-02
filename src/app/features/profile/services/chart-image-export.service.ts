@@ -12,6 +12,18 @@ export interface ShareWorkoutStoryData {
   streakDays?: number;
 }
 
+export type ProgressPhotoView = 'all' | 'frontal' | 'lateral' | 'espalda';
+export type ProgressAspectRatio = '9:16' | '3:4' | '4:5' | '1:1';
+export type ProgressOverlayStyle = 'glass' | 'minimal' | 'pills' | 'editorial' | 'none';
+
+export interface ProgressCellTransform {
+  offsetX: number; // Ratio del ancho de la celda (-0.8 .. 0.8)
+  offsetY: number; // Ratio del alto de la celda (-0.8 .. 0.8)
+  scale: number;   // 0.8 .. 3.0
+  flipX: boolean;
+  flipY: boolean;
+}
+
 export interface ShareChartData {
   records: ProgressMetricRecord[];
   userName: string;
@@ -22,6 +34,10 @@ export interface ShareChartData {
   weightUnit: 'kg' | 'lb';
   includePhotos?: boolean;
   collageLayout?: 'cards' | 'fullbleed';
+  photoView?: ProgressPhotoView;
+  aspectRatio?: ProgressAspectRatio;
+  overlayStyle?: ProgressOverlayStyle;
+  cellTransforms?: Record<string, ProgressCellTransform>;
   tmbKcal?: number | null;
   omitMetricsBackdrop?: boolean;
   metricsBackdropXRatio?: number; // 0..1 (centro X relativo al ancho)
@@ -31,7 +47,7 @@ export interface ShareChartData {
 @Injectable({ providedIn: 'root' })
 export class ChartImageExportService {
   private readonly WIDTH = 1080;
-  private readonly HEIGHT = 1920;
+  private HEIGHT = 1920;
   private readonly FONT = 'Inter, system-ui, -apple-system, sans-serif';
 
   // Awakin Light Theme Palette
@@ -53,7 +69,22 @@ export class ChartImageExportService {
    * - Comparación de medidas / logros (Inicio vs Actual)
    * - Avatar y nombre del usuario
    */
+  private resolveCanvasHeight(aspectRatio?: ProgressAspectRatio): number {
+    switch (aspectRatio) {
+      case '1:1':
+        return 1080;
+      case '4:5':
+        return 1350;
+      case '3:4':
+        return 1440;
+      case '9:16':
+      default:
+        return 1920;
+    }
+  }
+
   async generateShareImage(data: ShareChartData): Promise<string> {
+    this.HEIGHT = this.resolveCanvasHeight(data.aspectRatio);
     const canvas = document.createElement('canvas');
     canvas.width = this.WIDTH;
     canvas.height = this.HEIGHT;
@@ -104,7 +135,7 @@ export class ChartImageExportService {
 
     // 3. Cuerpo principal: Collage de Fotos o Gráficos
     if (data.includePhotos) {
-      await this.drawPhotoCollage(ctx, sortedRecords, contentTopY, contentAvailableHeight);
+      await this.drawPhotoCollage(ctx, sortedRecords, contentTopY, contentAvailableHeight, data.photoView || 'all');
     } else {
       this.drawChartsView(ctx, sortedRecords, contentTopY, contentAvailableHeight, data.weightUnit);
     }
@@ -429,15 +460,142 @@ export class ChartImageExportService {
     return lineY;
   }
 
+  private getAngleSlot(rec: ProgressMetricRecord, photoView: Exclude<ProgressPhotoView, 'all'>): { label: string; url?: string | null } {
+    if (photoView === 'frontal') return { label: 'FRONTAL', url: rec.foto_frontal_url };
+    if (photoView === 'lateral') return { label: 'LATERAL', url: rec.foto_lateral_url };
+    return { label: 'TRASERA', url: rec.foto_espalda_url };
+  }
+
   private async drawPhotoCollage(
     ctx: CanvasRenderingContext2D,
     records: ProgressMetricRecord[],
     topY: number,
-    availableHeight: number
+    availableHeight: number,
+    photoView: ProgressPhotoView = 'all'
   ): Promise<void> {
     const count = records.length;
     const sidePadding = 54;
     const gridWidth = this.WIDTH - sidePadding * 2;
+
+    // Modo ángulo único (solo Frontal, solo Lateral o solo Trasera/Espalda)
+    if (photoView !== 'all') {
+      const cols = count === 1 ? 1 : count === 2 ? 2 : count === 3 ? 3 : 2;
+      const rows = count <= 3 ? 1 : 2;
+      const colGap = cols === 1 ? 0 : 20;
+      const rowGap = rows === 1 ? 0 : 26;
+      const labelHeight = 40;
+
+      const maxCellW = (gridWidth - colGap * (cols - 1)) / cols;
+      const maxRowH = (availableHeight - rowGap * (rows - 1)) / rows;
+      const maxPhotoH = maxRowH - labelHeight;
+
+      const idealW = cols === 1 ? Math.min(gridWidth * 0.78, maxPhotoH * (3 / 4)) : Math.min(maxCellW, maxPhotoH * (3 / 4));
+      const photoWidth = Math.max(180, idealW);
+      const photoHeight = Math.min(maxPhotoH, photoWidth * (4 / 3));
+
+      const totalBlockH = rows * (labelHeight + photoHeight) + (rows - 1) * rowGap;
+      const startTopY = topY + Math.max(0, (availableHeight - totalBlockH) / 2);
+
+      const slots = records.map((rec) => this.getAngleSlot(rec, photoView));
+      const loadedImgs = await Promise.all(
+        slots.map((s) => (s.url ? this.safeLoadImage(s.url) : Promise.resolve(null)))
+      );
+
+      for (let i = 0; i < count; i++) {
+        const rec = records[i];
+        const row = rows === 1 ? 0 : Math.floor(i / 2);
+        const col = rows === 1 ? i : i % 2;
+        const rowItemsCount = rows === 1 ? count : Math.min(2, count - row * 2);
+        const rowTotalW = rowItemsCount * photoWidth + (rowItemsCount - 1) * colGap;
+        const rowStartX = (this.WIDTH - rowTotalW) / 2;
+
+        const px = rowStartX + col * (photoWidth + colGap);
+        const cellTopY = startTopY + row * (labelHeight + photoHeight + rowGap);
+        const py = cellTopY + labelHeight;
+
+        const dateText = this.formatDateSpanish(rec.timestamp).toUpperCase();
+        let pillTitle = dateText;
+        if (count === 2) {
+          pillTitle = i === 0 ? `ANTES • ${dateText}` : `AHORA • ${dateText}`;
+        } else if (count > 2) {
+          if (i === 0) pillTitle = `INICIO • ${dateText}`;
+          else if (i === count - 1) pillTitle = `ACTUAL • ${dateText}`;
+        }
+
+        // Pill de fecha centrada sobre cada foto
+        ctx.save();
+        ctx.font = `800 ${cols === 3 ? 15 : 18}px ${this.FONT}`;
+        const pillW = Math.min(photoWidth, ctx.measureText(pillTitle).width + 28);
+        const pillH = 28;
+        const pillX = px + (photoWidth - pillW) / 2;
+        const isLatest = i === count - 1;
+        this.roundRect(ctx, pillX, cellTopY + 4, pillW, pillH, 14);
+        ctx.fillStyle = isLatest ? 'rgba(254, 151, 10, 0.14)' : '#F5F5F4';
+        ctx.fill();
+        ctx.strokeStyle = isLatest ? 'rgba(254, 151, 10, 0.45)' : this.BORDER_COLOR;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = isLatest ? '#C2410C' : this.TEXT_SECONDARY;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pillTitle, px + photoWidth / 2, cellTopY + 4 + pillH / 2 + 1);
+        ctx.restore();
+
+        // Tarjeta de foto
+        const img = loadedImgs[i];
+        ctx.save();
+        ctx.shadowColor = 'rgba(28, 25, 23, 0.08)';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 6;
+        this.roundRect(ctx, px, py, photoWidth, photoHeight, 22);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        this.roundRect(ctx, px, py, photoWidth, photoHeight, 22);
+        ctx.clip();
+
+        if (img) {
+          this.drawImageCover(ctx, img, px, py, photoWidth, photoHeight);
+          const grad = ctx.createLinearGradient(0, py + photoHeight - 60, 0, py + photoHeight);
+          grad.addColorStop(0, 'rgba(0,0,0,0)');
+          grad.addColorStop(1, 'rgba(0,0,0,0.62)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(px, py + photoHeight - 60, photoWidth, 60);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `800 16px ${this.FONT}`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(slots[i].label, px + 16, py + photoHeight - 14);
+        } else {
+          ctx.fillStyle = '#F5F5F4';
+          ctx.fillRect(px, py, photoWidth, photoHeight);
+          ctx.fillStyle = this.TEXT_MUTED;
+          ctx.font = `700 16px ${this.FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(slots[i].label, px + photoWidth / 2, py + photoHeight / 2 - 10);
+          ctx.font = `500 14px ${this.FONT}`;
+          ctx.fillText('Sin foto', px + photoWidth / 2, py + photoHeight / 2 + 14);
+        }
+        ctx.restore();
+
+        ctx.save();
+        this.roundRect(ctx, px, py, photoWidth, photoHeight, 22);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.strokeStyle = this.BORDER_COLOR;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+      return;
+    }
+
     const colGap = 18;
     const cardWidth = (gridWidth - colGap * 2) / 3;
     const rowGap = count >= 3 ? 22 : 34;
@@ -1051,6 +1209,45 @@ export class ChartImageExportService {
     ctx.restore();
   }
 
+  private drawImageCoverTransformed(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    transform?: ProgressCellTransform
+  ): void {
+    const imgW = img.naturalWidth || img.width || w;
+    const imgH = img.naturalHeight || img.height || h;
+    const imgRatio = imgW / imgH;
+    const boxRatio = w / h;
+
+    // Tamaño completo sin recortar (cover natural) para que al mover o alejar aparezca el resto real de la foto
+    let drawW: number;
+    let drawH: number;
+    if (imgRatio > boxRatio) {
+      drawH = h;
+      drawW = h * imgRatio;
+    } else {
+      drawW = w;
+      drawH = w / imgRatio;
+    }
+
+    const offsetX = Number(transform?.offsetX || 0);
+    const offsetY = Number(transform?.offsetY || 0);
+    const scale = Math.max(0.45, Math.min(4, Number(transform?.scale || 1)));
+    const sx = scale * (transform?.flipX ? -1 : 1);
+    const sy = scale * (transform?.flipY ? -1 : 1);
+
+    ctx.save();
+    // offsetX/offsetY se aplican como % del tamaño de la imagen dibujada (idéntico a CSS translate en img)
+    ctx.translate(x + w / 2 + offsetX * drawW, y + h / 2 + offsetY * drawH);
+    ctx.scale(sx, sy);
+    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+  }
+
   private drawImageCover(
     ctx: CanvasRenderingContext2D,
     img: HTMLImageElement,
@@ -1127,37 +1324,102 @@ export class ChartImageExportService {
     data: ShareChartData
   ): Promise<void> {
     const count = records.length;
-    const rowH = this.HEIGHT / count;
-    const colW = this.WIDTH / 3;
+    const photoView: ProgressPhotoView = data.photoView || 'all';
 
     // 1. Dibujar todas las fotos edge-to-edge sin ningún espacio ni borde
-    for (let i = 0; i < count; i++) {
-      const rec = records[i];
-      const rowY = i * rowH;
-      const urls = [rec.foto_frontal_url, rec.foto_lateral_url, rec.foto_espalda_url];
-      const imgs = await Promise.all(urls.map(u => (u ? this.safeLoadImage(u) : Promise.resolve(null))));
+    if (photoView !== 'all') {
+      const slots = records.map((rec) => this.getAngleSlot(rec, photoView));
+      const imgs = await Promise.all(
+        slots.map((s) => (s.url ? this.safeLoadImage(s.url) : Promise.resolve(null)))
+      );
 
-      for (let col = 0; col < 3; col++) {
-        const cx = col * colW;
-        const img = imgs[col];
+      const cols = count === 1 ? 1 : count === 2 ? 2 : count === 3 ? 3 : 2;
+      const rows = count <= 3 ? 1 : 2;
+      const cellW = this.WIDTH / cols;
+      const cellH = this.HEIGHT / rows;
+
+      for (let i = 0; i < count; i++) {
+        const col = rows === 1 ? i : i % 2;
+        const row = rows === 1 ? 0 : Math.floor(i / 2);
+        const cx = col * cellW;
+        const cy = row * cellH;
+        const img = imgs[i];
+        const cellKey = `${records[i].id}_${photoView}`;
+        const transform = data.cellTransforms?.[cellKey];
 
         ctx.save();
         ctx.beginPath();
-        ctx.rect(cx, rowY, Math.ceil(colW) + 1, Math.ceil(rowH) + 1);
+        ctx.rect(cx, cy, Math.ceil(cellW) + 1, Math.ceil(cellH) + 1);
         ctx.clip();
 
         if (img) {
-          this.drawImageCover(ctx, img, cx, rowY, colW, rowH);
+          this.drawImageCoverTransformed(ctx, img, cx, cy, cellW, cellH, transform);
         } else {
           ctx.fillStyle = '#1C1917';
-          ctx.fillRect(cx, rowY, colW, rowH);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-          ctx.font = `600 18px ${this.FONT}`;
+          ctx.fillRect(cx, cy, cellW, cellH);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+          ctx.font = `700 22px ${this.FONT}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('Sin foto', cx + colW / 2, rowY + rowH / 2);
+          ctx.fillText(`Sin foto (${slots[i].label})`, cx + cellW / 2, cy + cellH / 2);
         }
         ctx.restore();
+      }
+
+      // Líneas divisoras sutiles entre fotos de comparación
+      if (count > 1) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 3;
+        for (let c = 1; c < cols; c++) {
+          ctx.beginPath();
+          ctx.moveTo(c * cellW, 0);
+          ctx.lineTo(c * cellW, this.HEIGHT);
+          ctx.stroke();
+        }
+        if (rows === 2) {
+          ctx.beginPath();
+          ctx.moveTo(0, cellH);
+          ctx.lineTo(this.WIDTH, cellH);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else {
+      const rowH = this.HEIGHT / count;
+      const colW = this.WIDTH / 3;
+
+      for (let i = 0; i < count; i++) {
+        const rec = records[i];
+        const rowY = i * rowH;
+        const urls = [rec.foto_frontal_url, rec.foto_lateral_url, rec.foto_espalda_url];
+        const imgs = await Promise.all(urls.map(u => (u ? this.safeLoadImage(u) : Promise.resolve(null))));
+
+        const angleKeys = ['frontal', 'lateral', 'espalda'];
+        for (let col = 0; col < 3; col++) {
+          const cx = col * colW;
+          const img = imgs[col];
+          const cellKey = `${rec.id}_${angleKeys[col]}`;
+          const transform = data.cellTransforms?.[cellKey];
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cx, rowY, Math.ceil(colW) + 1, Math.ceil(rowH) + 1);
+          ctx.clip();
+
+          if (img) {
+            this.drawImageCoverTransformed(ctx, img, cx, rowY, colW, rowH, transform);
+          } else {
+            ctx.fillStyle = '#1C1917';
+            ctx.fillRect(cx, rowY, colW, rowH);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.font = `600 18px ${this.FONT}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('Sin foto', cx + colW / 2, rowY + rowH / 2);
+          }
+          ctx.restore();
+        }
       }
     }
 
@@ -1170,12 +1432,13 @@ export class ChartImageExportService {
     ctx.fillRect(0, 0, this.WIDTH, 250);
 
     // 3. Scrim degradado inferior para legibilidad del backdrop y footer
-    const bottomScrim = ctx.createLinearGradient(0, this.HEIGHT - 560, 0, this.HEIGHT);
+    const bottomScrimH = Math.min(560, Math.round(this.HEIGHT * 0.36));
+    const bottomScrim = ctx.createLinearGradient(0, this.HEIGHT - bottomScrimH, 0, this.HEIGHT);
     bottomScrim.addColorStop(0, 'rgba(0, 0, 0, 0)');
     bottomScrim.addColorStop(0.45, 'rgba(0, 0, 0, 0.42)');
     bottomScrim.addColorStop(1, 'rgba(0, 0, 0, 0.78)');
     ctx.fillStyle = bottomScrim;
-    ctx.fillRect(0, this.HEIGHT - 560, this.WIDTH, 560);
+    ctx.fillRect(0, this.HEIGHT - bottomScrimH, this.WIDTH, bottomScrimH);
 
     // 4. Overlay Logos Awakin + Kin arriba a la izquierda (PNG sin fondo y sin recortes)
     const startY = 52;
@@ -1224,32 +1487,39 @@ export class ChartImageExportService {
     ctx.fillText('MI PROGRESO', textX, startY + 66);
     ctx.restore();
 
-    // 5. Fechas overlay sobre cada fila de fotos alineadas a la derecha
+    // 5. Fechas overlay simplificadas (solo fecha, abajo a la izquierda de cada celda/fila)
+    const rowH = this.HEIGHT / count;
+    const singleCols = count === 1 ? 1 : count === 2 ? 2 : count === 3 ? 3 : 2;
+    const singleRows = count <= 3 ? 1 : 2;
+    const singleCellW = this.WIDTH / singleCols;
+    const singleCellH = this.HEIGHT / singleRows;
+
     for (let i = 0; i < count; i++) {
       const rec = records[i];
-      const rowY = i * rowH;
-      const dateText = this.formatDateSpanish(rec.timestamp).toUpperCase();
-      let rowLabel = dateText;
-      if (count === 2) {
-        rowLabel = i === 0 ? `ANTES • ${dateText}` : `AHORA • ${dateText}`;
-      } else if (count > 2) {
-        if (i === 0) rowLabel = `INICIO • ${dateText}`;
-        else if (i === count - 1) rowLabel = `ACTUAL • ${dateText}`;
-      }
-
+      const rowLabel = this.formatDateSpanish(rec.timestamp).toUpperCase();
       const isLatest = i === count - 1;
       ctx.save();
-      ctx.font = `800 18px ${this.FONT}`;
+      ctx.font = `800 ${photoView !== 'all' && singleCols === 3 ? 16 : 18}px ${this.FONT}`;
       const labelW = ctx.measureText(rowLabel).width;
-      const pillW = labelW + 32;
-      const pillH = 38;
-      const pillX = this.WIDTH - 36 - pillW;
-      const pillY = rowY + (i === 0 ? 64 : 24);
+      const pillW = labelW + 28;
+      const pillH = 36;
+      let pillX: number;
+      let pillY: number;
+
+      if (photoView !== 'all' && count > 1) {
+        const col = singleRows === 1 ? i : i % 2;
+        const row = singleRows === 1 ? 0 : Math.floor(i / 2);
+        pillX = col * singleCellW + 20;
+        pillY = (row + 1) * singleCellH - pillH - 22;
+      } else {
+        pillX = 24;
+        pillY = (i + 1) * rowH - pillH - 22;
+      }
 
       ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
       ctx.shadowBlur = 12;
-      this.roundRect(ctx, pillX, pillY, pillW, pillH, 19);
-      ctx.fillStyle = 'rgba(28, 25, 23, 0.62)';
+      this.roundRect(ctx, pillX, pillY, pillW, pillH, 18);
+      ctx.fillStyle = 'rgba(28, 25, 23, 0.65)';
       ctx.fill();
       ctx.shadowBlur = 0;
       ctx.strokeStyle = isLatest ? 'rgba(254, 151, 10, 0.85)' : 'rgba(255, 255, 255, 0.25)';
@@ -1263,10 +1533,14 @@ export class ChartImageExportService {
       ctx.restore();
     }
 
-    // 6. Backdrop translúcido posicionable con Logros y Comparación de Medidas
-    if (!data.omitMetricsBackdrop) {
+    // 6. Backdrop posicionable con Logros y Comparación de Medidas (con variaciones de estilo u omitido)
+    const overlayStyle: ProgressOverlayStyle = data.omitMetricsBackdrop
+      ? 'none'
+      : (data.overlayStyle || 'glass');
+
+    if (overlayStyle !== 'none') {
       const cardW = this.WIDTH - 88;
-      const cardH = 228;
+      const cardH = overlayStyle === 'minimal' ? 196 : overlayStyle === 'pills' ? 210 : 228;
       const xRatio = data.metricsBackdropXRatio ?? 0.5;
       const yRatio = data.metricsBackdropYRatio ?? (this.HEIGHT - 122 - cardH - 18) / this.HEIGHT;
 
@@ -1275,48 +1549,9 @@ export class ChartImageExportService {
       const cardX = Math.max(20, Math.min(this.WIDTH - cardW - 20, rawCardX));
       const cardY = Math.max(150, Math.min(this.HEIGHT - cardH - 120, rawCardY));
 
-      // Efecto backdrop-blur-xs totalmente transparente (sin relleno negro ni de color)
-      const blurPad = 12;
-      const sx = Math.max(0, cardX - blurPad);
-      const sy = Math.max(0, cardY - blurPad);
-      const sw = Math.min(this.WIDTH - sx, cardW + blurPad * 2);
-      const sh = Math.min(this.HEIGHT - sy, cardH + blurPad * 2);
-
-      const snap = document.createElement('canvas');
-      snap.width = sw;
-      snap.height = sh;
-      const snapCtx = snap.getContext('2d');
-      if (snapCtx) {
-        snapCtx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-        ctx.save();
-        this.roundRect(ctx, cardX, cardY, cardW, cardH, 28);
-        ctx.clip();
-        ctx.filter = 'blur(4px)';
-        ctx.drawImage(snap, 0, 0, sw, sh, sx, sy, sw, sh);
-        ctx.filter = 'none';
-        ctx.restore();
-      }
-
-      ctx.save();
-      this.roundRect(ctx, cardX, cardY, cardW, cardH, 28);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.restore();
-
       const isComparison = records.length >= 2;
       const first = records[0];
       const last = records[records.length - 1];
-
-      ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-      ctx.shadowBlur = 8;
-      ctx.fillStyle = this.AWAKIN_SUN;
-      ctx.font = `900 20px ${this.FONT}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillText(isComparison ? 'LOGROS  •  INICIO VS ACTUAL' : 'MIS MEDIDAS', cardX + cardW / 2, cardY + 42);
-      ctx.restore();
 
       interface OverlayCell {
         label: string;
@@ -1373,62 +1608,286 @@ export class ChartImageExportService {
         cells.push({ label: 'TMB ACTUAL', value: `${data.tmbKcal} kcal` });
       }
 
-      if (cells.length > 0) {
-        const colWidth = (cardW - 32) / cells.length;
-        const startX = cardX + 16;
-        const centerY = cardY + 124;
+      const titleText = isComparison ? 'LOGROS  •  INICIO VS ACTUAL' : 'MIS MEDIDAS';
 
-        cells.forEach((cell, idx) => {
-          const cx = startX + colWidth * idx + colWidth / 2;
-          if (idx > 0) {
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(startX + colWidth * idx, cardY + 70);
-            ctx.lineTo(startX + colWidth * idx, cardY + cardH - 24);
-            ctx.stroke();
+      if (cells.length > 0) {
+        if (overlayStyle === 'glass') {
+          // Estilo 1: Tarjeta Glass translúcida con blur
+          const blurPad = 12;
+          const sx = Math.max(0, cardX - blurPad);
+          const sy = Math.max(0, cardY - blurPad);
+          const sw = Math.min(this.WIDTH - sx, cardW + blurPad * 2);
+          const sh = Math.min(this.HEIGHT - sy, cardH + blurPad * 2);
+
+          const snap = document.createElement('canvas');
+          snap.width = sw;
+          snap.height = sh;
+          const snapCtx = snap.getContext('2d');
+          if (snapCtx) {
+            snapCtx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+            ctx.save();
+            this.roundRect(ctx, cardX, cardY, cardW, cardH, 28);
+            ctx.clip();
+            ctx.filter = 'blur(4px)';
+            ctx.drawImage(snap, 0, 0, sw, sh, sx, sy, sw, sh);
+            ctx.filter = 'none';
+            ctx.fillStyle = 'rgba(12, 10, 9, 0.34)';
+            ctx.fillRect(cardX, cardY, cardW, cardH);
+            ctx.restore();
           }
 
           ctx.save();
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
-          ctx.shadowBlur = 8;
+          this.roundRect(ctx, cardX, cardY, cardW, cardH, 28);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
 
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-          ctx.font = `800 16px ${this.FONT}`;
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+          ctx.shadowBlur = 8;
+          ctx.fillStyle = this.AWAKIN_SUN;
+          ctx.font = `900 20px ${this.FONT}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'alphabetic';
-          ctx.fillText(cell.label, cx, centerY - 30);
-
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = `900 34px ${this.FONT}`;
-          ctx.fillText(cell.value, cx, centerY + 12);
-
-          if (cell.delta) {
-            ctx.fillStyle = cell.deltaGood ? '#34D399' : '#FBBF24';
-            ctx.font = `800 19px ${this.FONT}`;
-            ctx.fillText(cell.delta, cx, centerY + 46);
-          }
+          ctx.fillText(titleText, cardX + cardW / 2, cardY + 42);
           ctx.restore();
-        });
+
+          const colWidth = (cardW - 32) / cells.length;
+          const startX = cardX + 16;
+          const centerY = cardY + 124;
+
+          cells.forEach((cell, idx) => {
+            const cx = startX + colWidth * idx + colWidth / 2;
+            if (idx > 0) {
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(startX + colWidth * idx, cardY + 70);
+              ctx.lineTo(startX + colWidth * idx, cardY + cardH - 24);
+              ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+            ctx.shadowBlur = 8;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.font = `800 16px ${this.FONT}`;
+            ctx.fillText(cell.label, cx, centerY - 30);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `900 34px ${this.FONT}`;
+            ctx.fillText(cell.value, cx, centerY + 12);
+
+            if (cell.delta) {
+              ctx.fillStyle = cell.deltaGood ? '#34D399' : '#FBBF24';
+              ctx.font = `800 19px ${this.FONT}`;
+              ctx.fillText(cell.delta, cx, centerY + 46);
+            }
+            ctx.restore();
+          });
+        } else if (overlayStyle === 'minimal') {
+          // Estilo 2: Minimalista sin caja (tipografía limpia flotante con acento superior)
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = this.AWAKIN_SUN;
+          ctx.fillRect(cardX + cardW / 2 - 34, cardY + 6, 68, 4);
+
+          ctx.font = `900 18px ${this.FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(titleText, cardX + cardW / 2, cardY + 38);
+          ctx.restore();
+
+          const colWidth = cardW / cells.length;
+          const centerY = cardY + 114;
+
+          cells.forEach((cell, idx) => {
+            const cx = cardX + colWidth * idx + colWidth / 2;
+            if (idx > 0) {
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(cardX + colWidth * idx, cardY + 66);
+              ctx.lineTo(cardX + colWidth * idx, cardY + cardH - 18);
+              ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+            ctx.shadowBlur = 14;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+            ctx.font = `800 15px ${this.FONT}`;
+            ctx.fillText(cell.label, cx, centerY - 28);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `900 38px ${this.FONT}`;
+            ctx.fillText(cell.value, cx, centerY + 14);
+
+            if (cell.delta) {
+              ctx.fillStyle = cell.deltaGood ? '#34D399' : '#FBBF24';
+              ctx.font = `900 20px ${this.FONT}`;
+              ctx.fillText(cell.delta, cx, centerY + 46);
+            }
+            ctx.restore();
+          });
+        } else if (overlayStyle === 'pills') {
+          // Estilo 3: Cápsulas individuales oscuras por métrica
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `900 18px ${this.FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(titleText, cardX + cardW / 2, cardY + 26);
+          ctx.restore();
+
+          const gap = 14;
+          const pillW = (cardW - gap * (cells.length - 1)) / cells.length;
+          const pillY = cardY + 46;
+          const pillH = cardH - 54;
+
+          cells.forEach((cell, idx) => {
+            const px = cardX + idx * (pillW + gap);
+            const cx = px + pillW / 2;
+
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = 16;
+            this.roundRect(ctx, px, pillY, pillW, pillH, 24);
+            ctx.fillStyle = 'rgba(12, 10, 9, 0.72)';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(254, 151, 10, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
+
+            ctx.fillStyle = '#FDBA74';
+            ctx.font = `800 15px ${this.FONT}`;
+            ctx.fillText(cell.label, cx, pillY + 38);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `900 32px ${this.FONT}`;
+            ctx.fillText(cell.value, cx, pillY + 86);
+
+            if (cell.delta) {
+              const badgeW = Math.min(pillW - 24, 128);
+              const badgeH = 30;
+              const bx = cx - badgeW / 2;
+              const by = pillY + 104;
+              this.roundRect(ctx, bx, by, badgeW, badgeH, 15);
+              ctx.fillStyle = cell.deltaGood ? 'rgba(16, 185, 129, 0.22)' : 'rgba(245, 158, 11, 0.22)';
+              ctx.fill();
+
+              ctx.fillStyle = cell.deltaGood ? '#34D399' : '#FBBF24';
+              ctx.font = `800 17px ${this.FONT}`;
+              ctx.textBaseline = 'middle';
+              ctx.fillText(cell.delta, cx, by + badgeH / 2 + 1);
+            }
+            ctx.restore();
+          });
+        } else if (overlayStyle === 'editorial') {
+          // Estilo 4: Editorial Pro (barra oscura de alto contraste con acento Awakin Sun)
+          ctx.save();
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+          ctx.shadowBlur = 24;
+          this.roundRect(ctx, cardX, cardY, cardW, cardH, 22);
+          ctx.fillStyle = 'rgba(12, 10, 9, 0.88)';
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Barra de acento superior Awakin Sun
+          ctx.save();
+          this.roundRect(ctx, cardX, cardY, cardW, cardH, 22);
+          ctx.clip();
+          ctx.fillStyle = this.AWAKIN_SUN;
+          ctx.fillRect(cardX, cardY, cardW, 7);
+          ctx.restore();
+
+          ctx.fillStyle = this.AWAKIN_SUN;
+          ctx.font = `900 18px ${this.FONT}`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(titleText, cardX + 28, cardY + 46);
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.font = `800 15px ${this.FONT}`;
+          ctx.textAlign = 'right';
+          ctx.fillText('AWAKIN PRO', cardX + cardW - 28, cardY + 46);
+
+          // Línea divisora horizontal sutil
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cardX + 24, cardY + 62);
+          ctx.lineTo(cardX + cardW - 24, cardY + 62);
+          ctx.stroke();
+
+          const colWidth = (cardW - 36) / cells.length;
+          const startX = cardX + 18;
+          const centerY = cardY + 132;
+
+          cells.forEach((cell, idx) => {
+            const cx = startX + colWidth * idx + colWidth / 2;
+            if (idx > 0) {
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(startX + colWidth * idx, cardY + 78);
+              ctx.lineTo(startX + colWidth * idx, cardY + cardH - 22);
+              ctx.stroke();
+            }
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.font = `800 15px ${this.FONT}`;
+            ctx.fillText(cell.label, cx, centerY - 28);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `900 34px ${this.FONT}`;
+            ctx.fillText(cell.value, cx, centerY + 14);
+
+            if (cell.delta) {
+              ctx.fillStyle = cell.deltaGood ? '#34D399' : '#FBBF24';
+              ctx.font = `900 19px ${this.FONT}`;
+              ctx.fillText(cell.delta, cx, centerY + 48);
+            }
+          });
+          ctx.restore();
+        }
       }
     }
 
-    // 7. Footer Avatar + Nombre en Overlay blanco
-    const footerCenterY = this.HEIGHT - 68;
-    const avatarSize = 62;
-    const handleText = `@${data.userName.replace(/^@/, '')}`;
-
-    ctx.font = `800 25px ${this.FONT}`;
-    const textW = ctx.measureText(handleText).width;
-    const totalW = avatarSize + 16 + textW;
-    const fStartX = (this.WIDTH - totalW) / 2;
+    // 7. Avatar circular del usuario alineado arriba a la derecha (equilibrando el header Awakin × Kin)
+    const avatarSize = 68;
+    const fStartX = this.WIDTH - 48 - avatarSize;
+    const footerCenterY = startY + logoSize / 2;
     const avCenterX = fStartX + avatarSize / 2;
 
     ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 12;
     ctx.beginPath();
-    ctx.arc(avCenterX, footerCenterY, avatarSize / 2 + 3, 0, Math.PI * 2);
+    ctx.arc(avCenterX, footerCenterY, avatarSize / 2 + 2.5, 0, Math.PI * 2);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.strokeStyle = this.AWAKIN_SUN;
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -1443,21 +1902,11 @@ export class ChartImageExportService {
       ctx.fillStyle = this.AWAKIN_SUN;
       ctx.fillRect(fStartX, footerCenterY - avatarSize / 2, avatarSize, avatarSize);
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `900 24px ${this.FONT}`;
+      ctx.font = `900 22px ${this.FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText((data.userFullName || data.userName).charAt(0).toUpperCase(), avCenterX, footerCenterY);
     }
-    ctx.restore();
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-    ctx.shadowBlur = 10;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = `800 25px ${this.FONT}`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(handleText, fStartX + avatarSize + 16, footerCenterY);
     ctx.restore();
   }
 

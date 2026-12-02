@@ -6,6 +6,7 @@ import { Subscription, firstValueFrom } from 'rxjs';
 import { PrimeNGModule } from '../../shared/prime-ng.module';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { AppDialogService } from '../../core/services/app-dialog.service';
 import { supabaseClient } from '../../core/services/supabase.service';
 import {
   AthleteService,
@@ -26,7 +27,8 @@ import {
   WORKOUT_SET_TYPE_LABELS,
   WorkoutSetType
 } from '../workout/models/workout.models';
-import { ChartImageExportService } from './services/chart-image-export.service';
+import { ChartImageExportService, ProgressAspectRatio, ProgressCellTransform, ProgressOverlayStyle, ProgressPhotoView } from './services/chart-image-export.service';
+import { ProgressStoryPreviewComponent } from './components/progress-story-preview/progress-story-preview.component';
 import { BodyMapGender } from '../workout/components/body-map/body-map.component';
 import {
   WorkoutMiniBodyMapComponent,
@@ -55,7 +57,8 @@ export type ProfileFeedTab = 'posts' | 'meals' | 'workouts' | 'progress';
     WorkoutLogEditModalComponent,
     WorkoutStoryModalComponent,
     FoodStoryModalComponent,
-    KinMealsCollageModalComponent
+    KinMealsCollageModalComponent,
+    ProgressStoryPreviewComponent
   ],
   templateUrl: './profile-avatar.component.html',
   styleUrl: './profile-avatar.component.css',
@@ -65,6 +68,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   public athleteService = inject(AthleteService);
   public workoutService = inject(WorkoutSupabaseService);
   public themeService = inject(ThemeService);
+  private dialog = inject(AppDialogService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private location = inject(Location);
@@ -1789,11 +1793,23 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   shareProfile() {
     const ath = this.athlete();
     const handle = ath?.username || 'atleta';
-    const url = `${window.location.origin}/avatar?user=${handle}`;
+    const url = `${window.location.origin}/avatar/${handle}`;
     navigator.clipboard.writeText(url).then(() => {
-      alert(`¡Enlace del perfil copiado al portapapeles!\n${url}`);
+      void this.dialog.alert({
+        title: 'Enlace copiado',
+        message: 'El enlace de este perfil ya está en tu portapapeles listo para compartir.',
+        detail: url,
+        tone: 'success',
+        buttonLabel: 'Listo',
+      });
     }).catch(() => {
-      alert(`Perfil de @${handle}`);
+      void this.dialog.alert({
+        title: `Perfil de @${handle}`,
+        message: 'Copia y comparte este enlace:',
+        detail: url,
+        tone: 'info',
+        buttonLabel: 'Cerrar',
+      });
     });
   }
 
@@ -2084,13 +2100,18 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   }
 
   // Eliminar un registro de progreso
-  deleteProgress(progressId: string) {
+  async deleteProgress(progressId: string) {
     const ath = this.athlete();
     if (!ath) return;
 
-    if (!confirm('¿Deseas eliminar este registro de progreso y sus fotos?')) {
-      return;
-    }
+    const confirmed = await this.dialog.confirm({
+      title: 'Eliminar registro de progreso',
+      message: '¿Deseas eliminar este check-in corporal y sus fotos asociadas? Esta acción no se puede deshacer.',
+      confirmLabel: 'Eliminar',
+      cancelLabel: 'Cancelar',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
 
     this.athleteService.deleteProgressRecord(ath.id, progressId).subscribe({
       next: () => {
@@ -2098,7 +2119,11 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.error('Error al eliminar registro:', err);
-        alert('No se pudo eliminar el registro. Intenta nuevamente.');
+        void this.dialog.alert({
+          title: 'Error al eliminar',
+          message: 'No se pudo eliminar el registro. Intenta nuevamente.',
+          tone: 'error',
+        });
       }
     });
   }
@@ -2122,6 +2147,10 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   shareChartSelectedRecordIds = signal<string[]>([]);
   shareChartIncludePhotos = signal<boolean>(true);
   shareChartCollageLayout = signal<'cards' | 'fullbleed'>('fullbleed');
+  shareChartPhotoView = signal<ProgressPhotoView>('all');
+  shareChartAspectRatio = signal<ProgressAspectRatio>('9:16');
+  shareChartOverlayStyle = signal<ProgressOverlayStyle>('glass');
+  shareChartCellTransforms = signal<Record<string, ProgressCellTransform>>({});
   shareChartIsGenerating = signal<boolean>(false);
   shareChartIsExporting = signal<boolean>(false);
   shareChartGeneratedImageUrl = signal<string | null>(null);
@@ -2234,6 +2263,11 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
     this.shareChartKinName.set(kin?.team_name || null);
     this.shareChartWeightUnit.set(this.preferredWeightUnit());
     this.shareChartIncludePhotos.set(true);
+    this.shareChartPhotoView.set('all');
+    this.shareChartAspectRatio.set('9:16');
+    this.shareChartOverlayStyle.set('glass');
+    this.shareChartCellTransforms.set({});
+    this.backdropPos.set({ xRatio: 0.5, yRatio: 0.81 });
 
     if (preselectedRecordId) {
       this.shareChartSelectedRecordIds.set([preselectedRecordId]);
@@ -2257,13 +2291,20 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   async generateShareChartImage() {
     if (!this.canGenerateShareChart()) return;
 
+    const isFullBleed = this.shareChartIncludePhotos() && this.shareChartCollageLayout() === 'fullbleed';
+    if (isFullBleed) {
+      // En IG Layout el preview es 100% interactivo en vivo (60fps); el canvas se genera al guardar/compartir
+      this.shareChartErrorMessage.set(null);
+      this.shareChartShowPreview.set(true);
+      return;
+    }
+
     this.shareChartIsGenerating.set(true);
     this.shareChartErrorMessage.set(null);
     this.shareChartGeneratedImageUrl.set(null);
     this.shareChartShowPreview.set(false);
 
     try {
-      const isFullBleed = this.shareChartIncludePhotos() && this.shareChartCollageLayout() === 'fullbleed';
       const data = {
         records: this.shareChartSelectedRecords(),
         userName: this.shareChartUserName(),
@@ -2274,9 +2315,10 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
         weightUnit: this.shareChartWeightUnit(),
         includePhotos: this.shareChartIncludePhotos(),
         collageLayout: this.shareChartCollageLayout(),
+        photoView: this.shareChartPhotoView(),
+        aspectRatio: this.shareChartAspectRatio(),
         tmbKcal: this.currentTmb()?.kcal ?? null,
-        // En vista previa de IG Layout, omitimos el backdrop en el canvas para hacerlo arrastrable en HTML
-        omitMetricsBackdrop: isFullBleed
+        omitMetricsBackdrop: false
       };
 
       const imageUrl = await this.chartExportService.generateShareImage(data);
@@ -2290,7 +2332,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
     }
   }
 
-  // Renderiza la imagen final con la posición exacta del backdrop arrastrable
+  // Renderiza la imagen final con la posición exacta del backdrop arrastrable y encuadres por celda
   private async getFinalExportImageUrl(): Promise<string | null> {
     const isFullBleed = this.shareChartIncludePhotos() && this.shareChartCollageLayout() === 'fullbleed';
     if (!isFullBleed) {
@@ -2310,8 +2352,12 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
         weightUnit: this.shareChartWeightUnit(),
         includePhotos: true,
         collageLayout: 'fullbleed',
+        photoView: this.shareChartPhotoView(),
+        aspectRatio: this.shareChartAspectRatio(),
+        overlayStyle: this.shareChartOverlayStyle(),
+        cellTransforms: this.shareChartCellTransforms(),
         tmbKcal: this.currentTmb()?.kcal ?? null,
-        omitMetricsBackdrop: false,
+        omitMetricsBackdrop: this.shareChartOverlayStyle() === 'none',
         metricsBackdropXRatio: pos.xRatio,
         metricsBackdropYRatio: pos.yRatio
       });
@@ -2373,6 +2419,22 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   // Cambiar diseño de collage y regenerar si está en vista previa
   setShareCollageLayout(layout: 'cards' | 'fullbleed') {
     this.shareChartCollageLayout.set(layout);
+    if (this.shareChartShowPreview()) {
+      this.generateShareChartImage();
+    }
+  }
+
+  // Cambiar vista de fotos (Todas, Frontal, Lateral, Trasera) y regenerar si está en vista previa
+  setSharePhotoView(view: ProgressPhotoView) {
+    this.shareChartPhotoView.set(view);
+    if (this.shareChartShowPreview()) {
+      this.generateShareChartImage();
+    }
+  }
+
+  // Cambiar proporción de la imagen (9:16, 3:4, 4:5, 1:1) y regenerar si está en vista previa
+  setShareAspectRatio(ratio: ProgressAspectRatio) {
+    this.shareChartAspectRatio.set(ratio);
     if (this.shareChartShowPreview()) {
       this.generateShareChartImage();
     }

@@ -148,9 +148,12 @@ export class KinCommunityComponent {
   public isShareWorkoutModalOpen = signal<boolean>(false);
   public shareWorkoutTargetLog = signal<WorkoutLog | null>(null);
 
-  // Modales de Collage Comidas Kin, Podio Ranking 9:16 y Personalización Visual del Kin
+  // Modales de Collage Comidas Kin, Podio Ranking 9:16, Miembros, Leaderboard Completo y Personalización Visual del Kin
   public isMealsCollageModalOpen = signal<boolean>(false);
   public isRankingStoryModalOpen = signal<boolean>(false);
+  public isMembersModalOpen = signal<boolean>(false);
+  public membersModalFilter = signal<string>('');
+  public isLeaderboardModalOpen = signal<boolean>(false);
   public isBrandingModalOpen = signal<boolean>(false);
   public brandingHeaderUrl = signal<string>('');
   public brandingMealsBannerUrl = signal<string>('');
@@ -257,6 +260,52 @@ export class KinCommunityComponent {
       return b.streak_days - a.streak_days || b.weekly_workouts - a.weekly_workouts;
     });
   });
+
+  public previewLeaderboard = computed<KinMemberItem[]>(() => this.sortedLeaderboard().slice(0, 5));
+
+  public remainingLeaderboardCount = computed<number>(() =>
+    Math.max(0, this.sortedLeaderboard().length - 5)
+  );
+
+  public previewMembers = computed<KinMemberItem[]>(() =>
+    (this.kinService.overview()?.members || []).slice(0, 4)
+  );
+
+  public remainingMembersCount = computed<number>(() =>
+    Math.max(0, (this.kinService.overview()?.members || []).length - 4)
+  );
+
+  public filteredModalMembers = computed<KinMemberItem[]>(() => {
+    const members = this.kinService.overview()?.members || [];
+    const q = this.membersModalFilter().trim().toLowerCase();
+    if (!q) return members;
+    return members.filter(
+      (m) =>
+        (m.full_name || '').toLowerCase().includes(q) ||
+        (m.username || '').toLowerCase().includes(q)
+    );
+  });
+
+  public openMembersModal(): void {
+    this.membersModalFilter.set('');
+    this.isMembersModalOpen.set(true);
+  }
+
+  public openLeaderboardModal(): void {
+    this.isLeaderboardModalOpen.set(true);
+  }
+
+  public openPublicProfileFromModal(identifier: string): void {
+    this.isMembersModalOpen.set(false);
+    this.isLeaderboardModalOpen.set(false);
+    this.openPublicProfile(identifier);
+  }
+
+  public getMemberRoleLabel(role?: string): string {
+    if (role === 'head_coach') return 'Head Coach';
+    if (role === 'instructor') return 'Coach';
+    return 'Miembro';
+  }
 
   public muroItems = computed<KinMuroItem[]>(() => {
     const ov = this.kinService.overview();

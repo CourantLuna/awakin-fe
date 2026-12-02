@@ -2137,7 +2137,7 @@
             @if (!shareChartShowPreview()) {
             Elige tus registros para comparar (máx. 4)
             } @else {
-            Vista previa de tu historia 9:16
+            Vista previa {{ shareChartAspectRatio() }}
             }
           </p>
         </div>
@@ -2227,6 +2227,43 @@
         </div>
 
         @if (shareChartIncludePhotos()) {
+        <!-- Selector de Vista de Fotos: Todas | Frontal | Lateral | Trasera -->
+        <div class="space-y-1.5">
+          <span class="block text-[10px] font-black uppercase tracking-wider text-stone-500 text-center">
+            Vista de fotos a compartir
+          </span>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" (click)="shareChartPhotoView.set('all')"
+              class="py-2 px-1 rounded-xl border text-[10px] font-black transition-all cursor-pointer text-center"
+              [ngClass]="shareChartPhotoView() === 'all'
+                ? 'bg-awakin-sun text-white border-awakin-sun shadow-2xs'
+                : 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'">
+              Todas
+            </button>
+            <button type="button" (click)="shareChartPhotoView.set('frontal')"
+              class="py-2 px-1 rounded-xl border text-[10px] font-black transition-all cursor-pointer text-center"
+              [ngClass]="shareChartPhotoView() === 'frontal'
+                ? 'bg-awakin-sun text-white border-awakin-sun shadow-2xs'
+                : 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'">
+              Frontal
+            </button>
+            <button type="button" (click)="shareChartPhotoView.set('lateral')"
+              class="py-2 px-1 rounded-xl border text-[10px] font-black transition-all cursor-pointer text-center"
+              [ngClass]="shareChartPhotoView() === 'lateral'
+                ? 'bg-awakin-sun text-white border-awakin-sun shadow-2xs'
+                : 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'">
+              Lateral
+            </button>
+            <button type="button" (click)="shareChartPhotoView.set('espalda')"
+              class="py-2 px-1 rounded-xl border text-[10px] font-black transition-all cursor-pointer text-center"
+              [ngClass]="shareChartPhotoView() === 'espalda'
+                ? 'bg-awakin-sun text-white border-awakin-sun shadow-2xs'
+                : 'bg-stone-50 border-stone-200 text-stone-600 hover:bg-stone-100'">
+              Trasera
+            </button>
+          </div>
+        </div>
+
         <div class="grid grid-cols-2 gap-2">
           <button type="button" (click)="shareChartCollageLayout.set('fullbleed')"
             class="px-3 py-2 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2"
@@ -2282,86 +2319,30 @@
     </div>
     }
 
-    <!-- PASO 2: VISTA PREVIA DE IMAGEN 9:16 GENERADA -->
-    @if (shareChartShowPreview() && shareChartGeneratedImageUrl()) {
-    <div class="p-4 bg-stone-50 flex-1 overflow-y-auto flex flex-col items-center justify-center gap-2.5">
-      @if (shareChartIncludePhotos()) {
-      <div class="flex items-center justify-center gap-2 flex-wrap">
-        <div class="inline-flex items-center p-1 bg-white rounded-full border border-stone-200 shadow-2xs">
-          <button type="button" (click)="setShareCollageLayout('fullbleed')"
-            class="px-3 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer"
-            [ngClass]="shareChartCollageLayout() === 'fullbleed' ? 'bg-awakin-sun text-white shadow-xs' : 'text-stone-600 hover:text-stone-900'">
-            IG Layout
-          </button>
-          <button type="button" (click)="setShareCollageLayout('cards')"
-            class="px-3 py-1 rounded-full text-[10px] font-black transition-all cursor-pointer"
-            [ngClass]="shareChartCollageLayout() === 'cards' ? 'bg-awakin-sun text-white shadow-xs' : 'text-stone-600 hover:text-stone-900'">
-            Tarjetas
-          </button>
-        </div>
-
-        @if (shareChartCollageLayout() === 'fullbleed') {
-        <button type="button" (click)="resetBackdropPosition()"
-          class="px-2.5 py-1 rounded-full bg-white hover:bg-stone-100 border border-stone-200 text-stone-600 text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer shadow-2xs"
-          title="Restablecer posición">
-          <i class="pi pi-refresh text-[9px]"></i>
-          <span>Centrar</span>
-        </button>
-        }
-      </div>
-      }
-
-      @if (shareChartIncludePhotos() && shareChartCollageLayout() === 'fullbleed') {
-      <p class="text-[10px] text-stone-500 font-semibold flex items-center gap-1">
-        <i class="pi pi-arrows-alt text-awakin-sun text-[10px]"></i>
-        Arrastra la tarjeta de logros para posicionarla
-      </p>
-      }
-
-      <div #previewFrame
-        class="rounded-2xl overflow-hidden border border-stone-200 shadow-xl bg-white max-w-[280px] w-full relative select-none">
-        @if (shareChartIsGenerating() || shareChartIsExporting()) {
-        <div class="absolute inset-0 bg-white/80 backdrop-blur-xs flex items-center justify-center z-20">
-          <i class="pi pi-spin pi-spinner text-awakin-sun text-xl"></i>
-        </div>
-        }
-        <img [src]="shareChartGeneratedImageUrl()" alt="Vista previa de historia 9:16"
-          class="w-full h-auto object-contain block pointer-events-none" />
-
-        <!-- BACKDROP ARRASTRABLE EN IG LAYOUT -->
-        @if (shareChartIncludePhotos() && shareChartCollageLayout() === 'fullbleed' &&
-        sharePreviewMetrics().cells.length > 0) {
-        <div (pointerdown)="onBackdropPointerDown($event, previewFrame)" (pointermove)="onBackdropPointerMove($event)"
-          (pointerup)="onBackdropPointerUp($event)" (pointercancel)="onBackdropPointerUp($event)"
-          [style.left.%]="backdropPos().xRatio * 100" [style.top.%]="backdropPos().yRatio * 100"
-          style="transform: translateX(-50%); touch-action: none;"
-          class="absolute z-10 w-[91.8%] rounded-xl px-2 py-2 bg-transparent backdrop-blur-xs border border-white/30 shadow-md cursor-grab active:cursor-grabbing transition-shadow"
-          [class.ring-2]="isDraggingBackdrop()" [class.ring-awakin-sun]="isDraggingBackdrop()">
-          <div class="flex items-center justify-center gap-1 mb-1 drop-shadow-xs">
-            <i class="pi pi-arrows-alt text-[7px] text-white/75"></i>
-            <span class="text-[6.5px] font-black uppercase tracking-wider text-awakin-sun">
-              {{ sharePreviewMetrics().title }}
-            </span>
-          </div>
-          <div class="grid gap-1 text-center drop-shadow-xs"
-            [style.gridTemplateColumns]="'repeat(' + sharePreviewMetrics().cells.length + ', minmax(0, 1fr))'">
-            @for (cell of sharePreviewMetrics().cells; track cell.label; let idx = $index) {
-            <div class="flex flex-col items-center justify-center px-0.5" [class.border-l]="idx > 0"
-              [class.border-white/25]="idx > 0">
-              <span class="text-[5.5px] font-extrabold text-white/85 uppercase leading-tight">{{ cell.label }}</span>
-              <span class="text-[9px] font-black text-white leading-tight mt-0.5">{{ cell.value }}</span>
-              @if (cell.delta) {
-              <span class="text-[6px] font-extrabold leading-tight"
-                [ngClass]="cell.deltaGood ? 'text-emerald-400' : 'text-amber-300'">
-                {{ cell.delta }}
-              </span>
-              }
-            </div>
-            }
-          </div>
-        </div>
-        }
-      </div>
+    <!-- PASO 2: VISTA PREVIA COMPACTA E INTERACTIVA 9:16 (TOOLBOX SOLO ICONOS) -->
+    @if (shareChartShowPreview()) {
+    <div class="p-3 bg-stone-50 flex-1 overflow-y-auto flex flex-col items-center justify-center">
+      <app-progress-story-preview
+        [records]="shareChartSelectedRecords()"
+        [includePhotos]="shareChartIncludePhotos()"
+        [collageLayout]="shareChartCollageLayout()"
+        [photoView]="shareChartPhotoView()"
+        [aspectRatio]="shareChartAspectRatio()"
+        [overlayStyle]="shareChartOverlayStyle()"
+        [generatedImageUrl]="shareChartGeneratedImageUrl()"
+        [isBusy]="shareChartIsGenerating() || shareChartIsExporting()"
+        [userName]="shareChartUserName()"
+        [userImageUrl]="shareChartUserImageUrl()"
+        [kinLogoUrl]="shareChartKinLogoUrl()"
+        [kinName]="shareChartKinName()"
+        [metrics]="sharePreviewMetrics()"
+        (layoutChange)="setShareCollageLayout($event)"
+        (photoViewChange)="setSharePhotoView($event)"
+        (aspectRatioChange)="setShareAspectRatio($event)"
+        (overlayStyleChange)="shareChartOverlayStyle.set($event)"
+        (transformsChange)="shareChartCellTransforms.set($event)"
+        (backdropPosChange)="backdropPos.set($event)"
+      />
     </div>
 
     <div class="p-4 border-t border-stone-100 bg-white flex items-center gap-2">
