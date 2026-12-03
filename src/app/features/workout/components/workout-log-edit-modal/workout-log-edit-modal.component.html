@@ -213,13 +213,14 @@
 
                   <!-- Peso -->
                   <div class="col-span-4">
-                    <input type="number" step="any" min="0" inputmode="decimal" [(ngModel)]="set.weight_used"
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.weight_used"
+                      (focus)="onWeightFocus(exIdx, setIdx)" (blur)="onWeightBlur()"
                       class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
                   </div>
 
                   <!-- Reps -->
                   <div class="col-span-4">
-                    <input type="number" min="0" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="set.reps_completed"
+                    <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="set.reps_completed"
                       class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
                   </div>
 
@@ -360,3 +361,13 @@
   [canDelete]="setSheetTarget()?.canDelete || false"
   (typeSelected)="onSetTypeSelected($event)"
   (deleteSet)="onSetDeletedFromSheet()" />
+
+<app-gym-weight-quick-bar
+  [visible]="visible() && !!activeWeightTarget()"
+  [equipment]="getActiveWeightExercise()?.equipment"
+  [unit]="editVolumeUnit()"
+  [currentWeight]="getActiveWeightSet()?.weight_used ?? null"
+  (weightSelected)="applyQuickWeight($event)"
+  (unitChanged)="applyQuickWeightUnit($event)"
+  (dismiss)="dismissWeightBar()"
+/>

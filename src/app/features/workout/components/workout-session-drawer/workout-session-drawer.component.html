@@ -283,12 +283,13 @@
             </button>
           </div>
           <div class="col-span-4">
-            <input type="number" step="any" min="0" inputmode="decimal" [(ngModel)]="set.weight_used"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.weight_used"
+              (focus)="onWeightFocus(exIdx, setIdx)" (blur)="onWeightBlur()"
               (ngModelChange)="activeSession.touchExercises()"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-4">
-            <input type="number" min="0" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="set.reps_completed"
+            <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="set.reps_completed"
               (ngModelChange)="activeSession.touchExercises()" [placeholder]="set.target_reps"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
@@ -324,7 +325,7 @@
             </button>
           </div>
           <div class="col-span-8">
-            <input type="number" min="0" inputmode="numeric" [(ngModel)]="set.duration_seconds"
+            <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" [(ngModel)]="set.duration_seconds"
               (ngModelChange)="activeSession.touchExercises()" placeholder="45"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
@@ -362,17 +363,17 @@
             </button>
           </div>
           <div class="col-span-3">
-            <input type="number" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
               (ngModelChange)="activeSession.touchExercises()" placeholder="20"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-3">
-            <input type="number" step="0.5" min="0" max="30" inputmode="decimal" [(ngModel)]="set.metrics!.incline"
+            <input type="number" appNumericOnly="decimal" step="0.5" min="0" max="30" inputmode="decimal" [(ngModel)]="set.metrics!.incline"
               (ngModelChange)="activeSession.touchExercises()" placeholder="12"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2">
-            <input type="number" step="0.5" min="0" inputmode="decimal" [(ngModel)]="set.metrics!.speed"
+            <input type="number" appNumericOnly="decimal" step="0.5" min="0" inputmode="decimal" [(ngModel)]="set.metrics!.speed"
               (ngModelChange)="activeSession.touchExercises()" placeholder="4.5"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
@@ -410,17 +411,17 @@
             </button>
           </div>
           <div class="col-span-3">
-            <input type="number" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
               (ngModelChange)="activeSession.touchExercises()" placeholder="15"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2">
-            <input type="number" min="1" inputmode="numeric" [(ngModel)]="set.metrics!.level"
+            <input type="number" appNumericOnly="integer" min="1" inputmode="numeric" [(ngModel)]="set.metrics!.level"
               (ngModelChange)="activeSession.touchExercises()" placeholder="6"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-3">
-            <input type="number" min="0" inputmode="numeric" [(ngModel)]="set.metrics!.floors"
+            <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" [(ngModel)]="set.metrics!.floors"
               (ngModelChange)="activeSession.touchExercises()" placeholder="40"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
@@ -458,17 +459,17 @@
             </button>
           </div>
           <div class="col-span-3">
-            <input type="number" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
               (ngModelChange)="activeSession.touchExercises()" placeholder="20"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-3">
-            <input type="number" step="0.1" min="0" inputmode="decimal" [(ngModel)]="set.metrics!.distance"
+            <input type="number" appNumericOnly="decimal" step="0.1" min="0" inputmode="decimal" [(ngModel)]="set.metrics!.distance"
               (ngModelChange)="activeSession.touchExercises()" placeholder="3.0"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2">
-            <input type="number" min="1" inputmode="numeric" [(ngModel)]="set.metrics!.level"
+            <input type="number" appNumericOnly="integer" min="1" inputmode="numeric" [(ngModel)]="set.metrics!.level"
               (ngModelChange)="activeSession.touchExercises()" placeholder="5"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
@@ -849,3 +850,13 @@
     </div>
   </div>
 </p-dialog>
+
+<app-gym-weight-quick-bar
+  [visible]="activeSession.isDrawerOpen() && !!activeWeightTarget()"
+  [equipment]="activeWeightExercise()?.equipment"
+  [unit]="activeSession.volumeUnit()"
+  [currentWeight]="activeWeightSet()?.weight_used ?? null"
+  (weightSelected)="applyQuickWeight($event)"
+  (unitChanged)="applyQuickWeightUnit($event)"
+  (dismiss)="dismissWeightBar()"
+/>

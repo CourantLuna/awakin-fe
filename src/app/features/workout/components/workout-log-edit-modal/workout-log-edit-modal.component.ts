@@ -10,6 +10,8 @@ import {
 import { WorkoutSupabaseService } from '../../services/workout-supabase.service';
 import { getEquipmentMeta } from '../exercise-gallery-drawer/equipment-icons';
 import { SetTypeSheetComponent, getCompactSetDisplay } from '../set-type-sheet/set-type-sheet.component';
+import { NumericOnlyDirective } from '../../../../shared/directives/numeric-only.directive';
+import { GymWeightQuickBarComponent } from '../../../../shared/components/gym-weight-quick-bar/gym-weight-quick-bar.component';
 
 export interface EditableLogSet {
   set_number: number;
@@ -41,7 +43,7 @@ export interface EditableLogExercise {
 @Component({
   selector: 'app-workout-log-edit-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule, SetTypeSheetComponent],
+  imports: [CommonModule, FormsModule, DialogModule, SetTypeSheetComponent, NumericOnlyDirective, GymWeightQuickBarComponent],
   templateUrl: './workout-log-edit-modal.component.html'
 })
 export class WorkoutLogEditModalComponent {
@@ -58,6 +60,59 @@ export class WorkoutLogEditModalComponent {
   editLocation = signal<string>('');
   editNotes = signal<string>('');
   editVolumeUnit = signal<'lb' | 'kg'>('lb');
+  activeWeightTarget = signal<{ exIdx: number; setIdx: number } | null>(null);
+
+  getActiveWeightExercise(): EditableLogExercise | null {
+    const t = this.activeWeightTarget();
+    if (!t) return null;
+    return this.editExercises()[t.exIdx] || null;
+  }
+
+  getActiveWeightSet(): EditableLogSet | null {
+    const t = this.activeWeightTarget();
+    const ex = this.getActiveWeightExercise();
+    if (!t || !ex) return null;
+    return ex.sets[t.setIdx] || null;
+  }
+
+  onWeightFocus(exIdx: number, setIdx: number): void {
+    this.activeWeightTarget.set({ exIdx, setIdx });
+  }
+
+  onWeightBlur(): void {
+    setTimeout(() => {
+      this.activeWeightTarget.set(null);
+    }, 120);
+  }
+
+  applyQuickWeight(weight: number): void {
+    const t = this.activeWeightTarget();
+    if (!t) return;
+    this.editExercises.update((list) =>
+      list.map((ex, i) => {
+        if (i !== t.exIdx) return ex;
+        const sets = ex.sets.map((s, j) => (j === t.setIdx ? { ...s, weight_used: weight } : s));
+        return { ...ex, sets };
+      })
+    );
+  }
+
+  applyQuickWeightUnit(unit: 'lb' | 'kg'): void {
+    this.editVolumeUnit.set(unit);
+    this.editExercises.update((list) =>
+      list.map((ex) => ({
+        ...ex,
+        sets: ex.sets.map((s) => ({ ...s, weight_unit: unit })),
+      }))
+    );
+  }
+
+  dismissWeightBar(): void {
+    this.activeWeightTarget.set(null);
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
   bannerPhotoUrl = signal<string | null>(null);
   editExercises = signal<EditableLogExercise[]>([]);
 

@@ -22,6 +22,8 @@ import {
   getAwakinSunTone
 } from '../body-map/workout-mini-body-map.component';
 import { getEquipmentMeta } from '../exercise-gallery-drawer/equipment-icons';
+import { NumericOnlyDirective } from '../../../../shared/directives/numeric-only.directive';
+import { GymWeightQuickBarComponent } from '../../../../shared/components/gym-weight-quick-bar/gym-weight-quick-bar.component';
 
 @Component({
   selector: 'app-workout-session-drawer',
@@ -34,7 +36,9 @@ import { getEquipmentMeta } from '../exercise-gallery-drawer/equipment-icons';
     CustomExerciseModalComponent,
     ExerciseGalleryDrawerComponent,
     WorkoutMiniBodyMapComponent,
-    SetTypeSheetComponent
+    SetTypeSheetComponent,
+    NumericOnlyDirective,
+    GymWeightQuickBarComponent
   ],
   templateUrl: './workout-session-drawer.component.html'
 })
@@ -54,6 +58,56 @@ export class WorkoutSessionDrawerComponent {
   isLibraryPickerOpen = signal<boolean>(false);
   setSheetVisible = signal<boolean>(false);
   setSheetTarget = signal<{ exIdx: number; setIdx: number; setType: WorkoutSetType; setNumber: number; canDelete: boolean } | null>(null);
+  activeWeightTarget = signal<{ exIdx: number; setIdx: number } | null>(null);
+
+  activeWeightExercise = computed(() => {
+    const t = this.activeWeightTarget();
+    if (!t) return null;
+    return this.activeSession.sessionExercises()[t.exIdx] || null;
+  });
+
+  activeWeightSet = computed(() => {
+    const t = this.activeWeightTarget();
+    const ex = this.activeWeightExercise();
+    if (!t || !ex) return null;
+    return ex.sets[t.setIdx] || null;
+  });
+
+  onWeightFocus(exIdx: number, setIdx: number): void {
+    this.activeWeightTarget.set({ exIdx, setIdx });
+  }
+
+  onWeightBlur(): void {
+    setTimeout(() => {
+      this.activeWeightTarget.set(null);
+    }, 120);
+  }
+
+  applyQuickWeight(weight: number): void {
+    const t = this.activeWeightTarget();
+    if (!t) return;
+    const ex = this.activeSession.sessionExercises()[t.exIdx];
+    if (!ex || !ex.sets[t.setIdx]) return;
+    ex.sets[t.setIdx].weight_used = weight;
+    this.activeSession.touchExercises();
+  }
+
+  applyQuickWeightUnit(unit: 'lb' | 'kg'): void {
+    this.activeSession.volumeUnit.set(unit);
+    for (const ex of this.activeSession.sessionExercises()) {
+      for (const s of ex.sets) {
+        s.weight_unit = unit;
+      }
+    }
+    this.activeSession.touchExercises();
+  }
+
+  dismissWeightBar(): void {
+    this.activeWeightTarget.set(null);
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
 
   getCompactSetDisplay = getCompactSetDisplay;
 
