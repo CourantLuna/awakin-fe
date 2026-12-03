@@ -5,7 +5,7 @@
     borderRadius: '0',
     padding: '0',
     backgroundColor: 'var(--app-bg)',
-  }" styleClass="!h-[100dvh] !max-h-[100dvh] !w-full !rounded-none" [showCloseIcon]="false">
+  }" styleClass="awakin-protocol-drawer !h-[100dvh] !max-h-[100dvh] !w-full !max-w-full !rounded-none" [showCloseIcon]="false">
   <ng-template #header>
     <div>
       <h2 class="text-lg font-black text-stone-900 uppercase tracking-widest">Plan Nutricional</h2>
@@ -100,10 +100,10 @@
           style="--p-accordion-content-padding: 0;">
           <div class="pt-2 pb-4 px-0 w-full max-w-full overflow-x-hidden">
             <!-- Barra de Vigencia del Plan y Exportación PDF -->
-            <div class="mb-4 rounded-2xl flex items-center justify-between gap-2 flex-wrap px-1">
+            <div class="mb-3 rounded-2xl flex items-center justify-between gap-1.5 flex-wrap w-full min-w-0">
               @if (isPlanRunningThisWeek(plan)) {
               <span
-                class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] px-2.5 py-1 rounded-lg font-bold tracking-wider uppercase flex items-center gap-1 shrink-0">
+                class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] px-2 py-1 rounded-lg font-bold tracking-wider uppercase flex items-center gap-1 shrink-0">
                 <i class="pi pi-check-circle text-[8px]"></i> En curso
               </span>
               } @else {
@@ -113,14 +113,14 @@
               <div class="flex items-center gap-1.5 flex-wrap">
                 <button type="button" (click)="exportMenusPdf(plan, $event)"
                   [disabled]="isExportingPdf() === 'menus_' + plan.id"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold tracking-wide hover:bg-stone-800 active:scale-95 transition-all cursor-pointer disabled:opacity-60">
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold tracking-wide hover:bg-stone-800 active:scale-95 transition-all cursor-pointer disabled:opacity-60">
                   <i class="pi text-[10px]" [ngClass]="isExportingPdf() === 'menus_' + plan.id ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
                   <span>Menús PDF</span>
                 </button>
                 <button type="button" (click)="exportScheduleTablePdf(plan, $event)"
-                  class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-awakin-sun/10 text-awakin-sun border border-awakin-sun/25 text-[10px] font-bold tracking-wide hover:bg-awakin-sun/20 active:scale-95 transition-all cursor-pointer">
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-awakin-sun/10 text-awakin-sun border border-awakin-sun/25 text-[10px] font-bold tracking-wide hover:bg-awakin-sun/20 active:scale-95 transition-all cursor-pointer">
                   <i class="pi pi-table text-[10px]"></i>
-                  <span>Cronograma PDF</span>
+                  <span>Cronograma</span>
                 </button>
               </div>
             </div>
@@ -131,11 +131,11 @@
             @let currentDay = plan.assignments[dayIdx];
             @let assignedMenu = getAssignedMenu(currentDay);
 
-            <!-- Selector de Días (Tabs superiores) -->
-            <div class="flex items-center justify-between gap-1 mb-3 px-1 w-full max-w-[450px] mx-auto">
+            <!-- Selector de Días (Grid 7 columnas exactas sin overflow en móvil) -->
+            <div class="grid grid-cols-7 gap-1 mb-3 w-full max-w-[450px] mx-auto">
               @for (day of plan.assignments; track $index; let i = $index) {
               <button type="button" (click)="setDayIndex(plan.id, i, $event)"
-                class="flex-1 min-w-0 py-1.5 px-0.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer text-center truncate"
+                class="min-w-0 py-1.5 px-0.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase transition-all cursor-pointer text-center truncate"
                 [ngClass]="i === dayIdx
                       ? 'bg-stone-900 text-white shadow-xs font-black'
                       : 'bg-stone-100/80 text-stone-500 hover:bg-stone-200/60 hover:text-stone-800 font-bold'">
@@ -146,7 +146,7 @@
 
             <!-- Carrusel con Flechas de Navegación Lateral y Card del Día -->
             <div
-              class="relative w-full max-w-full flex items-center justify-center py-2 px-1 sm:px-12 carousel-touch-area"
+              class="relative w-full max-w-full min-w-0 flex items-center justify-center py-2 px-0 sm:px-12 carousel-touch-area"
               (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd(plan.id, $event)">
               <!-- Flecha Izquierda (Solo Desktop) -->
               <button type="button" (click)="prevDay(plan.id, $event)"
@@ -162,25 +162,25 @@
                 <i class="pi pi-chevron-right text-xs font-bold"></i>
               </button>
 
-              <!-- CARD DEL DÍA: Ancho fijo consistente, centrado en pantalla móvil -->
+              <!-- CARD DEL DÍA: 100% adaptable al ancho móvil sin overflow horizontal -->
               <div
-                class="w-full max-w-[450px] shrink-0 p-1 bg-white  rounded-[28px]  shadow-[0_4px_25px_rgb(0,0,0,0.03)] relative day-card-transition ">
+                class="w-full max-w-[450px] min-w-0 p-1 bg-white rounded-[28px] shadow-[0_4px_25px_rgb(0,0,0,0.03)] relative day-card-transition overflow-hidden">
                 <!-- Header del Día: Nombre del Día + Badge de Kcal -->
-                <div class="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 class="text-xl sm:text-2xl font-black text-stone-900 leading-tight tracking-tight">
+                <div class="flex items-center justify-between gap-2 mb-4 min-w-0">
+                  <div class="min-w-0 flex-1">
+                    <h3 class="text-xl sm:text-2xl font-black text-stone-900 leading-tight tracking-tight truncate">
                       {{ dayNamesFull[dayIdx] }}
                     </h3>
                     <!-- Botón / Tag para cambiar o asignar menú -->
-                    <div class="mt-1 flex items-center gap-1.5">
+                    <div class="mt-1 flex items-center gap-1.5 min-w-0">
                       @if (assignedMenu) {
                       <button #menuTarget type="button" (click)="!plan.isFromCoach && opMenu.toggle($event, menuTarget)"
                         [disabled]="plan.isFromCoach"
-                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-stone-100 hover:bg-stone-200/80 text-[10px] font-bold text-stone-600 transition-colors cursor-pointer disabled:pointer-events-none"
+                        class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-stone-100 hover:bg-stone-200/80 text-[10px] font-bold text-stone-600 transition-colors cursor-pointer disabled:pointer-events-none max-w-full"
                         title="Cambiar menú asignado">
-                        <span class="truncate max-w-[150px] sm:max-w-[200px]">{{ assignedMenu.name }}</span>
+                        <span class="truncate">{{ assignedMenu.name }}</span>
                         @if (!plan.isFromCoach) {
-                        <i class="pi pi-angle-down text-[8px] text-stone-400"></i>
+                        <i class="pi pi-angle-down text-[8px] text-stone-400 shrink-0"></i>
                         }
                       </button>
                       } @else {
@@ -197,12 +197,12 @@
                   <!-- Badge de Calorías del Día -->
                   @if (assignedMenu) {
                   <div
-                    class="bg-white border border-stone-200/90 px-3.5 py-1 rounded-full text-xs sm:text-sm font-extrabold text-stone-800 shadow-2xs">
+                    class="bg-white border border-stone-200/90 px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold text-stone-800 shadow-2xs shrink-0 whitespace-nowrap">
                     {{ assignedMenu.kcal }} kcal
                   </div>
                   } @else {
                   <div
-                    class="bg-stone-50 border border-stone-200 px-3 py-1 rounded-full text-xs font-bold text-stone-400">
+                    class="bg-stone-50 border border-stone-200 px-3 py-1 rounded-full text-xs font-bold text-stone-400 shrink-0 whitespace-nowrap">
                     0 kcal
                   </div>
                   }
@@ -444,15 +444,11 @@
 
   <ng-template #footer>
     <div class="flex items-stretch gap-2 w-full">
-      <p-button (onClick)="onOpenShoppingList.emit()" class="w-1/3 sm:w-auto "
-        styleClass="!w-full !h-full !rounded-2xl !py-4 !bg-kin-primary !border-kin-primary"
+      <p-button (onClick)="onOpenShoppingList.emit()" class="w-full"
+        styleClass="!w-full !h-full !rounded-2xl !py-4 !bg-kin-primary !border-kin-primary !text-white !font-bold !tracking-widest !shadow-lg !gap-2"
         ariaLabel="Lista de compras">
         <i class="pi pi-shopping-bag"></i>
-      </p-button>
-
-      <p-button (onClick)="saveAll()" [loading]="isSaving()" class="w-2/3 sm:flex-1"
-        styleClass="!w-full !h-full !bg-awakin-sun !text-white !font-bold !tracking-widest !rounded-2xl !py-4 !shadow-lg !shadow-awakin-sun/30">
-        GUARDAR PLAN
+        <span>LISTA DE COMPRAS</span>
       </p-button>
     </div>
   </ng-template>

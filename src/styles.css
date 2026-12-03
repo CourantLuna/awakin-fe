@@ -488,3 +488,37 @@ body.p-overflow-hidden {
     font-size: 16px !important;
   }
 }
+
+/* ==========================================================================
+   7. CONTENCIÓN MÓVIL SIN SCROLL HORIZONTAL EN DRAWER DE PLAN NUTRICIONAL
+   (p-drawer usa appendTo="body", por lo que los estilos deben ser globales)
+   ========================================================================== */
+.awakin-protocol-drawer .p-drawer-content {
+  overflow-x: hidden !important;
+  padding-left: 0.875rem !important;
+  padding-right: 0.875rem !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.awakin-protocol-drawer .p-accordion,
+.awakin-protocol-drawer .p-accordionpanel,
+.awakin-protocol-drawer .p-accordionheader,
+.awakin-protocol-drawer .p-accordioncontent,
+.awakin-protocol-drawer .p-accordioncontent-content {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+.awakin-protocol-drawer .p-accordionheader {
+  padding-left: 0.25rem !important;
+  padding-right: 0.25rem !important;
+}
+
+.awakin-protocol-drawer .p-accordioncontent-content {
+  padding: 0.25rem 0 0.75rem 0 !important;
+  overflow-x: hidden !important;
+}
