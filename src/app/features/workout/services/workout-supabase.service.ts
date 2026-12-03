@@ -564,17 +564,20 @@ export class WorkoutSupabaseService {
       const muscleKey = (ex.target_muscle || 'general').toLowerCase().trim();
       setsByMuscle[muscleKey] = (setsByMuscle[muscleKey] || 0) + completedSets.length;
 
-      for (const s of completedSets) {
-        const w = Number(s.weight_used || 0);
-        const r = Number(s.reps_completed || 0);
-        // Convertir a volumeUnit si difiere
-        const weightInUnit =
-          s.weight_unit === input.volumeUnit
-            ? w
-            : input.volumeUnit === 'kg'
-              ? w * 0.453592
-              : w * 2.20462;
-        totalVolume += weightInUnit * r;
+      const mode = (ex as any).tracking_type || 'WEIGHT_REPS';
+      if (mode === 'WEIGHT_REPS') {
+        for (const s of completedSets) {
+          const w = Number(s.weight_used || 0);
+          const r = Number(s.reps_completed || 0);
+          // Convertir a volumeUnit si difiere
+          const weightInUnit =
+            s.weight_unit === input.volumeUnit
+              ? w
+              : input.volumeUnit === 'kg'
+                ? w * 0.453592
+                : w * 2.20462;
+          totalVolume += weightInUnit * r;
+        }
       }
     }
 
@@ -606,23 +609,33 @@ export class WorkoutSupabaseService {
     // Insertar ejercicios y series ejecutadas
     for (let idx = 0; idx < input.exercises.length; idx++) {
       const ex = input.exercises[idx];
-      const { data: exRow, error: exErr } = await this.supabase
+      const exInsertBase: any = {
+        log_id: logRow.id,
+        exercise_api_id: ex.is_custom ? null : ex.exercise_api_id || null,
+        is_custom: ex.is_custom,
+        exercise_name: ex.exercise_name,
+        target_muscle: ex.target_muscle || null,
+        secondary_muscles: ex.secondary_muscles || [],
+        equipment: ex.equipment || null,
+        tracking_type: (ex as any).tracking_type || 'WEIGHT_REPS',
+        media_urls: ex.media_urls || [],
+        rest_seconds: ex.rest_seconds,
+        notes: ex.notes || null,
+        sort_order: idx + 1
+      };
+
+      let { data: exRow, error: exErr } = await this.supabase
         .from('workout_log_exercises')
-        .insert({
-          log_id: logRow.id,
-          exercise_api_id: ex.is_custom ? null : ex.exercise_api_id || null,
-          is_custom: ex.is_custom,
-          exercise_name: ex.exercise_name,
-          target_muscle: ex.target_muscle || null,
-          secondary_muscles: ex.secondary_muscles || [],
-          equipment: ex.equipment || null,
-          media_urls: ex.media_urls || [],
-          rest_seconds: ex.rest_seconds,
-          notes: ex.notes || null,
-          sort_order: idx + 1
-        })
+        .insert(exInsertBase)
         .select()
         .single();
+
+      if (exErr && exErr.message?.includes('tracking_type')) {
+        const { tracking_type: _t, ...fallbackEx } = exInsertBase;
+        const retry = await this.supabase.from('workout_log_exercises').insert(fallbackEx).select().single();
+        exRow = retry.data;
+        exErr = retry.error;
+      }
 
       if (exErr || !exRow) continue;
 
@@ -634,10 +647,16 @@ export class WorkoutSupabaseService {
           reps_completed: Math.max(0, Math.round(Number(s.reps_completed || 0))),
           weight_used: Math.max(0, Number(s.weight_used || 0)),
           weight_unit: s.weight_unit,
-          is_completed: s.is_completed
+          is_completed: s.is_completed,
+          duration_seconds: (s as any).duration_seconds != null ? Math.max(0, Math.round(Number((s as any).duration_seconds))) : null,
+          metrics: (s as any).metrics && typeof (s as any).metrics === 'object' ? (s as any).metrics : {}
         }));
 
-        await this.supabase.from('workout_log_sets').insert(setsPayload);
+        const { error: setErr } = await this.supabase.from('workout_log_sets').insert(setsPayload);
+        if (setErr && (setErr.message?.includes('duration_seconds') || setErr.message?.includes('metrics'))) {
+          const fallbackSets = setsPayload.map(({ duration_seconds: _d, metrics: _m, ...rest }) => rest);
+          await this.supabase.from('workout_log_sets').insert(fallbackSets);
+        }
       }
     }
 

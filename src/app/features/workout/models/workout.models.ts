@@ -17,6 +17,108 @@ export const WORKOUT_SET_TYPE_LABELS: Record<WorkoutSetType, { label: string; sh
   SUPERSET: { label: 'Superserie', short: 'S', badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
 };
 
+export type ExerciseTrackingType =
+  | 'WEIGHT_REPS'
+  | 'DURATION'
+  | 'TREADMILL'
+  | 'STAIRMASTER'
+  | 'CARDIO_DISTANCE';
+
+export interface ExerciseSetMetrics {
+  incline?: number | null;
+  speed?: number | null;
+  speed_unit?: string | null;
+  level?: number | null;
+  floors?: number | null;
+  distance?: number | null;
+  distance_unit?: string | null;
+}
+
+export function normalizeTrackingType(val?: string | null): ExerciseTrackingType {
+  const s = String(val || 'WEIGHT_REPS').trim().toUpperCase();
+  if (s === 'DURATION' || s === 'TREADMILL' || s === 'STAIRMASTER' || s === 'CARDIO_DISTANCE') {
+    return s;
+  }
+  return 'WEIGHT_REPS';
+}
+
+export function inferTrackingType(
+  name?: string | null,
+  targetMuscle?: string | null,
+  equipment?: string | null
+): ExerciseTrackingType {
+  const n = String(name || '').toLowerCase();
+  const t = String(targetMuscle || '').toLowerCase();
+  const eq = String(equipment || '').toLowerCase();
+
+  if (/treadmill|caminadora|cinta\s+de\s+correr|run\s+on\s+incline/.test(n)) return 'TREADMILL';
+  if (/stair|escaladora|stepmill|step\s*mill|climber/.test(n)) return 'STAIRMASTER';
+  if (/plank|plancha|wall\s*sit|dead\s*hang|hollow\s*hold|isom[eé]tric|estiramiento|\bhold\b/.test(n)) return 'DURATION';
+  if (
+    t.includes('cardio') ||
+    /bike|bici|cycling|stationary|elliptical|el[ií]ptica|rowing|remo\s+erg|ergometer|jump\s*rope|saltar\s+cuerda|run|running|jog|sprint|ski\s*erg|assault|airbike/.test(n) ||
+    eq === 'elliptical machine' ||
+    eq === 'stationary bike' ||
+    eq === 'stepmill machine'
+  ) {
+    return eq === 'stepmill machine' ? 'STAIRMASTER' : 'CARDIO_DISTANCE';
+  }
+  return 'WEIGHT_REPS';
+}
+
+export function formatDurationSeconds(seconds?: number | null): string {
+  const total = Math.max(0, Math.round(Number(seconds || 0)));
+  if (total <= 0) return '-';
+  if (total < 60) return `${total}s`;
+  const mins = Math.floor(total / 60);
+  const rem = total % 60;
+  return rem > 0 ? `${mins}m ${rem}s` : `${mins} min`;
+}
+
+export function formatTrackedSetSummary(
+  trackingType: string | null | undefined,
+  set: {
+    target_reps?: string | null;
+    reps_completed?: number | null;
+    target_weight?: number | null;
+    weight_used?: number | null;
+    weight_unit?: string | null;
+    duration_seconds?: number | null;
+    metrics?: ExerciseSetMetrics | null;
+  }
+): string {
+  const mode = normalizeTrackingType(trackingType);
+  const m = set.metrics || {};
+
+  if (mode === 'DURATION') return formatDurationSeconds(set.duration_seconds);
+  if (mode === 'TREADMILL') {
+    const parts: string[] = [];
+    if (set.duration_seconds) parts.push(formatDurationSeconds(set.duration_seconds));
+    if (m.incline != null && m.incline !== ('' as any)) parts.push(`Incl. ${m.incline}`);
+    if (m.speed != null && m.speed !== ('' as any)) parts.push(`Vel. ${m.speed}`);
+    return parts.length > 0 ? parts.join(' · ') : '-';
+  }
+  if (mode === 'STAIRMASTER') {
+    const parts: string[] = [];
+    if (set.duration_seconds) parts.push(formatDurationSeconds(set.duration_seconds));
+    if (m.level != null && m.level !== ('' as any)) parts.push(`Niv. ${m.level}`);
+    if (m.floors != null && m.floors !== ('' as any)) parts.push(`${m.floors} pisos`);
+    return parts.length > 0 ? parts.join(' · ') : '-';
+  }
+  if (mode === 'CARDIO_DISTANCE') {
+    const parts: string[] = [];
+    if (set.duration_seconds) parts.push(formatDurationSeconds(set.duration_seconds));
+    if (m.distance != null && m.distance !== ('' as any)) parts.push(`${m.distance} ${m.distance_unit || 'km'}`);
+    if (m.level != null && m.level !== ('' as any)) parts.push(`Niv. ${m.level}`);
+    return parts.length > 0 ? parts.join(' · ') : '-';
+  }
+
+  const reps = set.reps_completed != null ? `${set.reps_completed}` : (set.target_reps || '-');
+  const weight = set.weight_used != null ? set.weight_used : set.target_weight;
+  const weightTxt = weight ? ` · ${weight} ${set.weight_unit || 'lb'}` : '';
+  return `${reps} reps${weightTxt}`;
+}
+
 export interface WorkoutRoutineSet {
   id: string;
   routine_exercise_id: string;
@@ -26,6 +128,8 @@ export interface WorkoutRoutineSet {
   target_weight?: number | null;
   weight_unit: 'lb' | 'kg';
   rpe?: number | null;
+  duration_seconds?: number | null;
+  metrics?: ExerciseSetMetrics | null;
 }
 
 export interface WorkoutRoutineExercise {
@@ -37,6 +141,7 @@ export interface WorkoutRoutineExercise {
   target_muscle?: string | null;
   secondary_muscles: string[];
   equipment?: string | null;
+  tracking_type?: ExerciseTrackingType | null;
   media_urls: string[];
   rest_seconds: number;
   notes?: string | null;
@@ -94,6 +199,8 @@ export interface WorkoutLogSet {
   weight_unit: 'lb' | 'kg';
   is_completed: boolean;
   rpe?: number | null;
+  duration_seconds?: number | null;
+  metrics?: ExerciseSetMetrics | null;
 }
 
 export interface WorkoutLogExercise {
@@ -105,6 +212,7 @@ export interface WorkoutLogExercise {
   target_muscle?: string | null;
   secondary_muscles: string[];
   equipment?: string | null;
+  tracking_type?: ExerciseTrackingType | null;
   media_urls: string[];
   rest_seconds: number;
   notes?: string | null;
@@ -144,6 +252,9 @@ export interface ActiveSessionSet {
   weight_used: number;
   weight_unit: 'lb' | 'kg';
   is_completed: boolean;
+  duration_seconds?: number | null;
+  duration_minutes?: number | null;
+  metrics?: ExerciseSetMetrics;
 }
 
 export interface ActiveSessionExercise {
@@ -154,6 +265,7 @@ export interface ActiveSessionExercise {
   target_muscle: string;
   secondary_muscles: string[];
   equipment: string;
+  tracking_type?: ExerciseTrackingType;
   image_url?: string;
   gif_url?: string;
   instruction_steps?: string[];

@@ -5,9 +5,12 @@ import { ExerciseSummary } from '../models/exercises.models';
 import {
   ActiveSessionExercise,
   ActiveSessionSet,
+  ExerciseTrackingType,
   WorkoutLog,
   WorkoutRoutine,
-  WorkoutSetType
+  WorkoutSetType,
+  inferTrackingType,
+  normalizeTrackingType
 } from '../models/workout.models';
 
 interface PersistedWorkoutSession {
@@ -95,6 +98,8 @@ export class ActiveWorkoutSessionService {
     const unit = this.volumeUnit();
     let total = 0;
     for (const ex of this.sessionExercises()) {
+      const mode = ex.tracking_type ? normalizeTrackingType(ex.tracking_type) : 'WEIGHT_REPS';
+      if (mode !== 'WEIGHT_REPS') continue;
       for (const s of ex.sets) {
         if (!s.is_completed) continue;
         const w = Number(s.weight_used || 0);
@@ -164,19 +169,30 @@ export class ActiveWorkoutSessionService {
 
       const mapped: ActiveSessionExercise[] = r.exercises.map((ex, idx) => {
         const detail = ex.apiDetail;
+        const resolvedName = ex.exercise_name || detail?.name || `Ejercicio ${ex.exercise_api_id || idx + 1}`;
+        const resolvedTarget = ex.target_muscle || detail?.target || 'general';
+        const resolvedEquip = ex.equipment || detail?.equipment || 'body weight';
+        const trackingType: ExerciseTrackingType = ex.tracking_type
+          ? normalizeTrackingType(ex.tracking_type)
+          : inferTrackingType(resolvedName, resolvedTarget, resolvedEquip);
+
         const sets: ActiveSessionSet[] = (ex.sets && ex.sets.length > 0
           ? ex.sets
           : [{ id: '', routine_exercise_id: ex.id, set_number: 1, set_type: 'WORKING' as WorkoutSetType, target_reps: '10', weight_unit: 'lb' as const }]
         ).map((s) => {
           const parsedReps = parseInt(String(s.target_reps || '10').split('-')[0], 10) || 10;
+          const durSec = s.duration_seconds != null ? Number(s.duration_seconds) : null;
           return {
             set_number: s.set_number,
             set_type: s.set_type || 'WORKING',
             target_reps: s.target_reps || '10',
-            reps_completed: parsedReps,
-            weight_used: Number(s.target_weight || 0),
+            reps_completed: trackingType === 'WEIGHT_REPS' ? parsedReps : 0,
+            weight_used: trackingType === 'WEIGHT_REPS' ? Number(s.target_weight || 0) : 0,
             weight_unit: s.weight_unit || 'lb',
-            is_completed: false
+            is_completed: false,
+            duration_seconds: durSec,
+            duration_minutes: durSec != null ? Math.round((durSec / 60) * 10) / 10 : null,
+            metrics: s.metrics && typeof s.metrics === 'object' ? { ...s.metrics } : {}
           };
         });
 
@@ -184,10 +200,11 @@ export class ActiveWorkoutSessionService {
           tempId: ex.id || `ex_${idx}`,
           exercise_api_id: ex.exercise_api_id || null,
           is_custom: ex.is_custom,
-          exercise_name: ex.exercise_name || detail?.name || `Ejercicio ${ex.exercise_api_id || idx + 1}`,
-          target_muscle: ex.target_muscle || detail?.target || 'general',
+          exercise_name: resolvedName,
+          target_muscle: resolvedTarget,
           secondary_muscles: ex.secondary_muscles?.length ? ex.secondary_muscles : (detail?.secondary_muscles || []),
-          equipment: ex.equipment || detail?.equipment || 'body weight',
+          equipment: resolvedEquip,
+          tracking_type: trackingType,
           image_url: detail?.image ? this.exerciseApi.getMediaUrl(detail.image) : undefined,
           gif_url: detail?.gif_url ? this.exerciseApi.getMediaUrl(detail.gif_url) : undefined,
           instruction_steps: detail?.instruction_steps || (detail?.instruction ? [detail.instruction] : []),
@@ -237,6 +254,27 @@ export class ActiveWorkoutSessionService {
     notes?: string | null;
     photoFile?: File | null;
   }): Promise<WorkoutLog> {
+    const normalizedExercises = this.sessionExercises().map((ex) => {
+      const mode = ex.tracking_type ? normalizeTrackingType(ex.tracking_type) : 'WEIGHT_REPS';
+      const isCardioMin = mode === 'TREADMILL' || mode === 'STAIRMASTER' || mode === 'CARDIO_DISTANCE';
+      return {
+        ...ex,
+        tracking_type: mode,
+        sets: ex.sets.map((s) => {
+          const durSec = isCardioMin
+            ? (s.duration_minutes != null && s.duration_minutes !== ('' as any) ? Math.round(Number(s.duration_minutes) * 60) : (s.duration_seconds ?? null))
+            : (mode === 'DURATION'
+              ? (s.duration_seconds != null && s.duration_seconds !== ('' as any) ? Math.round(Number(s.duration_seconds)) : null)
+              : null);
+          return {
+            ...s,
+            duration_seconds: durSec,
+            metrics: mode === 'WEIGHT_REPS' || mode === 'DURATION' ? {} : (s.metrics || {})
+          };
+        })
+      };
+    });
+
     const saved = await this.workoutService.saveWorkoutLog({
       athleteId: this.athleteId(),
       planId: this.planId(),
@@ -249,7 +287,7 @@ export class ActiveWorkoutSessionService {
       notes: params.notes,
       photoFile: params.photoFile,
       volumeUnit: this.volumeUnit(),
-      exercises: this.sessionExercises()
+      exercises: normalizedExercises
     });
 
     this.clearSessionState();
@@ -286,7 +324,10 @@ export class ActiveWorkoutSessionService {
           reps_completed: lastSet?.reps_completed ?? 10,
           weight_used: lastSet?.weight_used ?? 0,
           weight_unit: lastSet?.weight_unit || this.volumeUnit(),
-          is_completed: false
+          is_completed: false,
+          duration_seconds: lastSet?.duration_seconds ?? null,
+          duration_minutes: lastSet?.duration_minutes ?? null,
+          metrics: lastSet?.metrics ? { ...lastSet.metrics } : {}
         };
         return { ...ex, sets: [...ex.sets, newSet] };
       })
@@ -329,25 +370,69 @@ export class ActiveWorkoutSessionService {
 
   public async addLibraryExercise(summary: ExerciseSummary): Promise<void> {
     const detail = await this.workoutService.getCachedExerciseDetail(summary.id);
+    const resolvedName = detail?.name || summary.name;
+    const resolvedTarget = detail?.target || summary.target;
+    const resolvedEquip = detail?.equipment || summary.equipment;
+    const trackingType = inferTrackingType(resolvedName, resolvedTarget, resolvedEquip);
+    const isCardio = trackingType === 'TREADMILL' || trackingType === 'STAIRMASTER' || trackingType === 'CARDIO_DISTANCE';
+
+    const sets: ActiveSessionSet[] = isCardio
+      ? [{
+        set_number: 1,
+        set_type: 'WORKING',
+        target_reps: '',
+        reps_completed: 0,
+        weight_used: 0,
+        weight_unit: this.volumeUnit(),
+        is_completed: false,
+        duration_seconds: 20 * 60,
+        duration_minutes: 20,
+        metrics: trackingType === 'TREADMILL'
+          ? { incline: 10, speed: 4.5, speed_unit: 'km/h' }
+          : trackingType === 'STAIRMASTER'
+            ? { level: 6, floors: 40 }
+            : { distance: null, distance_unit: 'km', level: null }
+      }]
+      : trackingType === 'DURATION'
+        ? [1, 2, 3].map((n) => ({
+          set_number: n,
+          set_type: 'WORKING' as WorkoutSetType,
+          target_reps: '',
+          reps_completed: 0,
+          weight_used: 0,
+          weight_unit: this.volumeUnit(),
+          is_completed: false,
+          duration_seconds: 45,
+          duration_minutes: 0.8,
+          metrics: {}
+        }))
+        : [1, 2, 3].map((n) => ({
+          set_number: n,
+          set_type: 'WORKING' as WorkoutSetType,
+          target_reps: '10-12',
+          reps_completed: 10,
+          weight_used: 0,
+          weight_unit: this.volumeUnit(),
+          is_completed: false,
+          metrics: {}
+        }));
+
     const ex: ActiveSessionExercise = {
       tempId: `lib_${summary.id}_${Date.now()}`,
       exercise_api_id: summary.id,
       is_custom: false,
-      exercise_name: detail?.name || summary.name,
-      target_muscle: detail?.target || summary.target,
+      exercise_name: resolvedName,
+      target_muscle: resolvedTarget,
       secondary_muscles: detail?.secondary_muscles || summary.secondary_muscles || [],
-      equipment: detail?.equipment || summary.equipment,
+      equipment: resolvedEquip,
+      tracking_type: trackingType,
       image_url: this.exerciseApi.getMediaUrl(detail?.image || summary.image),
       gif_url: this.exerciseApi.getMediaUrl(detail?.gif_url || summary.gif_url),
       instruction_steps: detail?.instruction_steps || (detail?.instruction ? [detail.instruction] : []),
       media_urls: [],
-      rest_seconds: 90,
+      rest_seconds: isCardio ? 0 : 90,
       notes: null,
-      sets: [
-        { set_number: 1, set_type: 'WORKING', target_reps: '10-12', reps_completed: 10, weight_used: 0, weight_unit: this.volumeUnit(), is_completed: false },
-        { set_number: 2, set_type: 'WORKING', target_reps: '10-12', reps_completed: 10, weight_used: 0, weight_unit: this.volumeUnit(), is_completed: false },
-        { set_number: 3, set_type: 'WORKING', target_reps: '10-12', reps_completed: 10, weight_used: 0, weight_unit: this.volumeUnit(), is_completed: false }
-      ]
+      sets
     };
     this.addExercise(ex);
   }

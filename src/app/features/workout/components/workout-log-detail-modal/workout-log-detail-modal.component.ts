@@ -5,7 +5,9 @@ import {
   WorkoutLog,
   WorkoutLogExercise,
   WorkoutSetType,
-  WORKOUT_SET_TYPE_LABELS
+  WORKOUT_SET_TYPE_LABELS,
+  formatTrackedSetSummary,
+  normalizeTrackingType
 } from '../../models/workout.models';
 import {
   WorkoutMiniBodyMapComponent,
@@ -37,6 +39,8 @@ export class WorkoutLogDetailModalComponent {
   edit = output<WorkoutLog>();
   deleted = output<string>();
   getCompactSetDisplay = getCompactSetDisplay;
+  formatTrackedSetSummary = formatTrackedSetSummary;
+  normalizeTrackingType = normalizeTrackingType;
 
   // Lightbox interno para ampliar la foto del entrenamiento
   isLightboxOpen = signal<boolean>(false);

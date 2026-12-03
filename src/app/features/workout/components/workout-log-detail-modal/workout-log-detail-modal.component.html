@@ -286,15 +286,20 @@
               }
 
               @if (ex.sets && ex.sets.length > 0) {
+              @let exDetailMode = normalizeTrackingType(ex.tracking_type);
               <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-[11px] whitespace-nowrap">
                   <thead>
                     <tr
                       class="border-b border-stone-200 text-[9px] font-black uppercase tracking-wider text-stone-400 whitespace-nowrap">
                       <th class="py-1 px-2 text-center w-12 whitespace-nowrap">Serie</th>
+                      @if (exDetailMode === 'WEIGHT_REPS') {
                       <th class="py-1 px-2 text-right whitespace-nowrap">Peso</th>
                       <th class="py-1 px-2 text-right whitespace-nowrap">Reps</th>
                       <th class="py-1 px-2 text-center w-12 whitespace-nowrap">RPE</th>
+                      } @else {
+                      <th class="py-1 px-2 text-left whitespace-nowrap">Registro</th>
+                      }
                       <th class="py-1 px-2 text-center w-10 whitespace-nowrap">Estado</th>
                     </tr>
                   </thead>
@@ -310,6 +315,7 @@
                           {{ badge.text }}
                         </span>
                       </td>
+                      @if (exDetailMode === 'WEIGHT_REPS') {
                       <!-- Peso usado (1 línea, truncate) -->
                       <td
                         class="py-1.5 px-2 text-right font-bold text-stone-900 whitespace-nowrap truncate max-w-[120px]">
@@ -331,6 +337,11 @@
                       <td class="py-1.5 px-2 text-center font-bold text-stone-600 whitespace-nowrap truncate">
                         {{ s.rpe ? '@' + s.rpe : '-' }}
                       </td>
+                      } @else {
+                      <td class="py-1.5 px-2 text-left font-black text-stone-900 whitespace-nowrap">
+                        {{ formatTrackedSetSummary(exDetailMode, s) }}
+                      </td>
+                      }
                       <!-- Estado -->
                       <td class="py-1.5 px-2 text-center whitespace-nowrap">
                         @if (s.is_completed !== false) {
