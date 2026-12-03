@@ -1012,7 +1012,7 @@ export class IntakeService {
     notes?: string;
   }): Observable<FoodPhotoEstimationResult> {
     const buildRequest$: Observable<FormData> = source.file
-      ? from(compressImage(source.file, 1024, 0.8)).pipe(
+      ? from(compressImage(source.file, 768, 0.72)).pipe(
           map((blob) => {
             const formData = new FormData();
             formData.append('file', blob, source.file?.name || 'meal.jpg');

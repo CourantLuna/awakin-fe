@@ -2167,6 +2167,28 @@ export class IntakeUserComponent implements OnInit {
     this.resolvedCustomNutrition.set(null);
   }
 
+  private formatPhotoAnalysisError(err: any): string {
+    const serverDetail = typeof err?.error?.detail === 'string' ? err.error.detail.trim() : '';
+    if (serverDetail) {
+      return serverDetail;
+    }
+    const status = Number(err?.status ?? -1);
+    if (err?.name === 'TimeoutError' || status === 504 || status === 408) {
+      return 'El análisis con IA tardó demasiado en responder. Intenta de nuevo o registra usando Ingredientes.';
+    }
+    if (status === 0) {
+      return 'No se pudo conectar con el servicio de IA (tiempo agotado o conexión interrumpida). Intenta de nuevo o usa Ingredientes.';
+    }
+    if (status >= 500) {
+      return 'El servicio de análisis IA presentó un error temporal. Intenta nuevamente en unos segundos.';
+    }
+    const rawMsg = typeof err?.message === 'string' ? err.message : '';
+    if (rawMsg && !rawMsg.startsWith('Http failure response')) {
+      return rawMsg;
+    }
+    return 'No se pudo analizar la fotografía con IA. Intenta de nuevo o registra por Ingredientes.';
+  }
+
   triggerPhotoAnalysisIfNeeded(force: boolean = false) {
     const photoUrl = this.uploadedPhotoUrl();
     if (!photoUrl || !this.requiresCustomNutrition()) {
@@ -2206,11 +2228,8 @@ export class IntakeUserComponent implements OnInit {
           this.isAnalyzingPhoto.set(false);
         },
         error: (err) => {
-          const detail =
-            err?.error?.detail ||
-            err?.message ||
-            'No se pudo analizar la fotografía automáticamente.';
-          this.photoAnalysisError.set(String(detail));
+          const detail = this.formatPhotoAnalysisError(err);
+          this.photoAnalysisError.set(detail);
           this.photoEstimationResult.set(null);
           this.isAnalyzingPhoto.set(false);
         },
@@ -2300,12 +2319,9 @@ export class IntakeUserComponent implements OnInit {
           };
           this.resolvedCustomNutrition.set(resolvedCustom);
         } catch (aiErr: any) {
-          const detail =
-            aiErr?.error?.detail ||
-            aiErr?.message ||
-            'No se pudo analizar el plato con IA. Intenta de nuevo o agrega notas más claras.';
-          this.photoAnalysisError.set(String(detail));
-          this.registerError.set(String(detail));
+          const detail = this.formatPhotoAnalysisError(aiErr);
+          this.photoAnalysisError.set(detail);
+          this.registerError.set(detail);
           this.isAnalyzingPhoto.set(false);
           this.isSubmittingFood.set(false);
           return;
