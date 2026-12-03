@@ -152,7 +152,8 @@
           }
 
           <!-- 3. DESGLOSE EXACTO POR GRUPO MUSCULAR CON MINI BODY-MAP Y LEYENDA (2 COLUMNAS) -->
-          @if (getExactMuscleBreakdownWithColors(detail).length > 0) {
+          @let logMuscles = getExactMuscleBreakdownWithColors(detail);
+          @if (logMuscles.length > 0) {
           <div class="p-3.5 rounded-2xl bg-kin-primary/5 border border-kin-primary/20 space-y-3">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-1.5 text-xs font-black text-stone-900 uppercase tracking-tight">
@@ -171,13 +172,14 @@
               <div class="sm:col-span-5 flex items-center justify-center p-3 rounded-2xl shadow-2xs">
                 <div class="h-60 sm:h-72 w-full flex items-stretch justify-center">
                   <app-workout-mini-body-map variant="light" [showLabels]="true" [gender]="athleteGender()"
-                    [muscleBreakdown]="getExactMuscleBreakdownWithColors(detail)" />
+                    [muscleBreakdown]="logMuscles" />
                 </div>
               </div>
 
               <!-- Columna Derecha: Leyenda de series por músculo -->
               <div class="sm:col-span-7 flex flex-col gap-2">
-                @for (m of getExactMuscleBreakdownWithColors(detail); track m.muscle) {
+                @let visibleLogMuscles = showAllLogMuscles() ? logMuscles : logMuscles.slice(0, 3);
+                @for (m of visibleLogMuscles; track m.muscle) {
                 <div
                   class="flex items-center justify-between p-2.5 sm:p-3 px-3.5 rounded-2xl bg-white border border-kin-secondary/50 text-xs sm:text-sm font-bold text-stone-900 shadow-2xs">
                   <div class="flex items-center gap-2.5 min-w-0">
@@ -197,6 +199,13 @@
                     </strong>
                   </div>
                 </div>
+                }
+                @if (logMuscles.length > 3) {
+                <button type="button" (click)="showAllLogMuscles.set(!showAllLogMuscles())"
+                  class="w-full py-2 px-3 rounded-2xl border border-kin-primary/25 bg-white hover:bg-stone-50 text-xs font-black text-stone-600 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                  <span>{{ showAllLogMuscles() ? 'Ver menos' : 'Ver más (' + (logMuscles.length - 3) + ' más)' }}</span>
+                  <i class="pi text-[10px]" [ngClass]="showAllLogMuscles() ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
+                </button>
                 }
               </div>
             </div>

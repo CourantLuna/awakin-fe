@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, model, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DialogModule } from 'primeng/dialog';
 import {
@@ -52,6 +52,12 @@ export class WorkoutLogDetailModalComponent {
 
   // Inspección de ejercicio (Instrucciones + GIF)
   inspectedExercise = signal<WorkoutLogExercise | null>(null);
+  showAllLogMuscles = signal<boolean>(false);
+
+  private readonly resetLogMusclesOnChange = effect(() => {
+    this.log();
+    this.showAllLogMuscles.set(false);
+  });
 
   canManage = computed<boolean>(() => {
     const currentId = this.athleteService.currentAthlete()?.id;

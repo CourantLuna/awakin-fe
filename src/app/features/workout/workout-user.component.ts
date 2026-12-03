@@ -137,6 +137,7 @@ export class WorkoutUserComponent implements OnInit {
   isExerciseGalleryOpen = signal<boolean>(false);
   isWeeklyPlanDrawerOpen = signal<boolean>(false);
   showAllWeeklyPlanMuscles = signal<boolean>(false);
+  showAllRoutineDetailMuscles = signal<boolean>(false);
   isHistoryDrawerOpen = signal<boolean>(false);
   isCreateRoutineModalOpen = signal<boolean>(false);
   isCustomExForBuilderOpen = signal<boolean>(false);
@@ -894,6 +895,7 @@ export class WorkoutUserComponent implements OnInit {
   // =========================================================================
 
   openRoutineDetailModal(routine: WorkoutRoutine | null | undefined, dayNum?: number): void {
+    this.showAllRoutineDetailMuscles.set(false);
     if (!routine) return;
     const routineWithDay = dayNum && !routine.day_of_week
       ? { ...routine, day_of_week: dayNum }
