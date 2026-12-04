@@ -13,14 +13,23 @@
         <span class="truncate">@{{ athlete()?.username || routeIdentifier() }}</span>
       </div>
     </div>
-    <span
-      class="px-2.5 py-1 rounded-full border text-[9px] font-black uppercase tracking-wider shrink-0 inline-flex items-center gap-1"
-      [ngClass]="isProfilePrivateForViewer()
-        ? 'bg-amber-50 border-amber-200 text-amber-700'
-        : 'bg-stone-100 border-stone-200 text-stone-500'">
-      <i class="pi text-[9px]" [ngClass]="isProfilePrivateForViewer() ? 'pi-lock' : 'pi-globe'"></i>
-      <span>{{ isProfilePrivateForViewer() ? 'Perfil Privado' : 'Perfil Público' }}</span>
-    </span>
+    <div class="flex items-center gap-2 shrink-0">
+      <span
+        class="px-2.5 py-1 rounded-full border text-[9px] font-black uppercase tracking-wider shrink-0 inline-flex items-center gap-1"
+        [ngClass]="isProfilePrivateForViewer()
+          ? 'bg-amber-50 border-amber-200 text-amber-700'
+          : 'bg-stone-100 border-stone-200 text-stone-500'">
+        <i class="pi text-[9px]" [ngClass]="isProfilePrivateForViewer() ? 'pi-lock' : 'pi-globe'"></i>
+        <span>{{ isProfilePrivateForViewer() ? 'Perfil Privado' : 'Perfil Público' }}</span>
+      </span>
+      @if (!isViewerLoggedIn()) {
+      <a routerLink="/login"
+        class="h-8 px-3 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 shadow-xs transition-all">
+        <i class="pi pi-sign-in text-[10px]"></i>
+        <span>Entrar</span>
+      </a>
+      }
+    </div>
     } @else {
     <!-- Identificador de cuenta / Username bloqueado con credenciales -->
     <div
@@ -200,9 +209,9 @@
       @if (hasKin()) {
       <div class="flex flex-wrap items-center gap-2">
         @for (k of getKins(); track k.id) {
-        <div
-          class="inline-flex bg-stone-100 drop-shadow-xs items-center gap-2.5 px-3 py-1.5 rounded-xl shadow-xs transition-all border border-stone-200/70"
-          [style.borderColor]="k.primary_color || 'var(--kin-primary)'" [title]="k.team_name">
+        <div (click)="openPublicKinProfile(k.id)"
+          class="inline-flex bg-stone-100 hover:bg-stone-200/70 drop-shadow-xs items-center gap-2.5 px-3 py-1.5 rounded-xl shadow-xs transition-all border border-stone-200/70 cursor-pointer"
+          [style.borderColor]="k.primary_color || 'var(--kin-primary)'" [title]="'Ver perfil público de ' + k.team_name">
           <!-- Logo real de ESTE Kin -->
           <div class="relative shrink-0">
             <div
@@ -249,13 +258,15 @@
 
     <!-- PROTOCOLO ACTUAL (DINÁMICO DESDE SUPABASE) -->
     @if (currentProtocol(); as proto) {
-    <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border shadow-2xs transition-all"
-      [ngClass]="proto.colorClass">
-      <i [class]="proto.icon + ' text-xs'"></i>
-      <span class="text-[10px] font-black uppercase tracking-wider">
-        Protocolo: {{ proto.name }}
-      </span>
-    </div>
+      @if (proto.hasProtocol) {
+      <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border shadow-2xs transition-all"
+        [ngClass]="proto.colorClass">
+        <i [class]="proto.icon + ' text-xs'"></i>
+        <span class="text-[10px] font-black uppercase tracking-wider">
+          Protocolo: {{ proto.name }}
+        </span>
+      </div>
+      }
     }
   </div>
 

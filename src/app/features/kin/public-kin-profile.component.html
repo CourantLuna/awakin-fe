@@ -1,0 +1,233 @@
+<div class="min-h-screen bg-awakin-base pb-24 pt-6 px-4 max-w-2xl mx-auto">
+  <!-- BARRA SUPERIOR -->
+  <div class="flex items-center justify-between gap-2 mb-5">
+    <div class="flex items-center gap-2 min-w-0">
+      <button type="button" (click)="goBack()"
+        class="w-9 h-9 rounded-full bg-white border border-stone-200 hover:bg-stone-100 text-stone-800 flex items-center justify-center shadow-xs transition-all cursor-pointer active:scale-95 shrink-0"
+        title="Volver">
+        <i class="pi pi-arrow-left text-xs"></i>
+      </button>
+      <span
+        class="px-2.5 py-1 rounded-full bg-stone-100 border border-stone-200 text-stone-600 text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 shrink-0">
+        <i class="pi pi-globe text-[9px]"></i>
+        <span>Team / Kin Público</span>
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      @if (kin()) {
+      <button type="button" (click)="shareKin()"
+        class="h-9 px-3 rounded-full bg-white border border-stone-200 hover:bg-stone-100 text-stone-800 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95">
+        <i class="pi text-xs" [ngClass]="copiedLink() ? 'pi-check text-emerald-600' : 'pi-share-alt'"></i>
+        <span>{{ copiedLink() ? 'Enlace copiado' : 'Compartir' }}</span>
+      </button>
+      }
+      @if (!isLoggedIn()) {
+      <a routerLink="/login"
+        class="h-9 px-3.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-xs transition-all">
+        <i class="pi pi-sign-in text-[10px]"></i>
+        <span>Entrar</span>
+      </a>
+      }
+    </div>
+  </div>
+
+  @if (isLoading()) {
+  <div class="py-20 text-center space-y-3">
+    <i class="pi pi-spin pi-spinner text-2xl text-kin-primary"></i>
+    <p class="text-xs font-bold text-stone-400 uppercase tracking-widest">Cargando perfil del Kin...</p>
+  </div>
+  } @else if (error() || !kin()) {
+  <div class="bg-white rounded-3xl border border-stone-200 p-8 text-center shadow-xs space-y-3 mt-6">
+    <div class="w-14 h-14 mx-auto rounded-2xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400">
+      <i class="pi pi-users text-xl"></i>
+    </div>
+    <h2 class="text-sm font-black text-stone-900 uppercase tracking-wider">Team / Kin no disponible</h2>
+    <p class="text-xs text-stone-500 max-w-xs mx-auto">{{ error() || 'No pudimos encontrar este equipo.' }}</p>
+    <button type="button" (click)="goBack()"
+      class="mt-2 px-4 py-2 rounded-xl bg-stone-900 text-white text-xs font-black uppercase tracking-wider cursor-pointer">
+      Volver
+    </button>
+  </div>
+  } @else {
+  <!-- HERO / BRANDING DEL KIN -->
+  <div class="bg-white rounded-3xl border border-stone-200 shadow-xs overflow-hidden mb-5">
+    <div class="h-32 sm:h-40 w-full relative overflow-hidden"
+      [style.background]="'linear-gradient(135deg, ' + primaryColor() + ' 0%, ' + secondaryColor() + ' 100%)'">
+      @if (kin()!.header_image_url) {
+      <img [src]="kin()!.header_image_url!" [alt]="kin()!.team_name"
+        class="w-full h-full object-cover" />
+      <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-black/15 to-transparent"></div>
+      }
+    </div>
+
+    <div class="px-5 pb-5 -mt-10 relative">
+      <div class="flex items-end justify-between gap-3 mb-3">
+        @if (kin()!.team_logo_url) {
+        <img [src]="kin()!.team_logo_url!" [alt]="kin()!.team_name"
+          class="w-20 h-20 rounded-2xl object-contain bg-white border-4 border-white shadow-md p-1.5 shrink-0" />
+        } @else {
+        <div
+          class="w-20 h-20 rounded-2xl border-4 border-white shadow-md flex items-center justify-center font-black text-2xl text-white shrink-0"
+          [style.backgroundColor]="primaryColor()">
+          {{ kin()!.team_name.slice(0, 1).toUpperCase() }}
+        </div>
+        }
+
+        <div class="flex items-center gap-1.5 pb-1">
+          <span class="w-3.5 h-3.5 rounded-full border border-white shadow-2xs"
+            [style.backgroundColor]="primaryColor()" title="Color primario"></span>
+          <span class="w-3.5 h-3.5 rounded-full border border-white shadow-2xs"
+            [style.backgroundColor]="secondaryColor()" title="Color secundario"></span>
+        </div>
+      </div>
+
+      <h1 class="text-xl font-black text-stone-900 tracking-tight">{{ kin()!.team_name }}</h1>
+      @if (kin()!.head_coach_name) {
+      <p class="text-xs font-bold text-stone-500 mt-0.5">
+        Head Coach: <span class="text-stone-800">{{ kin()!.head_coach_name }}</span>
+      </p>
+      }
+      @if (kin()!.manifesto) {
+      <p class="text-xs text-stone-600 leading-relaxed mt-3 bg-stone-50 border border-stone-100 rounded-2xl p-3">
+        {{ kin()!.manifesto }}
+      </p>
+      }
+
+      <!-- STATS AGREGADAS -->
+      @if (stats(); as st) {
+      <div class="grid grid-cols-4 gap-2 mt-4 pt-4 border-t border-stone-100 text-center">
+        <div class="bg-stone-50 rounded-2xl py-2.5 px-1">
+          <p class="text-base font-black text-stone-900">{{ st.coaches_count }}</p>
+          <p class="text-[9px] font-bold uppercase tracking-wider text-stone-400">Coaches</p>
+        </div>
+        <div class="bg-stone-50 rounded-2xl py-2.5 px-1">
+          <p class="text-base font-black text-stone-900">{{ st.athletes_count }}</p>
+          <p class="text-[9px] font-bold uppercase tracking-wider text-stone-400">Atletas</p>
+        </div>
+        <div class="bg-stone-50 rounded-2xl py-2.5 px-1">
+          <p class="text-base font-black text-stone-900">{{ st.weekly_workouts }}</p>
+          <p class="text-[9px] font-bold uppercase tracking-wider text-stone-400">Entrenos 7d</p>
+        </div>
+        <div class="bg-stone-50 rounded-2xl py-2.5 px-1">
+          <p class="text-base font-black text-amber-600">{{ st.total_streak_days }}</p>
+          <p class="text-[9px] font-bold uppercase tracking-wider text-stone-400">Racha Total</p>
+        </div>
+      </div>
+      }
+    </div>
+  </div>
+
+  <!-- ENLACES PÚBLICOS DEL KIN -->
+  @if (kin()!.custom_links && kin()!.custom_links!.length > 0) {
+  <div class="bg-white rounded-3xl border border-stone-200 shadow-xs p-4 mb-5 space-y-2.5">
+    <h2 class="text-[11px] font-black uppercase tracking-widest text-stone-400">Enlaces del Team</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      @for (link of kin()!.custom_links!; track link.url) {
+      <a [href]="link.url" target="_blank" rel="noopener noreferrer"
+        class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-stone-50 hover:bg-stone-100 border border-stone-200/80 transition-colors">
+        <div class="min-w-0">
+          <p class="text-xs font-black text-stone-900 truncate">{{ link.label }}</p>
+          @if (link.description) {
+          <p class="text-[10px] text-stone-500 truncate">{{ link.description }}</p>
+          }
+        </div>
+        <i class="pi pi-external-link text-[10px] text-stone-400 shrink-0"></i>
+      </a>
+      }
+    </div>
+  </div>
+  }
+
+  <!-- COACHES / INSTRUCTORES -->
+  @if (coaches().length > 0) {
+  <div class="bg-white rounded-3xl border border-stone-200 shadow-xs p-4 mb-5 space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[11px] font-black uppercase tracking-widest text-stone-400">Coaches e Instructores</h2>
+      <span class="text-[10px] font-black text-stone-500">{{ coaches().length }}</span>
+    </div>
+    <div class="divide-y divide-stone-100">
+      @for (coach of coaches(); track coach.id) {
+      <div (click)="openAthleteProfile(coach)"
+        class="py-2.5 flex items-center justify-between gap-3 hover:bg-stone-50 rounded-xl px-1.5 transition-colors cursor-pointer">
+        <div class="flex items-center gap-3 min-w-0">
+          <img [src]="coach.profile_image_url || 'https://i.pravatar.cc/100?u=' + coach.id" [alt]="coach.full_name"
+            class="w-11 h-11 rounded-full object-cover border border-stone-200 shrink-0" />
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="text-xs font-black text-stone-900 truncate">{{ coach.full_name }}</span>
+              <span
+                class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0"
+                [ngClass]="coach.kin_role === 'head_coach'
+                  ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                  : 'bg-sky-50 text-sky-700 border border-sky-200'">
+                {{ roleLabel(coach.kin_role) }}
+              </span>
+            </div>
+            <p class="text-[10px] text-stone-400 font-semibold truncate">&#64;{{ coach.username }} · Nv. {{ coach.current_level }}</p>
+          </div>
+        </div>
+        <i class="pi pi-chevron-right text-[10px] text-stone-300 shrink-0"></i>
+      </div>
+      }
+    </div>
+  </div>
+  }
+
+  <!-- ATLETAS DEL KIN -->
+  <div class="bg-white rounded-3xl border border-stone-200 shadow-xs p-4 space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-[11px] font-black uppercase tracking-widest text-stone-400">Atletas del Team</h2>
+      <span class="text-[10px] font-black text-stone-500">{{ athletes().length }}</span>
+    </div>
+
+    @if (athletes().length > 0) {
+    <div class="divide-y divide-stone-100">
+      @for (ath of athletes(); track ath.id) {
+      <div (click)="openAthleteProfile(ath)"
+        class="py-2.5 flex items-center justify-between gap-3 hover:bg-stone-50 rounded-xl px-1.5 transition-colors cursor-pointer">
+        <div class="flex items-center gap-3 min-w-0">
+          <img [src]="ath.profile_image_url || 'https://i.pravatar.cc/100?u=' + ath.id" [alt]="ath.full_name"
+            class="w-10 h-10 rounded-full object-cover border border-stone-200 shrink-0" />
+          <div class="min-w-0">
+            <p class="text-xs font-black text-stone-900 truncate">{{ ath.full_name }}</p>
+            <p class="text-[10px] text-stone-400 font-semibold truncate">
+              &#64;{{ ath.username }} · Nv. {{ ath.current_level }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          @if (ath.streak_days > 0) {
+          <span
+            class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-black inline-flex items-center gap-1">
+            <i class="pi pi-bolt text-[9px]"></i>
+            <span>{{ ath.streak_days }}d</span>
+          </span>
+          }
+          <i class="pi pi-chevron-right text-[10px] text-stone-300"></i>
+        </div>
+      </div>
+      }
+    </div>
+    } @else {
+    <div class="py-6 text-center text-xs text-stone-400">
+      No hay atletas públicos visibles en este Team por ahora.
+    </div>
+    }
+  </div>
+
+  @if (!isLoggedIn()) {
+  <div class="mt-6 bg-stone-900 text-white rounded-3xl p-5 flex items-center justify-between gap-4 shadow-sm">
+    <div class="min-w-0">
+      <p class="text-xs font-black uppercase tracking-wider">Únete a Awakin</p>
+      <p class="text-[11px] text-stone-300 mt-0.5">Entrena, registra tus comidas y conecta con tu Kin.</p>
+    </div>
+    <a routerLink="/login"
+      class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-black uppercase tracking-wider shrink-0 transition-colors">
+      Iniciar sesión
+    </a>
+  </div>
+  }
+  }
+</div>

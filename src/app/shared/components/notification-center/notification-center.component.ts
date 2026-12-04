@@ -380,6 +380,8 @@ export class NotificationCenterComponent {
     switch (type) {
       case 'KIN_APPROVED':
         return 'pi-verified';
+      case 'NEW_FOLLOWER':
+        return 'pi-user-plus';
       case 'NUTRITION_PLAN_ASSIGNED':
       case 'NUTRITION_PROTOCOL_UPDATED':
       case 'MEAL_REMINDER':
@@ -410,6 +412,7 @@ export class NotificationCenterComponent {
         return 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400';
       case 'PROGRESS_REVIEWED':
       case 'WEEKLY_CHECKIN':
+      case 'NEW_FOLLOWER':
         return 'bg-sky-500/15 text-sky-600 dark:text-sky-400';
       case 'STREAK_SAVER':
         return 'bg-rose-500/15 text-rose-600 dark:text-rose-400';

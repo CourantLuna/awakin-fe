@@ -19,13 +19,13 @@
     </div>
   </div>
 
-  <!-- PANEL DE BÚSQUEDA GLOBAL DE PERFILES PÚBLICOS -->
+  <!-- PANEL DE BÚSQUEDA GLOBAL DE PERFILES PÚBLICOS Y TEAMS/KIN -->
   @if (isSearchOpen()) {
   <div class="bg-white rounded-3xl border border-stone-200 shadow-sm p-3.5 mb-4 space-y-3">
     <div class="relative flex items-center">
       <i class="pi pi-search text-xs text-stone-400 absolute left-3.5 pointer-events-none"></i>
       <input type="text" [ngModel]="searchQuery()" (ngModelChange)="onSearchInput($event)"
-        placeholder="Buscar atleta por nombre o @usuario..." autofocus
+        placeholder="Buscar atleta, @usuario o team/kin..." autofocus
         class="w-full bg-stone-50 border border-stone-200 rounded-2xl pl-9 pr-9 py-2.5 text-xs font-bold text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-kin-primary transition-colors" />
       @if (searchQuery()) {
       <button type="button" (click)="onSearchInput('')"
@@ -35,52 +35,139 @@
       }
     </div>
 
+    <div class="flex items-center gap-1.5">
+      <button type="button" (click)="searchFilter.set('all')"
+        class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+        [ngClass]="searchFilter() === 'all'
+          ? 'bg-stone-900 text-white'
+          : 'bg-stone-100 text-stone-500 hover:text-stone-800'">
+        Todos
+      </button>
+      <button type="button" (click)="searchFilter.set('kins')"
+        class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1"
+        [ngClass]="searchFilter() === 'kins'
+          ? 'bg-stone-900 text-white'
+          : 'bg-stone-100 text-stone-500 hover:text-stone-800'">
+        <i class="pi pi-users text-[9px]"></i>
+        <span>Teams / Kin ({{ kinSearchResults().length }})</span>
+      </button>
+      <button type="button" (click)="searchFilter.set('athletes')"
+        class="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer flex items-center gap-1"
+        [ngClass]="searchFilter() === 'athletes'
+          ? 'bg-stone-900 text-white'
+          : 'bg-stone-100 text-stone-500 hover:text-stone-800'">
+        <i class="pi pi-user text-[9px]"></i>
+        <span>Atletas ({{ searchResults().length }})</span>
+      </button>
+    </div>
+
     @if (isSearching()) {
     <div class="py-4 text-center text-xs text-stone-400 flex items-center justify-center gap-2">
       <i class="pi pi-spin pi-spinner text-xs text-kin-primary"></i>
-      <span>Buscando atletas...</span>
+      <span>Buscando en Awakin...</span>
     </div>
     } @else {
-    <div class="max-h-72 overflow-y-auto divide-y divide-stone-100">
-      @for (ath of searchResults(); track ath.id) {
-      <div (click)="openPublicProfile(ath.username || ath.id)"
-        class="py-2.5 px-1 flex items-center justify-between gap-2.5 hover:bg-stone-50 rounded-xl transition-colors cursor-pointer">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <img [src]="ath.profile_image_url || 'https://i.pravatar.cc/100?u=' + ath.id" [alt]="ath.full_name"
-            class="w-10 h-10 rounded-full object-cover border border-stone-200 shrink-0" />
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <span class="text-xs font-black text-stone-900 truncate">{{ ath.full_name }}</span>
-              @if (ath.id === currentAthleteId()) {
-              <span class="text-[9px] font-black uppercase text-kin-primary">(Tú)</span>
+    <div class="max-h-80 overflow-y-auto space-y-3">
+      @if ((searchFilter() === 'all' || searchFilter() === 'kins') && kinSearchResults().length > 0) {
+      <div>
+        @if (searchFilter() === 'all') {
+        <p class="text-[10px] font-black uppercase tracking-widest text-stone-400 px-1 mb-1">Teams / Kin</p>
+        }
+        <div class="divide-y divide-stone-100">
+          @for (kin of kinSearchResults(); track kin.id) {
+          <div (click)="openPublicKinProfile(kin.id)"
+            class="py-2.5 px-1 flex items-center justify-between gap-2.5 hover:bg-stone-50 rounded-xl transition-colors cursor-pointer">
+            <div class="flex items-center gap-2.5 min-w-0">
+              @if (kin.team_logo_url) {
+              <img [src]="kin.team_logo_url" [alt]="kin.team_name"
+                class="w-10 h-10 rounded-xl object-contain bg-white border border-stone-200 p-1 shrink-0" />
+              } @else {
+              <div
+                class="w-10 h-10 rounded-xl border border-stone-200 flex items-center justify-center font-black text-sm text-white shrink-0"
+                [style.backgroundColor]="kin.primary_color || '#FE970A'">
+                {{ kin.team_name.slice(0, 1).toUpperCase() }}
+              </div>
               }
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-black text-stone-900 truncate">{{ kin.team_name }}</span>
+                  <span
+                    class="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-[9px] font-black uppercase shrink-0">
+                    Kin
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] text-stone-400 font-semibold truncate">
+                  @if (kin.head_coach_name) {
+                  <span class="truncate">Coach: {{ kin.head_coach_name }}</span>
+                  <span>·</span>
+                  }
+                  <span>{{ kin.athletes_count }} atletas</span>
+                  @if (kin.coaches_count > 0) {
+                  <span>·</span>
+                  <span>{{ kin.coaches_count }} {{ kin.coaches_count === 1 ? 'coach' : 'coaches' }}</span>
+                  }
+                </div>
+              </div>
             </div>
-            <div class="flex items-center gap-1.5 text-[10px] text-stone-400 font-semibold truncate">
-              <span>&#64;{{ ath.username }}</span>
-              @if (ath.kin_name) {
-              <span>·</span>
-              <span class="text-kin-primary font-bold truncate">{{ ath.kin_name }}</span>
-              }
-            </div>
+            <i class="pi pi-chevron-right text-[10px] text-stone-300 shrink-0"></i>
           </div>
-        </div>
-
-        <div class="flex items-center gap-1.5 shrink-0">
-          @if (ath.id !== currentAthleteId()) {
-          <button type="button" (click)="toggleFollowFromSearch(ath, $event)" [disabled]="togglingFollowId() === ath.id"
-            class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
-            [ngClass]="ath.is_following
-              ? 'bg-stone-100 text-stone-700 border border-stone-200 hover:bg-stone-200'
-              : 'bg-kin-primary text-white shadow-2xs hover:opacity-95'">
-            {{ ath.is_following ? 'Siguiendo' : 'Seguir' }}
-          </button>
           }
-          <i class="pi pi-chevron-right text-[10px] text-stone-300"></i>
         </div>
       </div>
-      } @empty {
+      }
+
+      @if ((searchFilter() === 'all' || searchFilter() === 'athletes') && searchResults().length > 0) {
+      <div>
+        @if (searchFilter() === 'all') {
+        <p class="text-[10px] font-black uppercase tracking-widest text-stone-400 px-1 mb-1">Atletas</p>
+        }
+        <div class="divide-y divide-stone-100">
+          @for (ath of searchResults(); track ath.id) {
+          <div (click)="openPublicProfile(ath.username || ath.id)"
+            class="py-2.5 px-1 flex items-center justify-between gap-2.5 hover:bg-stone-50 rounded-xl transition-colors cursor-pointer">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <img [src]="ath.profile_image_url || 'https://i.pravatar.cc/100?u=' + ath.id" [alt]="ath.full_name"
+                class="w-10 h-10 rounded-full object-cover border border-stone-200 shrink-0" />
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-black text-stone-900 truncate">{{ ath.full_name }}</span>
+                  @if (ath.id === currentAthleteId()) {
+                  <span class="text-[9px] font-black uppercase text-kin-primary">(Tú)</span>
+                  }
+                </div>
+                <div class="flex items-center gap-1.5 text-[10px] text-stone-400 font-semibold truncate">
+                  <span>&#64;{{ ath.username }}</span>
+                  @if (ath.kin_name) {
+                  <span>·</span>
+                  <span class="text-kin-primary font-bold truncate">{{ ath.kin_name }}</span>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              @if (ath.id !== currentAthleteId()) {
+              <button type="button" (click)="toggleFollowFromSearch(ath, $event)" [disabled]="togglingFollowId() === ath.id"
+                class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+                [ngClass]="ath.is_following
+                  ? 'bg-stone-100 text-stone-700 border border-stone-200 hover:bg-stone-200'
+                  : 'bg-kin-primary text-white shadow-2xs hover:opacity-95'">
+                {{ ath.is_following ? 'Siguiendo' : 'Seguir' }}
+              </button>
+              }
+              <i class="pi pi-chevron-right text-[10px] text-stone-300"></i>
+            </div>
+          </div>
+          }
+        </div>
+      </div>
+      }
+
+      @if ((searchFilter() === 'all' && kinSearchResults().length === 0 && searchResults().length === 0) ||
+           (searchFilter() === 'kins' && kinSearchResults().length === 0) ||
+           (searchFilter() === 'athletes' && searchResults().length === 0)) {
       <div class="py-6 text-center text-xs text-stone-400">
-        No se encontraron perfiles con "{{ searchQuery() }}"
+        No se encontraron resultados con "{{ searchQuery() }}"
       </div>
       }
     </div>

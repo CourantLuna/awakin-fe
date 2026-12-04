@@ -159,10 +159,13 @@ export class AuthService {
    */
   private async syncSessionFromSupabase(session: Session): Promise<void> {
     if (this.isLoggingOut) return;
-    const prevActive = this.#sessionState()?.avatar?.id === session.user.id ? this.#isActiveAccount() : false;
+    const sameUser = this.#sessionState()?.avatar?.id === session.user.id;
+    const prevActive = sameUser ? this.#isActiveAccount() : false;
+    const prevOnboarding = sameUser ? this.#hasCompletedOnboarding() : true;
     const sessionData: AthleteSession = {
       token: session.access_token,
       isActive: prevActive,
+      hasCompletedOnboarding: prevOnboarding,
       avatar: {
         id: session.user.id,
         email: session.user.email || '',
@@ -248,7 +251,22 @@ export class AuthService {
       return { exists: false, is_active: false, pending_request: null };
     }
 
+    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (isOffline && sess.isActive === true) {
+      const cachedOnboarding = sess.hasCompletedOnboarding !== false;
+      this.#isActiveAccount.set(true);
+      this.#hasCompletedOnboarding.set(cachedOnboarding);
+      return {
+        exists: true,
+        is_active: true,
+        has_completed_onboarding: cachedOnboarding,
+        athlete_id: sess.avatar.id,
+        pending_request: null,
+      };
+    }
+
     let statusRes: AccessStatusResponse = { exists: false, is_active: false, pending_request: null };
+    let fetchedFromServer = false;
 
     try {
       const params: Record<string, string> = {};
@@ -257,15 +275,19 @@ export class AuthService {
       statusRes = await firstValueFrom(
         this.http.get<AccessStatusResponse>(`${this.KIN_URL}/access-status`, { params }).pipe(timeout(6000))
       );
+      fetchedFromServer = true;
     } catch {
       // Fallback directo a Supabase si el backend no responde
       try {
-        const { data } = await this.supabase
+        const { data, error } = await this.supabase
           .from('athletes')
           .select('id, is_active, kin_id, roles, has_completed_onboarding')
           .or(`id.eq.${sess.avatar.id},email.eq.${sess.avatar.email}`)
           .limit(1)
           .maybeSingle();
+        if (!error) {
+          fetchedFromServer = true;
+        }
         if (data) {
           const roles = Array.isArray(data.roles)
             ? data.roles.map((r: any) => String(r).toUpperCase().trim())
@@ -283,8 +305,22 @@ export class AuthService {
           };
         }
       } catch {
-        statusRes = { exists: false, is_active: false, has_completed_onboarding: false, pending_request: null };
+        fetchedFromServer = false;
       }
+    }
+
+    // Si no hubo conexión ni respuesta del servidor, preservar el estado local cacheado
+    if (!fetchedFromServer && sess.isActive === true) {
+      const cachedOnboarding = sess.hasCompletedOnboarding !== false;
+      this.#isActiveAccount.set(true);
+      this.#hasCompletedOnboarding.set(cachedOnboarding);
+      return {
+        exists: true,
+        is_active: true,
+        has_completed_onboarding: cachedOnboarding,
+        athlete_id: sess.avatar.id,
+        pending_request: null,
+      };
     }
 
     const isActive = statusRes.is_active === true;
