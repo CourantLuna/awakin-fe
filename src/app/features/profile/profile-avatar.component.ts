@@ -6,6 +6,7 @@ import { Subscription, firstValueFrom } from 'rxjs';
 import { PrimeNGModule } from '../../shared/prime-ng.module';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
+import { PushNotificationService } from '../../core/services/push-notification.service';
 import { AppDialogService } from '../../core/services/app-dialog.service';
 import { supabaseClient } from '../../core/services/supabase.service';
 import {
@@ -68,6 +69,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   public athleteService = inject(AthleteService);
   public workoutService = inject(WorkoutSupabaseService);
   public themeService = inject(ThemeService);
+  public pushService = inject(PushNotificationService);
   private dialog = inject(AppDialogService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);

@@ -15,6 +15,8 @@ import { WorkoutStoryAutoPublisherComponent } from './features/workout/component
 import { FoodStoryAutoPublisherComponent } from './features/intake/components/food-story-auto-publisher/food-story-auto-publisher.component';
 import { GlobalDialogComponent } from './shared/components/global-dialog/global-dialog.component';
 import { ActiveWorkoutSessionService } from './features/workout/services/active-workout-session.service';
+import { PushNotificationService } from './core/services/push-notification.service';
+import { NotificationCenterComponent } from './shared/components/notification-center/notification-center.component';
 
 // ¡OJO! Hemos borrado la importación de IntakeUserComponent porque ahora es Lazy Loaded
 
@@ -22,7 +24,7 @@ import { ActiveWorkoutSessionService } from './features/workout/services/active-
   selector: 'app-root',
   standalone: true,
   // Ya no declaramos IntakeUserComponent en los imports
-  imports: [CommonModule, RouterOutlet, PrimeNGModule, NavigationComponent, WorkoutSessionDrawerComponent, WorkoutStoryAutoPublisherComponent, FoodStoryAutoPublisherComponent, GlobalDialogComponent],
+  imports: [CommonModule, RouterOutlet, PrimeNGModule, NavigationComponent, WorkoutSessionDrawerComponent, WorkoutStoryAutoPublisherComponent, FoodStoryAutoPublisherComponent, GlobalDialogComponent, NotificationCenterComponent],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -39,6 +41,7 @@ export class App {
   public readonly networkStatus = inject(NetworkStatusService);
   public readonly workoutSupabase = inject(WorkoutSupabaseService);
   public readonly activeSession = inject(ActiveWorkoutSessionService);
+  public readonly pushService = inject(PushNotificationService);
 
   constructor() {
     installGlobalAvatarFallback();
@@ -46,6 +49,9 @@ export class App {
       const loggedIn = this.isLoggedIn();
       const kinId = this.themeService.activeKin()?.id;
       const online = this.networkStatus.isOnline();
+      if (loggedIn && online) {
+        void this.pushService.initForCurrentAthlete();
+      }
       if (loggedIn && kinId && online) {
         this.kinService.loadEvents(kinId);
       }
