@@ -1,4 +1,4 @@
-import { Component, model, signal, computed, inject, input, output, OnInit, OnDestroy, effect } from '@angular/core';
+import { Component, model, signal, computed, inject, input, output, OnInit, OnDestroy, effect, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -91,29 +91,36 @@ export class ExerciseGalleryDrawerComponent implements OnInit, OnDestroy {
     });
 
     // Si se abre el drawer por primera vez o con un músculo objetivo inicial (modo reemplazo)
+    // Usar untracked para que editar/quitar filtros o buscar texto NO vuelva a reaplicar el filtro inicial
+    let wasOpen = false;
     effect(() => {
       const open = this.isOpen();
       const targetMuscle = this.initialTargetMuscle();
-      if (open) {
-        if (this.equipmentList().length <= 1 && !this.isLoadingEquipment()) {
-          this.fetchEquipmentCatalog();
+      untracked(() => {
+        if (open) {
+          if (this.equipmentList().length <= 1 && !this.isLoadingEquipment()) {
+            this.fetchEquipmentCatalog();
+          }
+          if (!wasOpen) {
+            if (targetMuscle) {
+              const resolved = this.resolveMuscleRegionFromTarget(targetMuscle);
+              this.searchQuery.set('');
+              this.selectedEquipments.set([]);
+              this.selectedExercises.set([]);
+              this.selectedMuscles.set(resolved ? [resolved] : []);
+              this.activeView.set('list');
+              this.fetchExercises(1, false);
+            } else if (!this.hasInitialLoaded() && !this.isLoading()) {
+              this.fetchExercises();
+            }
+          }
+          this.attachScrollListener();
+        } else {
+          this.detachScrollListener();
+          this.showScrollTop.set(false);
         }
-        if (targetMuscle) {
-          const resolved = this.resolveMuscleRegionFromTarget(targetMuscle);
-          this.searchQuery.set('');
-          this.selectedEquipments.set([]);
-          this.selectedExercises.set([]);
-          this.selectedMuscles.set(resolved ? [resolved] : []);
-          this.activeView.set('list');
-          this.fetchExercises(1, false);
-        } else if (!this.hasInitialLoaded() && !this.isLoading()) {
-          this.fetchExercises();
-        }
-        this.attachScrollListener();
-      } else {
-        this.detachScrollListener();
-        this.showScrollTop.set(false);
-      }
+        wasOpen = open;
+      });
     });
   }
 
