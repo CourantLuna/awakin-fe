@@ -37,7 +37,7 @@ export class ProtocolMatrixDrawer {
   weeklyTemplates = model<WeeklyTemplate[]>([]);
 
   availableMenus = input<MenuPlan[]>([]);
-  onOpenShoppingList = output<DishItem | void>();
+  onOpenShoppingList = output<DishItem | { weeklyPlanId: string } | void>();
   onSavePlan = output<WeeklyTemplate[]>();
 
   isSaving = signal<boolean>(false);
@@ -295,6 +295,23 @@ export class ProtocolMatrixDrawer {
   handleOpenShoppingListForDish(dish: DishItem) {
     this.closeRecipePreview();
     this.onOpenShoppingList.emit(dish);
+  }
+
+  openActivePlanShoppingList() {
+    const plans = this.weeklyTemplates();
+    if (!plans || plans.length === 0) {
+      this.onOpenShoppingList.emit();
+      return;
+    }
+    const expandedId = this.expandedPlanIds()[0];
+    const activeId = this.activeTemplateId();
+    const target =
+      (expandedId ? plans.find((p) => p.id === expandedId) : undefined) ||
+      plans.find((p) => this.isPlanRunningThisWeek(p)) ||
+      (activeId ? plans.find((p) => p.id === activeId) : undefined) ||
+      plans.find((p) => p.isActive) ||
+      plans[0];
+    this.onOpenShoppingList.emit(target ? { weeklyPlanId: target.id } : undefined);
   }
 
   getDishesForMeal(menu: MenuPlan | null, mealType: string): DishItem[] {

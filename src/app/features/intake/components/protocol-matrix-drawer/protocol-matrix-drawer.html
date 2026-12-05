@@ -12,7 +12,7 @@
       <p class="text-xs text-stone-500 font-medium">Diseña tus planes semanales</p>
     </div>
     <div class="flex gap-2">
-      <button (click)="onOpenShoppingList.emit()"
+      <button (click)="openActivePlanShoppingList()"
         class="h-8 px-3 bg-awakin-sun/10 text-awakin-sun rounded-full flex items-center justify-center font-bold text-[10px] tracking-wider hover:bg-awakin-sun/20 transition-colors">
         <i class="pi pi-shopping-cart mr-1"></i> LISTA
       </button>
@@ -444,7 +444,7 @@
 
   <ng-template #footer>
     <div class="flex items-stretch gap-2 w-full">
-      <p-button (onClick)="onOpenShoppingList.emit()" class="w-full"
+      <p-button (onClick)="openActivePlanShoppingList()" class="w-full"
         styleClass="!w-full !h-full !rounded-2xl !py-4 !bg-kin-primary !border-kin-primary !text-white !font-bold !tracking-widest !shadow-lg !gap-2"
         ariaLabel="Lista de compras">
         <i class="pi pi-shopping-bag"></i>

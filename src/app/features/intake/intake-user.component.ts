@@ -916,21 +916,20 @@ export class IntakeUserComponent implements OnInit {
 
   manualSelections = signal<ManualMenuSelection[]>([]);
   selectedDishForShoppingList = signal<DishItem | null>(null);
+  selectedWeeklyPlanIdForShoppingList = signal<string | null>(null);
 
-  // Este método abre el Drawer de Compras Inteligente (para semana, menús o receta específica)
-  openShoppingListModal(dish?: DishItem | void) {
-    if (dish && typeof dish === 'object' && 'id' in dish) {
-      this.selectedDishForShoppingList.set({ ...dish });
+  // Este método abre el Drawer de Compras Inteligente (por plan semanal o receta específica)
+  openShoppingListModal(payload?: DishItem | { weeklyPlanId: string } | void) {
+    if (payload && typeof payload === 'object' && 'weeklyPlanId' in payload) {
+      this.selectedDishForShoppingList.set(null);
+      this.selectedWeeklyPlanIdForShoppingList.set(payload.weeklyPlanId || null);
+    } else if (payload && typeof payload === 'object' && 'id' in payload) {
+      this.selectedWeeklyPlanIdForShoppingList.set(null);
+      this.selectedDishForShoppingList.set({ ...payload });
     } else {
       this.selectedDishForShoppingList.set(null);
+      this.selectedWeeklyPlanIdForShoppingList.set(null);
     }
-
-    const initial = this.availableMenus().map((m) => ({
-      menuId: m.id,
-      selected: false,
-      quantity: 1,
-    }));
-    this.manualSelections.set(initial);
 
     this.isShoppingListModalOpen.set(true);
   }

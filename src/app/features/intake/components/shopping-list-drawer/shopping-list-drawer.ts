@@ -5,7 +5,6 @@ import { PrimeNGModule } from '../../../../shared/prime-ng.module';
 import {
   MenuPlan,
   WeeklyTemplate,
-  ManualMenuSelection,
   DishItem,
 } from '../../models/intake.models';
 import {
@@ -13,7 +12,6 @@ import {
   ShoppingListResult,
   WeeklyPlanSelectionInput,
   generateShoppingListFromWeeklyPlans,
-  generateShoppingListFromMenus,
   generateShoppingListFromDish,
   formatShoppingListAsText,
   generateShoppingListPdf,
@@ -39,18 +37,16 @@ export class ShoppingListDrawer {
   availableMenus = input<MenuPlan[]>([]);
   weekAssignments = input<WeeklyTemplate[]>([]);
   initialDish = input<DishItem | null>(null);
+  initialWeeklyPlanId = input<string | null>(null);
 
   // Estados de Vista
   currentStep = signal<'configure' | 'result'>('configure');
-  selectedMode = signal<'semanal' | 'manual' | 'receta'>('semanal');
+  selectedMode = signal<'semanal' | 'receta'>('semanal');
 
   // Estado para Selección Semanal
   weeklyPlanSelections = signal<WeeklyPlanSelection[]>([
     { rowId: 'row-init', templateId: null, quantity: 1 },
   ]);
-
-  // Estado para Selección Manual
-  manualSelections = signal<ManualMenuSelection[]>([]);
 
   // Estado para Selección por Receta
   selectedDish = signal<DishItem | null>(null);
@@ -62,43 +58,6 @@ export class ShoppingListDrawer {
   searchQuery = signal<string>('');
   copyFeedback = signal<string | null>(null);
   isGeneratingPdf = signal<boolean>(false);
-
-  // Catálogo de menús estrictamente filtrado:
-  // Solo los creados por el usuario logueado O asignados por el instructor en sus planes semanales
-  filteredMenus = computed<MenuPlan[]>(() => {
-    const athleteId = this.athleteId();
-    const allMenus = this.availableMenus();
-    const plans = this.weekAssignments();
-
-    // 1. Recopilar todos los IDs de menú asignados en los planes semanales del atleta
-    const assignedMenuIds = new Set<string>();
-    for (const plan of plans) {
-      if (plan.assignments) {
-        for (const asg of plan.assignments) {
-          if (asg.menuId) assignedMenuIds.add(String(asg.menuId));
-          if (asg.menu?.id) assignedMenuIds.add(String(asg.menu.id));
-        }
-      }
-    }
-
-    // 2. Filtrar únicamente los asignados O creados por el usuario logueado
-    return allMenus.filter((m) => {
-      const isAssigned = assignedMenuIds.has(String(m.id));
-      const isCreatedByAthlete = Boolean(
-        athleteId && (
-          String(m.createdBy) === String(athleteId) ||
-          String(m.athleteId) === String(athleteId)
-        )
-      );
-      return isAssigned || isCreatedByAthlete;
-    });
-  });
-
-  isMenuFromCoach(menu: MenuPlan): boolean {
-    const athleteId = this.athleteId();
-    if (!athleteId) return false;
-    return !(String(menu.createdBy) === String(athleteId) || String(menu.athleteId) === String(athleteId));
-  }
 
   canShare = computed(() => {
     if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
@@ -112,9 +71,6 @@ export class ShoppingListDrawer {
     if (this.selectedMode() === 'semanal') {
       return this.weeklyPlanSelections().some((s) => s.templateId !== null && s.quantity > 0);
     }
-    if (this.selectedMode() === 'manual') {
-      return this.manualSelections().some((s) => s.selected && s.quantity > 0);
-    }
     if (this.selectedMode() === 'receta') {
       return !!this.selectedDish() && this.dishPortions() > 0;
     }
@@ -122,21 +78,6 @@ export class ShoppingListDrawer {
   });
 
   constructor() {
-    // Sincronizar menús disponibles en selección manual usando filteredMenus
-    effect(() => {
-      const menus = this.filteredMenus();
-      const currentMap = new Map(untracked(() => this.manualSelections()).map((s) => [s.menuId, s]));
-      const synced = menus.map((m) => {
-        const existing = currentMap.get(m.id);
-        return {
-          menuId: m.id,
-          selected: existing ? existing.selected : false,
-          quantity: existing ? existing.quantity : 1,
-        };
-      });
-      this.manualSelections.set(synced);
-    });
-
     // Preseleccionar el plan semanal activo o primero si existe
     effect(() => {
       const plans = this.weekAssignments();
@@ -149,14 +90,20 @@ export class ShoppingListDrawer {
       }
     });
 
-    // Reaccionar si se pasa initialDish o se abre el drawer
+    // Reaccionar si se pasa initialDish o initialWeeklyPlanId al abrir el drawer
     effect(() => {
       const open = this.isOpen();
       const d = this.initialDish();
+      const planId = this.initialWeeklyPlanId();
       if (open && d) {
         this.selectedDish.set(d);
         this.selectedMode.set('receta');
         this.generateFromSingleDish(d, this.dishPortions());
+      } else if (open && planId) {
+        this.selectedDish.set(null);
+        this.selectedMode.set('semanal');
+        this.weeklyPlanSelections.set([{ rowId: 'row-init', templateId: planId, quantity: 1 }]);
+        this.generateFromWeekly();
       } else if (!d) {
         this.selectedDish.set(null);
         if (this.selectedMode() === 'receta') {
@@ -185,8 +132,8 @@ export class ShoppingListDrawer {
     if (value) {
       const rawValue = Array.isArray(value) ? value[0] : value;
       const mode = String(rawValue);
-      if (mode === 'semanal' || mode === 'manual' || mode === 'receta') {
-        this.selectedMode.set(mode as any);
+      if (mode === 'semanal' || mode === 'receta') {
+        this.selectedMode.set(mode);
       }
     }
   }
@@ -225,39 +172,11 @@ export class ShoppingListDrawer {
   }
 
   // ==========================================
-  // SELECCIÓN MANUAL DE MENÚS
-  // ==========================================
-  getManualSelection(menuId: string): ManualMenuSelection | undefined {
-    return this.manualSelections().find((s) => s.menuId === menuId);
-  }
-
-  toggleManualSelection(menuId: string) {
-    this.manualSelections.update((sels) =>
-      sels.map((s) => (s.menuId === menuId ? { ...s, selected: !s.selected } : s))
-    );
-  }
-
-  updateManualQuantity(menuId: string, delta: number, event: Event) {
-    event.stopPropagation();
-    this.manualSelections.update((sels) =>
-      sels.map((s) => {
-        if (s.menuId === menuId) {
-          const newQuantity = Math.max(1, s.quantity + delta);
-          return { ...s, quantity: newQuantity, selected: true };
-        }
-        return s;
-      })
-    );
-  }
-
-  // ==========================================
   // GENERACIÓN DE LISTAS
   // ==========================================
   generateList() {
     if (this.selectedMode() === 'semanal') {
       this.generateFromWeekly();
-    } else if (this.selectedMode() === 'manual') {
-      this.generateFromManual();
     } else if (this.selectedMode() === 'receta' && this.selectedDish()) {
       this.generateFromSingleDish(this.selectedDish()!, this.dishPortions());
     }
@@ -272,18 +191,6 @@ export class ShoppingListDrawer {
       validSelections as WeeklyPlanSelectionInput[],
       this.availableMenus()
     );
-
-    this.activeResult.set(result);
-    this.selectedCategoryFilter.set('TODOS');
-    this.searchQuery.set('');
-    this.currentStep.set('result');
-  }
-
-  generateFromManual() {
-    const selected = this.manualSelections().filter((s) => s.selected && s.quantity > 0);
-    if (selected.length === 0) return;
-
-    const result = generateShoppingListFromMenus(selected, this.filteredMenus());
 
     this.activeResult.set(result);
     this.selectedCategoryFilter.set('TODOS');
