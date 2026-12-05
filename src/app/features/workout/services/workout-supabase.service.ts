@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { supabaseClient } from '../../../core/services/supabase.service';
 import { compressImage } from '../../../core/helpers/image-compressor.helper';
 import { environment } from '../../../../environments/environment';
@@ -96,6 +96,7 @@ export class WorkoutSupabaseService {
   private readonly exerciseApi = inject(ExerciseApiService);
   private readonly supabase = supabaseClient;
   private readonly exerciseCache = new Map<string, ExerciseDetail>();
+  private readonly inFlightExerciseRequests = new Map<string, Promise<ExerciseDetail | null>>();
 
   // Estado reactivo del módulo Workout
   public activePlan = signal<WorkoutPlan | null>(null);
@@ -387,20 +388,18 @@ export class WorkoutSupabaseService {
 
       const routinesList = Array.from(planRoutinesMap.values());
 
-      // 3. Resolver detalles reales desde Exercise API para todos los exercise_api_id
-      await this.hydrateRoutinesWithApiDetails(routinesList);
-
-      // Recalcular metadata derivada (músculos foco, duración estimada) tras hidratar API
+      // Calcular metadata derivada y publicar de inmediato sin bloquear la UI esperando el API de ejercicios
       routinesList.forEach((r) => this.computeRoutineDerivedMeta(r));
-
       this.activePlan.set(loadedPlan);
       this.allRoutines.set(routinesList);
 
-      // 4. Cargar historial de entrenamientos (workout_logs)
-      await this.loadWorkoutLogs(athleteId);
+      // 4. Cargar historial de entrenamientos (workout_logs) sin bloquear por enriquecimiento de medios
+      await this.loadWorkoutLogs(athleteId, true);
       this.lastLoadedAthleteId.set(athleteId);
       this.saveToCache(athleteId);
-      void this.prefetchRoutineMedia(routinesList, loadedPlan);
+
+      // 3b. Hidratar detalles/GIFs desde Exercise API en segundo plano (con timeout corto)
+      void this.hydrateInBackground(athleteId, routinesList, loadedPlan);
     } catch (err) {
       console.error('Error cargando datos de entrenamiento:', err);
     } finally {
@@ -408,7 +407,31 @@ export class WorkoutSupabaseService {
     }
   }
 
-  public async loadWorkoutLogs(athleteId: string): Promise<void> {
+  private async hydrateInBackground(
+    athleteId: string,
+    routinesList: WorkoutRoutine[],
+    loadedPlan: WorkoutPlan | null
+  ): Promise<void> {
+    try {
+      await this.hydrateRoutinesWithApiDetails(routinesList);
+      routinesList.forEach((r) => this.computeRoutineDerivedMeta(r));
+      this.allRoutines.set([...routinesList]);
+      if (loadedPlan) {
+        this.activePlan.set({ ...loadedPlan });
+      }
+      const logs = this.workoutLogs();
+      if (logs.length > 0) {
+        await this.enrichWorkoutLogsMedia(logs);
+        this.workoutLogs.set([...logs]);
+      }
+      this.saveToCache(athleteId);
+      void this.prefetchRoutineMedia(routinesList, loadedPlan);
+    } catch (err) {
+      console.warn('Hidratación en segundo plano de Exercise API omitida:', err);
+    }
+  }
+
+  public async loadWorkoutLogs(athleteId: string, skipMediaEnrich = false): Promise<void> {
     if (!athleteId) return;
     try {
       const { data, error } = await this.supabase
@@ -441,9 +464,11 @@ export class WorkoutSupabaseService {
           .sort((a: any, b: any) => a.sort_order - b.sort_order)
       }));
 
-      await this.enrichWorkoutLogsMedia(normalized);
-
       this.workoutLogs.set(normalized);
+      if (!skipMediaEnrich) {
+        await this.enrichWorkoutLogsMedia(normalized);
+        this.workoutLogs.set([...normalized]);
+      }
     } catch (e) {
       console.warn('Error en loadWorkoutLogs:', e);
     }
@@ -958,16 +983,29 @@ export class WorkoutSupabaseService {
     if (this.exerciseCache.has(apiId)) {
       return this.exerciseCache.get(apiId)!;
     }
-    try {
-      const res = await firstValueFrom(this.exerciseApi.getExerciseDetail(apiId));
-      if (res?.data) {
-        this.exerciseCache.set(apiId, res.data);
-        return res.data;
-      }
-    } catch (e) {
-      console.warn(`No se pudo cargar ejercicio ${apiId} del API:`, e);
+    if (this.inFlightExerciseRequests.has(apiId)) {
+      return this.inFlightExerciseRequests.get(apiId)!;
     }
-    return null;
+
+    const reqPromise = (async (): Promise<ExerciseDetail | null> => {
+      try {
+        const res = await firstValueFrom(
+          this.exerciseApi.getExerciseDetail(apiId).pipe(timeout(4500))
+        );
+        if (res?.data) {
+          this.exerciseCache.set(apiId, res.data);
+          return res.data;
+        }
+      } catch (e) {
+        console.warn(`No se pudo cargar ejercicio ${apiId} del API:`, e);
+      } finally {
+        this.inFlightExerciseRequests.delete(apiId);
+      }
+      return null;
+    })();
+
+    this.inFlightExerciseRequests.set(apiId, reqPromise);
+    return reqPromise;
   }
 
   private normalizeRoutine(raw: any, dayOfWeek: number | null): WorkoutRoutine {

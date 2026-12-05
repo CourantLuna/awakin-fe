@@ -437,6 +437,96 @@ export class ActiveWorkoutSessionService {
     this.addExercise(ex);
   }
 
+  public async replaceExerciseWithLibrary(exIndex: number, summary: ExerciseSummary): Promise<void> {
+    const currentList = this.sessionExercises();
+    const oldEx = currentList[exIndex];
+    if (!oldEx) return;
+
+    const detail = await this.workoutService.getCachedExerciseDetail(summary.id);
+    const resolvedName = detail?.name || summary.name;
+    const resolvedTarget = detail?.target || summary.target;
+    const resolvedEquip = detail?.equipment || summary.equipment;
+    const newTrackingType = inferTrackingType(resolvedName, resolvedTarget, resolvedEquip);
+    const oldTrackingType = oldEx.tracking_type ? normalizeTrackingType(oldEx.tracking_type) : 'WEIGHT_REPS';
+    const isCardio = newTrackingType === 'TREADMILL' || newTrackingType === 'STAIRMASTER' || newTrackingType === 'CARDIO_DISTANCE';
+
+    let nextSets: ActiveSessionSet[];
+    if (newTrackingType === oldTrackingType && oldEx.sets.length > 0) {
+      // Conservar estructura de series del ejercicio original, reiniciando check de completado
+      nextSets = oldEx.sets.map((s, idx) => ({
+        ...s,
+        set_number: idx + 1,
+        is_completed: false,
+        metrics: s.metrics ? { ...s.metrics } : {}
+      }));
+    } else if (isCardio) {
+      nextSets = [{
+        set_number: 1,
+        set_type: 'WORKING',
+        target_reps: '',
+        reps_completed: 0,
+        weight_used: 0,
+        weight_unit: this.volumeUnit(),
+        is_completed: false,
+        duration_seconds: 20 * 60,
+        duration_minutes: 20,
+        metrics: newTrackingType === 'TREADMILL'
+          ? { incline: 10, speed: 4.5, speed_unit: 'km/h' }
+          : newTrackingType === 'STAIRMASTER'
+            ? { level: 6, floors: 40 }
+            : { distance: null, distance_unit: 'km', level: null }
+      }];
+    } else if (newTrackingType === 'DURATION') {
+      const count = Math.max(1, oldEx.sets.length || 3);
+      nextSets = Array.from({ length: count }, (_, idx) => ({
+        set_number: idx + 1,
+        set_type: 'WORKING' as WorkoutSetType,
+        target_reps: '',
+        reps_completed: 0,
+        weight_used: 0,
+        weight_unit: this.volumeUnit(),
+        is_completed: false,
+        duration_seconds: 45,
+        duration_minutes: 0.8,
+        metrics: {}
+      }));
+    } else {
+      const count = Math.max(1, oldEx.sets.length || 3);
+      nextSets = Array.from({ length: count }, (_, idx) => ({
+        set_number: idx + 1,
+        set_type: 'WORKING' as WorkoutSetType,
+        target_reps: '10-12',
+        reps_completed: 10,
+        weight_used: 0,
+        weight_unit: this.volumeUnit(),
+        is_completed: false,
+        metrics: {}
+      }));
+    }
+
+    const replaced: ActiveSessionExercise = {
+      tempId: `rep_${summary.id}_${Date.now()}`,
+      exercise_api_id: summary.id,
+      is_custom: false,
+      exercise_name: resolvedName,
+      target_muscle: resolvedTarget,
+      secondary_muscles: detail?.secondary_muscles || summary.secondary_muscles || [],
+      equipment: resolvedEquip,
+      tracking_type: newTrackingType,
+      image_url: this.exerciseApi.getMediaUrl(detail?.image || summary.image),
+      gif_url: this.exerciseApi.getMediaUrl(detail?.gif_url || summary.gif_url),
+      instruction_steps: detail?.instruction_steps || (detail?.instruction ? [detail.instruction] : []),
+      media_urls: [],
+      rest_seconds: isCardio ? 0 : (oldEx.rest_seconds || 90),
+      notes: oldEx.notes || null,
+      sets: nextSets
+    };
+
+    this.sessionExercises.update((list) =>
+      list.map((item, idx) => (idx === exIndex ? replaced : item))
+    );
+  }
+
   // Control de descanso
   public startRestTimer(seconds: number): void {
     if (seconds <= 0) return;

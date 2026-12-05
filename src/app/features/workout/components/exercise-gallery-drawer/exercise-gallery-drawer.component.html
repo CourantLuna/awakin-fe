@@ -17,14 +17,18 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
           <h2 class="text-base sm:text-lg font-black text-stone-900 uppercase tracking-widest leading-tight truncate">
-            Ejercicios
+            {{ replaceExerciseName() ? 'Reemplazar Ejercicio' : 'Ejercicios' }}
           </h2>
           <span class="px-2 py-0.5 rounded-full bg-awakin-sun/15 text-stone-900 text-[10px] font-black shrink-0">
             {{ totalExercises() }}
           </span>
         </div>
         <p class="text-[11px] text-stone-500 text-wrap font-medium truncate mt-0.5">
-          Explora por anatomía corporal o equipamiento
+          @if (replaceExerciseName()) {
+            Sustituyendo: <strong class="text-stone-700">{{ replaceExerciseName() }}</strong>
+          } @else {
+            Explora por anatomía corporal o equipamiento
+          }
         </p>
       </div>
 

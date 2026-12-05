@@ -56,6 +56,9 @@ export class WorkoutSessionDrawerComponent {
   isCustomModalOpen = signal<boolean>(false);
   isBodyMapPickerOpen = signal<boolean>(false);
   isLibraryPickerOpen = signal<boolean>(false);
+  replacingExerciseIndex = signal<number | null>(null);
+  replaceTargetMuscle = signal<string | null>(null);
+  replaceExerciseName = signal<string | null>(null);
   setSheetVisible = signal<boolean>(false);
   setSheetTarget = signal<{ exIdx: number; setIdx: number; setType: WorkoutSetType; setNumber: number; canDelete: boolean } | null>(null);
   activeWeightTarget = signal<{ exIdx: number; setIdx: number } | null>(null);
@@ -315,6 +318,30 @@ export class WorkoutSessionDrawerComponent {
   async addLibraryExercise(summary: ExerciseSummary): Promise<void> {
     await this.activeSession.addLibraryExercise(summary);
     this.isLibraryPickerOpen.set(false);
+  }
+
+  openAddExercisePicker(): void {
+    this.replacingExerciseIndex.set(null);
+    this.replaceTargetMuscle.set(null);
+    this.replaceExerciseName.set(null);
+    this.isBodyMapPickerOpen.set(true);
+  }
+
+  openReplaceExercisePicker(exIdx: number, ex: ActiveSessionExercise): void {
+    this.replacingExerciseIndex.set(exIdx);
+    this.replaceTargetMuscle.set(ex.target_muscle || null);
+    this.replaceExerciseName.set(ex.exercise_name || null);
+    this.isBodyMapPickerOpen.set(true);
+  }
+
+  async onExerciseReplaced(summary: ExerciseSummary): Promise<void> {
+    const idx = this.replacingExerciseIndex();
+    this.replacingExerciseIndex.set(null);
+    this.replaceTargetMuscle.set(null);
+    this.replaceExerciseName.set(null);
+    if (idx !== null) {
+      await this.activeSession.replaceExerciseWithLibrary(idx, summary);
+    }
   }
 
   onCustomExerciseCreated(ex: ActiveSessionExercise): void {

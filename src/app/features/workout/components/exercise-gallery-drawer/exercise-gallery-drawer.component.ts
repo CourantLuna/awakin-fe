@@ -33,6 +33,9 @@ export class ExerciseGalleryDrawerComponent implements OnInit, OnDestroy {
 
   isOpen = model<boolean>(false);
   selectionMode = input<boolean>(false);
+  singleSelectMode = input<boolean>(false);
+  initialTargetMuscle = input<string | null>(null);
+  replaceExerciseName = input<string | null>(null);
   exercisePicked = output<ExerciseSummary>();
   exercisesPicked = output<ExerciseSummary[]>();
   selectedExercises = signal<ExerciseSummary[]>([]);
@@ -87,13 +90,23 @@ export class ExerciseGalleryDrawerComponent implements OnInit, OnDestroy {
       }
     });
 
-    // Si se abre el drawer por primera vez, cargar iniciales y vincular listener de scroll
+    // Si se abre el drawer por primera vez o con un músculo objetivo inicial (modo reemplazo)
     effect(() => {
-      if (this.isOpen()) {
+      const open = this.isOpen();
+      const targetMuscle = this.initialTargetMuscle();
+      if (open) {
         if (this.equipmentList().length <= 1 && !this.isLoadingEquipment()) {
           this.fetchEquipmentCatalog();
         }
-        if (!this.hasInitialLoaded() && !this.isLoading()) {
+        if (targetMuscle) {
+          const resolved = this.resolveMuscleRegionFromTarget(targetMuscle);
+          this.searchQuery.set('');
+          this.selectedEquipments.set([]);
+          this.selectedExercises.set([]);
+          this.selectedMuscles.set(resolved ? [resolved] : []);
+          this.activeView.set('list');
+          this.fetchExercises(1, false);
+        } else if (!this.hasInitialLoaded() && !this.isLoading()) {
           this.fetchExercises();
         }
         this.attachScrollListener();
@@ -164,6 +177,92 @@ export class ExerciseGalleryDrawerComponent implements OnInit, OnDestroy {
         this.isLoadingEquipment.set(false);
       }
     });
+  }
+
+  private resolveMuscleRegionFromTarget(raw: string): MuscleRegion | null {
+    const clean = String(raw || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/_/g, '-')
+      .trim();
+    if (!clean || clean === 'general') return null;
+
+    const map: Record<string, MuscleRegion> = {
+      'hamstrings': { id: 'hamstrings', name: 'Isquiotibiales', views: ['back'] },
+      'isquiosurales': { id: 'hamstrings', name: 'Isquiotibiales', views: ['back'] },
+      'isquiotibiales': { id: 'hamstrings', name: 'Isquiotibiales', views: ['back'] },
+      'medial-hamstrings': { id: 'medial-hamstrings', name: 'Isquiotibiales mediales', views: ['back'] },
+      'lateral-hamstrings': { id: 'lateral-hamstrings', name: 'Isquiotibiales laterales', views: ['back'] },
+      'glutes': { id: 'glutes', name: 'Glúteos', views: ['back'] },
+      'gluteos': { id: 'glutes', name: 'Glúteos', views: ['back'] },
+      'gluteus-maximus': { id: 'gluteus-maximus', name: 'Glúteo mayor', views: ['back'] },
+      'gluteus maximus': { id: 'gluteus-maximus', name: 'Glúteo mayor', views: ['back'] },
+      'gluteo mayor': { id: 'gluteus-maximus', name: 'Glúteo mayor', views: ['back'] },
+      'gluteus-medius': { id: 'gluteus-medius', name: 'Glúteo medio', views: ['back'] },
+      'gluteus medius': { id: 'gluteus-medius', name: 'Glúteo medio', views: ['back'] },
+      'gluteo medio': { id: 'gluteus-medius', name: 'Glúteo medio', views: ['back'] },
+      'quads': { id: 'quads', name: 'Cuádriceps', views: ['front'] },
+      'quadriceps': { id: 'quads', name: 'Cuádriceps', views: ['front'] },
+      'cuadriceps': { id: 'quads', name: 'Cuádriceps', views: ['front'] },
+      'rectus-femoris': { id: 'rectus-femoris', name: 'Recto femoral', views: ['front'] },
+      'outer-quadricep': { id: 'outer-quadricep', name: 'Cuádriceps lateral', views: ['front'] },
+      'inner-quadricep': { id: 'inner-quadricep', name: 'Cuádriceps medial', views: ['front'] },
+      'calves': { id: 'calves', name: 'Pantorrillas', views: ['front', 'back'] },
+      'pantorrillas': { id: 'calves', name: 'Pantorrillas', views: ['front', 'back'] },
+      'gastrocnemius': { id: 'gastrocnemius', name: 'Gastrocnemio', views: ['front', 'back'] },
+      'soleus': { id: 'soleus', name: 'Sóleo', views: ['front', 'back'] },
+      'adductors': { id: 'inner-thigh', name: 'Aductores / muslo interno', views: ['front', 'back'] },
+      'aductores': { id: 'inner-thigh', name: 'Aductores / muslo interno', views: ['front', 'back'] },
+      'inner-thigh': { id: 'inner-thigh', name: 'Aductores / muslo interno', views: ['front', 'back'] },
+      'abductors': { id: 'gluteus-medius', name: 'Glúteo medio', views: ['back'] },
+      'abductores': { id: 'gluteus-medius', name: 'Glúteo medio', views: ['back'] },
+      'chest': { id: 'chest', name: 'Pectorales', views: ['front'] },
+      'pectorals': { id: 'chest', name: 'Pectorales', views: ['front'] },
+      'pectorales': { id: 'chest', name: 'Pectorales', views: ['front'] },
+      'pecho': { id: 'chest', name: 'Pectorales', views: ['front'] },
+      'upper-pectoralis': { id: 'upper-pectoralis', name: 'Pectoral superior', views: ['front'] },
+      'mid-lower-pectoralis': { id: 'mid-lower-pectoralis', name: 'Pectoral medio e inferior', views: ['front'] },
+      'lats': { id: 'lats', name: 'Dorsal ancho', views: ['back'] },
+      'dorsales': { id: 'lats', name: 'Dorsal ancho', views: ['back'] },
+      'upper back': { id: 'traps-middle', name: 'Trapecio medio', views: ['back'] },
+      'upper-back': { id: 'traps-middle', name: 'Trapecio medio', views: ['back'] },
+      'espalda alta': { id: 'traps-middle', name: 'Trapecio medio', views: ['back'] },
+      'traps': { id: 'traps', name: 'Trapecios', views: ['front', 'back'] },
+      'trapezius': { id: 'traps', name: 'Trapecios', views: ['front', 'back'] },
+      'trapecios': { id: 'traps', name: 'Trapecios', views: ['front', 'back'] },
+      'lowerback': { id: 'lowerback', name: 'Zona lumbar', views: ['back'] },
+      'lower back': { id: 'lowerback', name: 'Zona lumbar', views: ['back'] },
+      'lower-back': { id: 'lowerback', name: 'Zona lumbar', views: ['back'] },
+      'spine': { id: 'lowerback', name: 'Zona lumbar', views: ['back'] },
+      'shoulders': { id: 'front-shoulders', name: 'Hombros anteriores', views: ['front'] },
+      'delts': { id: 'lateral-deltoid', name: 'Deltoides lateral', views: ['front', 'back'] },
+      'hombros': { id: 'lateral-deltoid', name: 'Deltoides lateral', views: ['front', 'back'] },
+      'anterior-deltoid': { id: 'anterior-deltoid', name: 'Deltoides anterior', views: ['front'] },
+      'lateral-deltoid': { id: 'lateral-deltoid', name: 'Deltoides lateral', views: ['front', 'back'] },
+      'posterior-deltoid': { id: 'posterior-deltoid', name: 'Deltoides posterior', views: ['back'] },
+      'biceps': { id: 'biceps', name: 'Bíceps', views: ['front'] },
+      'triceps': { id: 'triceps', name: 'Tríceps', views: ['back'] },
+      'forearms': { id: 'forearms', name: 'Antebrazos', views: ['front', 'back'] },
+      'antebrazos': { id: 'forearms', name: 'Antebrazos', views: ['front', 'back'] },
+      'abs': { id: 'abdominals', name: 'Abdominales', views: ['front'] },
+      'abdominals': { id: 'abdominals', name: 'Abdominales', views: ['front'] },
+      'abdominales': { id: 'abdominals', name: 'Abdominales', views: ['front'] },
+      'obliques': { id: 'obliques', name: 'Oblicuos', views: ['front'] },
+      'oblicuos': { id: 'obliques', name: 'Oblicuos', views: ['front'] },
+      'neck': { id: 'neck', name: 'Cuello', views: ['front', 'back'] },
+      'cuello': { id: 'neck', name: 'Cuello', views: ['front', 'back'] },
+    };
+
+    if (map[clean]) return map[clean];
+    const hyphenated = clean.replace(/\s+/g, '-');
+    if (map[hyphenated]) return map[hyphenated];
+
+    // Coincidencia parcial segura
+    for (const [k, region] of Object.entries(map)) {
+      if (clean.includes(k) || k.includes(clean)) return region;
+    }
+    return { id: hyphenated, name: raw, views: ['front', 'back'] };
   }
 
   // Conteo de filtros activos
@@ -280,7 +379,8 @@ export class ExerciseGalleryDrawerComponent implements OnInit, OnDestroy {
           page,
           limit,
           equip,
-          query || undefined
+          query || undefined,
+          this.singleSelectMode()
         ).subscribe({ next: handleSuccess, error: handleError });
       } else {
         this.exerciseApi.searchExercises({
@@ -458,6 +558,11 @@ export class ExerciseGalleryDrawerComponent implements OnInit, OnDestroy {
 
   // Detalle del Ejercicio
   openExerciseDetail(exercise: ExerciseSummary): void {
+    if (this.singleSelectMode()) {
+      this.exercisePicked.emit(exercise);
+      this.close();
+      return;
+    }
     if (this.selectionMode()) {
       const current = [...this.selectedExercises()];
       const idx = current.findIndex((e) => e.id === exercise.id);

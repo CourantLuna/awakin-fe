@@ -206,6 +206,11 @@
               {{ exIdx + 1 }}. {{ ex.exercise_name }}
             </h3>
             <div class="flex items-center gap-1 shrink-0">
+              <button type="button" (click)="openReplaceExercisePicker(exIdx, ex)"
+                class="w-7 h-7 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-awakin-sun flex items-center justify-center cursor-pointer"
+                title="Reemplazar ejercicio">
+                <i class="pi pi-arrow-right-arrow-left text-[10px]"></i>
+              </button>
               <button type="button" (click)="activeSession.moveExercise(exIdx, -1)" [disabled]="exIdx === 0"
                 class="w-7 h-7 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-500 disabled:opacity-30 flex items-center justify-center cursor-pointer"
                 title="Subir ejercicio">
@@ -512,7 +517,7 @@
 
     <!-- BOTONES PARA AÑADIR EJERCICIOS -->
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-      <button type="button" (click)="isBodyMapPickerOpen.set(true)"
+      <button type="button" (click)="openAddExercisePicker()"
         class="py-3 px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-900 font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-2xs transition-all cursor-pointer">
         <i class="pi pi-search text-awakin-sun"></i>
         <span>+ Biblioteca Body Map</span>
@@ -536,8 +541,13 @@
   </div>
 </p-drawer>
 
-<!-- PICKER DE BIBLIOTECA CON BODY MAP MULTI-FILTRO -->
-<app-exercise-gallery-drawer [(isOpen)]="isBodyMapPickerOpen" [selectionMode]="true"
+<!-- PICKER DE BIBLIOTECA CON BODY MAP MULTI-FILTRO (AÑADIR O REEMPLAZAR) -->
+<app-exercise-gallery-drawer [(isOpen)]="isBodyMapPickerOpen"
+  [selectionMode]="replacingExerciseIndex() === null"
+  [singleSelectMode]="replacingExerciseIndex() !== null"
+  [initialTargetMuscle]="replaceTargetMuscle()"
+  [replaceExerciseName]="replaceExerciseName()"
+  (exercisePicked)="onExerciseReplaced($event)"
   (exercisesPicked)="onBodyMapExercisesPicked($event)" />
 
 <app-set-type-sheet [(visible)]="setSheetVisible" [currentType]="setSheetTarget()?.setType || 'WORKING'"
