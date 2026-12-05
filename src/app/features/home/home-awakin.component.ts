@@ -2,8 +2,9 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 import { AthleteProfile, AthleteSearchResult, AthleteService } from '../../core/services/athlete.service';
-import { AwakinFeedScope, KinAuthorSummary, KinService } from '../../core/services/kin.service';
+import { AwakinFeedScope, KinAuthorSummary, KinSearchResult, KinService } from '../../core/services/kin.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { WorkoutLog } from '../workout/models/workout.models';
 import { WorkoutLogCardComponent } from '../workout/components/workout-log-card/workout-log-card.component';
@@ -42,10 +43,12 @@ export class HomeAwakinComponent {
   public isShareWorkoutModalOpen = signal<boolean>(false);
   public shareWorkoutTargetLog = signal<WorkoutLog | null>(null);
 
-  // Búsqueda Global de Perfiles Públicos en Awakin
+  // Búsqueda Global de Perfiles Públicos y Teams/Kin en Awakin
   public isSearchOpen = signal<boolean>(false);
   public searchQuery = signal<string>('');
+  public searchFilter = signal<'all' | 'kins' | 'athletes'>('all');
   public searchResults = signal<AthleteSearchResult[]>([]);
+  public kinSearchResults = signal<KinSearchResult[]>([]);
   public isSearching = signal<boolean>(false);
   public togglingFollowId = signal<string | null>(null);
   private searchDebounceTimer: any = null;
@@ -128,9 +131,17 @@ export class HomeAwakinComponent {
 
   public executeSearch(query: string): void {
     this.isSearching.set(true);
-    this.athleteService.searchAthletes(query, this.currentAthleteId()).subscribe({
-      next: (list) => {
-        this.searchResults.set(list || []);
+    forkJoin({
+      athletes: this.athleteService
+        .searchAthletes(query, this.currentAthleteId())
+        .pipe(catchError(() => of([] as AthleteSearchResult[]))),
+      kins: this.kinService
+        .searchKins(query)
+        .pipe(catchError(() => of([] as KinSearchResult[]))),
+    }).subscribe({
+      next: ({ athletes, kins }) => {
+        this.searchResults.set(athletes || []);
+        this.kinSearchResults.set(kins || []);
         this.isSearching.set(false);
       },
       error: () => {
@@ -143,6 +154,12 @@ export class HomeAwakinComponent {
     if (!identifier) return;
     this.isSearchOpen.set(false);
     this.router.navigate(['/avatar', identifier]);
+  }
+
+  public openPublicKinProfile(kinId?: string | null): void {
+    if (!kinId) return;
+    this.isSearchOpen.set(false);
+    this.router.navigate(['/kin', kinId]);
   }
 
   public toggleFollowFromSearch(target: AthleteSearchResult, event: Event): void {

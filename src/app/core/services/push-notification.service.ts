@@ -2,7 +2,7 @@ import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { SwPush } from '@angular/service-worker';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, take } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthService } from './auth.service';
 
@@ -119,6 +119,7 @@ export class PushNotificationService {
       this.refreshInbox(),
       this.loadPreferences(),
     ]);
+    void this.syncExistingSubscription(athleteId);
 
     // Refresco ligero de bandeja cada 90 segundos mientras está abierta la app
     if (this.pollTimer) clearInterval(this.pollTimer);
@@ -141,6 +142,33 @@ export class PushNotificationService {
 
   closeDrawer(): void {
     this.drawerOpen.set(false);
+  }
+
+  private async syncExistingSubscription(athleteId: string): Promise<void> {
+    if (!this.swPush.isEnabled || typeof Notification === 'undefined') return;
+    if (Notification.permission !== 'granted') return;
+    try {
+      let sub = await firstValueFrom(this.swPush.subscription.pipe(take(1)));
+      if (!sub && this.vapidPublicKey()) {
+        sub = await this.swPush.requestSubscription({ serverPublicKey: this.vapidPublicKey() });
+      }
+      const json = sub?.toJSON();
+      if (!json?.endpoint || !json.keys?.['p256dh'] || !json.keys?.['auth']) return;
+      await firstValueFrom(
+        this.http.post(`${this.API_URL}/subscribe`, {
+          athlete_id: athleteId,
+          endpoint: json.endpoint,
+          keys: {
+            p256dh: json.keys['p256dh'],
+            auth: json.keys['auth'],
+          },
+          user_agent: typeof navigator !== 'undefined' ? navigator.userAgent : null,
+        })
+      );
+      this.isSubscribed.set(true);
+    } catch {
+      // Silencioso si está offline o falla el navegador
+    }
   }
 
   private async loadVapidKey(): Promise<void> {
@@ -308,6 +336,12 @@ export class PushNotificationService {
       await this.refreshInbox();
       if (res?.push_sent > 0) {
         this.setBanner('¡Prueba enviada! Revisa la barra de notificaciones de tu teléfono.', false);
+      } else if (res?.push_disabled_by_user) {
+        this.setBanner('Tienes el Push pausado en tus preferencias.', true);
+      } else if (res?.push_warning) {
+        this.setBanner(res.push_warning, true);
+      } else if (res?.push_error) {
+        this.setBanner(`No se pudo entregar el Push (${res.push_error}). Revisa la suscripción.`, true);
       } else {
         this.setBanner('Guardada en tu bandeja In-App (activa Web Push arriba para recibirla en el teléfono).', false);
       }

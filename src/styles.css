@@ -2,6 +2,9 @@
 @import "tailwindcss";
 @import "primeicons/primeicons.css";
 
+/* Conectar la variante dark: de Tailwind v4 al toggle manual de ThemeService (.dark / .my-app-dark) */
+@custom-variant dark (&:where(.dark, .dark *, .my-app-dark, .my-app-dark *));
+
 /* 2. Definición del TEMA AWAKIN (Sunrise Tech) + Tokens Kin */
 @theme {
   /* El Sol (Sistema / Core - Fijo Awakin para CTAs e iconos de marca) */

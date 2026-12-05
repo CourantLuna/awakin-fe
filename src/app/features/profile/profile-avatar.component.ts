@@ -1,7 +1,7 @@
 import { Component, inject, OnInit, OnDestroy, signal, computed, effect, untracked } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { PrimeNGModule } from '../../shared/prime-ng.module';
 import { AuthService } from '../../core/services/auth.service';
@@ -52,6 +52,7 @@ export type ProfileFeedTab = 'posts' | 'meals' | 'workouts' | 'progress';
   imports: [
     CommonModule,
     FormsModule,
+    RouterLink,
     PrimeNGModule,
     WorkoutLogDetailModalComponent,
     WorkoutLogCardComponent,
@@ -118,6 +119,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   });
 
   // Estado del perfil del atleta activo (propio o público en modo lectura)
+  isViewerLoggedIn = computed<boolean>(() => this.authService.isAuthenticated());
   athlete = computed(() => (this.isPublicProfileMode() ? this.publicAthlete() : this.athleteService.currentAthlete()));
   isProfilePrivateForViewer = computed<boolean>(() => this.isPublicProfileMode() && this.athlete()?.is_public === false);
   athletesList = this.athleteService.availableAthletes;
@@ -723,7 +725,16 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   }
 
   public goBack(): void {
-    this.location.back();
+    if (typeof window !== 'undefined' && window.history.length > 1) {
+      this.location.back();
+      return;
+    }
+    void this.router.navigate([this.isViewerLoggedIn() ? '/home' : '/login']);
+  }
+
+  public openPublicKinProfile(kinId?: string | null): void {
+    if (!kinId) return;
+    void this.router.navigate(['/kin', kinId]);
   }
 
   private async loadPublicProfile(identifier: string): Promise<void> {
@@ -803,8 +814,12 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
 
   public toggleFollowPublicAthlete(): void {
     const myId = this.athleteService.currentAthlete()?.id;
+    if (!myId) {
+      void this.router.navigate(['/login']);
+      return;
+    }
     const target = this.publicAthlete();
-    if (!myId || !target?.id || myId === target.id || this.isTogglingFollow()) return;
+    if (!target?.id || myId === target.id || this.isTogglingFollow()) return;
 
     this.isTogglingFollow.set(true);
     const currentlyFollowing = this.isFollowingPublic();
@@ -832,6 +847,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   }
 
   public openFollowListModal(tab: 'followers' | 'following'): void {
+    if (this.isProfilePrivateForViewer()) return;
     const targetId = this.athlete()?.id;
     if (!targetId) return;
     this.followListTab.set(tab);

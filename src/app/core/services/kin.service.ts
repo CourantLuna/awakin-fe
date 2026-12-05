@@ -370,6 +370,17 @@ export class KinService {
     );
   }
 
+  searchKins(query: string, limit: number = 20): Observable<KinSearchResult[]> {
+    const params: Record<string, string> = { q: query || '', limit: String(limit) };
+    return this.http.get<KinSearchResult[]>(`${this.baseUrl}/search`, { params });
+  }
+
+  getPublicKinProfile(identifier: string): Observable<PublicKinProfileResponse> {
+    return this.http.get<PublicKinProfileResponse>(
+      `${this.baseUrl}/${encodeURIComponent(identifier)}/public`
+    );
+  }
+
   notifyWorkoutWhatsapp(
     logId: string,
     imageBase64: string,
@@ -418,4 +429,54 @@ export interface PublicWorkoutResponse {
     team_name?: string | null;
     team_logo_url?: string | null;
   } | null;
+}
+
+export interface KinSearchResult {
+  id: string;
+  team_name: string;
+  team_logo_url?: string | null;
+  primary_color?: string;
+  secondary_color?: string;
+  manifesto?: string | null;
+  header_image_url?: string | null;
+  head_coach_name?: string | null;
+  coaches_count: number;
+  athletes_count: number;
+}
+
+export interface PublicKinMember {
+  id: string;
+  username: string;
+  full_name: string;
+  profile_image_url?: string | null;
+  bio_description?: string | null;
+  current_level: number;
+  streak_days: number;
+  kin_role: 'head_coach' | 'instructor' | 'member' | string;
+  is_public: boolean;
+}
+
+export interface PublicKinProfileResponse {
+  kin: {
+    id: string;
+    team_name: string;
+    team_logo_url?: string | null;
+    primary_color?: string;
+    secondary_color?: string;
+    manifesto?: string | null;
+    header_image_url?: string | null;
+    head_coach_id?: string | null;
+    head_coach_name?: string | null;
+    custom_links?: KinCustomLink[];
+  };
+  coaches: PublicKinMember[];
+  athletes: PublicKinMember[];
+  stats: {
+    coaches_count: number;
+    athletes_count: number;
+    public_athletes_count: number;
+    total_members: number;
+    weekly_workouts: number;
+    total_streak_days: number;
+  };
 }

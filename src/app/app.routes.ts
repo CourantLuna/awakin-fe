@@ -101,6 +101,11 @@ export const routes: Routes = [
       import('./features/kin/kin-community.component').then((m) => m.KinCommunityComponent),
   },
   {
+    path: 'kin/:identifier',
+    loadComponent: () =>
+      import('./features/kin/public-kin-profile.component').then((m) => m.PublicKinProfileComponent),
+  },
+  {
     path: 'avatar',
     canActivate: [authGuard, moduleEnabledGuard, offlineGuard],
     data: { module: 'avatar' },
@@ -109,8 +114,6 @@ export const routes: Routes = [
   },
   {
     path: 'avatar/:identifier',
-    canActivate: [authGuard, moduleEnabledGuard],
-    data: { module: 'avatar' },
     loadComponent: () =>
       import('./features/profile/profile-avatar.component').then((m) => m.ProfileAvatarComponent),
   },
