@@ -17,6 +17,7 @@ import { DialogModule } from 'primeng/dialog';
 import * as htmlToImage from 'html-to-image';
 import { AthleteProfile, KinInfo } from '../../../../core/services/athlete.service';
 import { KinMealPhotoItem } from '../../../../core/services/kin.service';
+import { fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
 
 export type KinCollageRatio = '9:16' | '16:9' | '4:5' | '1:1';
 export type KinCollageCardStyle = 'transparent' | 'glass' | 'dark';
@@ -903,10 +904,11 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
 
   private prepareKinLogo(): void {
     const logo = this.kin?.team_logo_url || null;
-    this.safeKinLogo.set(logo);
-    if (logo) {
-      this.toDataUrl(logo).then((safe) => this.safeKinLogo.set(safe));
+    if (!logo) {
+      this.safeKinLogo.set(null);
+      return;
     }
+    fetchImageAsDataUrl(logo).then((safe) => this.safeKinLogo.set(safe));
   }
 
   private warmVisiblePhotoCache(): void {
@@ -1136,18 +1138,7 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
 
   private async toDataUrl(url: string): Promise<string> {
     if (!url || url.startsWith('data:')) return url;
-    try {
-      const res = await fetch(url, { mode: 'cors' });
-      if (!res.ok) return url;
-      const blob = await res.blob();
-      return await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve((reader.result as string) || url);
-        reader.onerror = () => resolve(url);
-        reader.readAsDataURL(blob);
-      });
-    } catch {
-      return url;
-    }
+    const safe = await fetchImageAsDataUrl(url);
+    return safe || url;
   }
 }

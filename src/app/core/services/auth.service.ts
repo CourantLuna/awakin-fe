@@ -148,7 +148,10 @@ export class AuthService {
     const { error } = await this.supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/callback`
+        redirectTo: `${window.location.origin}/callback`,
+        queryParams: {
+          prompt: 'select_account',
+        },
       }
     });
     if (error) throw error;

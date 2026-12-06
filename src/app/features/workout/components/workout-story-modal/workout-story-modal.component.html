@@ -311,7 +311,7 @@
                   <div class="pt-2 mt-2 border-t border-white/15 flex items-center justify-between text-left gap-2">
                     <div class="flex items-center gap-1.5 shrink-0">
                       <img src="/icons/awakin-workout-logo.png" alt="Awakin Workout" class="w-4 h-4 object-contain" />
-                      @if (currentAthlete()?.kin?.team_logo_url; as kinLogo) {
+                      @if (safeKinLogo(); as kinLogo) {
                       <span class="text-[9px] text-stone-400 font-bold">×</span>
                       <img [src]="kinLogo" alt="Kin logo" class="w-3.5 h-3.5 object-contain overflow-visible" />
                       }

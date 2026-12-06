@@ -6,6 +6,7 @@ import { Subscription, firstValueFrom } from 'rxjs';
 import { ChartModule } from 'primeng/chart';
 import { PrimeNGModule } from '../../shared/prime-ng.module';
 import * as htmlToImage from 'html-to-image';
+import { fetchImageAsDataUrl } from '../../core/helpers/image-data-url.helper';
 
 export interface StoryShareData {
   photoUrl: string;
@@ -2849,40 +2850,8 @@ export class IntakeUserComponent implements OnInit {
 
   async toDataUrl(url: string): Promise<string> {
     if (!url || url.startsWith('data:')) return url;
-    try {
-      // Agregar parámetro único para evitar el bug de caché de CORS en navegadores móviles
-      const sep = url.includes('?') ? '&' : '?';
-      const corsUrl = `${url}${sep}_cors=${Date.now()}`;
-      const res = await fetch(corsUrl, { mode: 'cors' });
-      if (!res.ok) throw new Error('Fetch failed with status ' + res.status);
-      const blob = await res.blob();
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.onerror = () => resolve(url);
-        reader.readAsDataURL(blob);
-      });
-    } catch {
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        const sep = url.includes('?') ? '&' : '?';
-        img.onload = () => {
-          try {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.naturalWidth || img.width;
-            canvas.height = img.naturalHeight || img.height;
-            const ctx = canvas.getContext('2d');
-            ctx?.drawImage(img, 0, 0);
-            resolve(canvas.toDataURL('image/jpeg', 0.95));
-          } catch {
-            resolve(url);
-          }
-        };
-        img.onerror = () => resolve(url);
-        img.src = `${url}${sep}_cors=${Date.now()}`;
-      });
-    }
+    const safe = await fetchImageAsDataUrl(url);
+    return safe || url;
   }
 
   async openStoryShareModal(data: StoryShareData) {
@@ -2922,7 +2891,7 @@ export class IntakeUserComponent implements OnInit {
     }
 
     if (this.athleteKin()?.team_logo_url) {
-      this.toDataUrl(this.athleteKin()!.team_logo_url!).then((safeKinLogo) => {
+      fetchImageAsDataUrl(this.athleteKin()!.team_logo_url!).then((safeKinLogo) => {
         this.kinLogoDataUrl.set(safeKinLogo);
       });
     } else {
@@ -3148,7 +3117,7 @@ export class IntakeUserComponent implements OnInit {
       }
 
       if (this.athleteKin()?.team_logo_url && !this.kinLogoDataUrl()) {
-        const safeKin = await this.toDataUrl(this.athleteKin()!.team_logo_url!);
+        const safeKin = await fetchImageAsDataUrl(this.athleteKin()!.team_logo_url!);
         this.kinLogoDataUrl.set(safeKin);
       }
 

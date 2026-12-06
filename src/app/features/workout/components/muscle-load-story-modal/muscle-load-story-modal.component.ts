@@ -17,6 +17,7 @@ import { DialogModule } from 'primeng/dialog';
 import * as htmlToImage from 'html-to-image';
 import { AthleteProfile } from '../../../../core/services/athlete.service';
 import { WorkoutLog } from '../../models/workout.models';
+import { fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
 import { BodyMapGender } from '../body-map/body-map.component';
 import {
   WorkoutMiniBodyMapComponent,
@@ -851,12 +852,18 @@ export class MuscleLoadStoryModalComponent implements OnChanges, OnDestroy {
 
   private prepareAssets(): void {
     const av = this.athlete?.profile_image_url || null;
-    this.safeUserAvatar.set(av);
-    if (av) this.toDataUrl(av).then((safe) => this.safeUserAvatar.set(safe));
+    if (!av) {
+      this.safeUserAvatar.set(null);
+    } else {
+      fetchImageAsDataUrl(av).then((safe) => this.safeUserAvatar.set(safe));
+    }
 
     const logo = this.athlete?.kin?.team_logo_url || null;
-    this.safeKinLogo.set(logo);
-    if (logo) this.toDataUrl(logo).then((safe) => this.safeKinLogo.set(safe));
+    if (!logo) {
+      this.safeKinLogo.set(null);
+    } else {
+      fetchImageAsDataUrl(logo).then((safe) => this.safeKinLogo.set(safe));
+    }
   }
 
   onBgPhotoSelected(event: Event): void {
@@ -1037,17 +1044,7 @@ export class MuscleLoadStoryModalComponent implements OnChanges, OnDestroy {
 
   private async toDataUrl(url: string): Promise<string> {
     if (!url || url.startsWith('data:')) return url;
-    try {
-      const res = await fetch(url, { mode: 'cors' });
-      const blob = await res.blob();
-      return await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve((reader.result as string) || url);
-        reader.onerror = () => resolve(url);
-        reader.readAsDataURL(blob);
-      });
-    } catch {
-      return url;
-    }
+    const safe = await fetchImageAsDataUrl(url);
+    return safe || url;
   }
 }

@@ -20,6 +20,7 @@ import * as htmlToImage from 'html-to-image';
 import { WorkoutLog, WorkoutLogExercise } from '../../models/workout.models';
 import { AthleteProfile } from '../../../../core/services/athlete.service';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
 import { BodyMapGender } from '../body-map/body-map.component';
 import {
   WorkoutMiniBodyMapComponent,
@@ -185,6 +186,7 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
   currentAthlete = signal<AthleteProfile | null>(null);
   currentGender = signal<BodyMapGender>('male');
   safeAthleteAvatar = signal<string | null>(null);
+  safeKinLogo = signal<string | null>(null);
 
   // Gesto táctil pinch-to-zoom en mobile
   private initialPinchDistance = 0;
@@ -284,42 +286,19 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
     return (parts[0]?.slice(0, 2) || 'AW').toUpperCase();
   });
 
-  private static avatarDataUrlCache = new Map<string, string>();
-
-  private syncSafeAthleteAvatar(ath: AthleteProfile | null): void {
+  private async syncSafeAthleteAvatar(ath: AthleteProfile | null): Promise<void> {
     const url = ath?.profile_image_url;
     if (!url) {
       this.safeAthleteAvatar.set(null);
-      return;
+    } else {
+      this.safeAthleteAvatar.set(await fetchImageAsDataUrl(url));
     }
-    const cached = WorkoutStoryModalComponent.avatarDataUrlCache.get(url);
-    if (cached) {
-      this.safeAthleteAvatar.set(cached);
-      return;
-    }
-    this.safeAthleteAvatar.set(url);
-    this.toDataUrl(url).then((safe) => {
-      if (safe !== url) {
-        WorkoutStoryModalComponent.avatarDataUrlCache.set(url, safe);
-      }
-      this.safeAthleteAvatar.set(safe);
-    });
-  }
 
-  private async toDataUrl(url: string): Promise<string> {
-    if (!url || url.startsWith('data:')) return url;
-    try {
-      const res = await fetch(url, { mode: 'cors' });
-      if (!res.ok) return url;
-      const blob = await res.blob();
-      return await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve((reader.result as string) || url);
-        reader.onerror = () => resolve(url);
-        reader.readAsDataURL(blob);
-      });
-    } catch {
-      return url;
+    const logo = ath?.kin?.team_logo_url;
+    if (!logo) {
+      this.safeKinLogo.set(null);
+    } else {
+      this.safeKinLogo.set(await fetchImageAsDataUrl(logo));
     }
   }
 
@@ -805,6 +784,7 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
         this.exportAction.set(action);
 
         try {
+          await this.syncSafeAthleteAvatar(this.currentAthlete());
           const element = this.storyCaptureArea.nativeElement;
 
           // Inyectar atributos SVG nativos antes de exportar para que foreignObject conserve colores y oculte articulaciones
