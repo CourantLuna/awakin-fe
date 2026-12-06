@@ -22,6 +22,8 @@ interface PersistedWorkoutSession {
   bannerUrl?: string | null;
   workoutDateIso: string;
   startedAtMs: number;
+  isPaused?: boolean;
+  pausedAtMs?: number | null;
   restEndAtMs: number | null;
   restTotalSeconds: number;
   volumeUnit: 'lb' | 'kg';
@@ -52,6 +54,8 @@ export class ActiveWorkoutSessionService {
 
   // Timers en vivo
   public elapsedSeconds = signal<number>(0);
+  public isPaused = signal<boolean>(false);
+  private pausedAtMs = signal<number | null>(null);
   public restRemaining = signal<number>(0);
   public restTotal = signal<number>(90);
   private restEndAtMs = signal<number | null>(null);
@@ -72,6 +76,8 @@ export class ActiveWorkoutSessionService {
         bannerUrl: this.bannerUrl(),
         workoutDateIso: this.workoutDate().toISOString(),
         startedAtMs: this.startedAtMs(),
+        isPaused: this.isPaused(),
+        pausedAtMs: this.pausedAtMs(),
         restEndAtMs: this.restEndAtMs(),
         restTotalSeconds: this.restTotal(),
         volumeUnit: this.volumeUnit(),
@@ -158,6 +164,8 @@ export class ActiveWorkoutSessionService {
     this.routineId.set(r?.id || null);
     this.workoutDate.set(params.workoutDate || new Date());
     this.startedAtMs.set(Date.now());
+    this.isPaused.set(false);
+    this.pausedAtMs.set(null);
     this.restEndAtMs.set(null);
     this.restRemaining.set(0);
     this.elapsedSeconds.set(0);
@@ -292,6 +300,77 @@ export class ActiveWorkoutSessionService {
 
     this.clearSessionState();
     return saved;
+  }
+
+  public togglePause(): void {
+    const now = Date.now();
+    if (!this.isPaused()) {
+      this.pausedAtMs.set(now);
+      this.isPaused.set(true);
+    } else {
+      const pausedSince = this.pausedAtMs();
+      if (pausedSince != null) {
+        const pausedDelta = Math.max(0, now - pausedSince);
+        this.startedAtMs.update((s) => s + pausedDelta);
+      }
+      this.pausedAtMs.set(null);
+      this.isPaused.set(false);
+      this.updateTimers();
+    }
+  }
+
+  public setElapsedSeconds(totalSeconds: number): void {
+    const clamped = Math.max(0, Math.round(Number(totalSeconds) || 0));
+    const refNow = this.isPaused() ? (this.pausedAtMs() || Date.now()) : Date.now();
+    this.startedAtMs.set(refNow - clamped * 1000);
+    this.elapsedSeconds.set(clamped);
+  }
+
+  public updateSetWeight(exIndex: number, setIndex: number, rawWeight: number | string | null): void {
+    const parsed = rawWeight === '' || rawWeight === null || rawWeight === undefined ? 0 : Number(rawWeight);
+    const weight = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+
+    this.sessionExercises.update((list) =>
+      list.map((ex, i) => {
+        if (i !== exIndex) return ex;
+        const sets = ex.sets.map((s, j) => {
+          if (j === setIndex) {
+            const next: any = { ...s, weight_used: weight };
+            if (setIndex > 0) next._manualWeightEdited = true;
+            return next;
+          }
+          // Si se edita la Serie 1, propagar dinámicamente a las series siguientes no completadas ni editadas manualmente
+          if (setIndex === 0 && j > 0 && !s.is_completed && !(s as any)._manualWeightEdited) {
+            return { ...s, weight_used: weight };
+          }
+          return s;
+        });
+        return { ...ex, sets };
+      })
+    );
+  }
+
+  public updateSetReps(exIndex: number, setIndex: number, rawReps: number | string | null): void {
+    const parsed = rawReps === '' || rawReps === null || rawReps === undefined ? 0 : Math.round(Number(rawReps));
+    const reps = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+
+    this.sessionExercises.update((list) =>
+      list.map((ex, i) => {
+        if (i !== exIndex) return ex;
+        const sets = ex.sets.map((s, j) => {
+          if (j === setIndex) {
+            const next: any = { ...s, reps_completed: reps };
+            if (setIndex > 0) next._manualRepsEdited = true;
+            return next;
+          }
+          if (setIndex === 0 && j > 0 && !s.is_completed && !(s as any)._manualRepsEdited) {
+            return { ...s, reps_completed: reps };
+          }
+          return s;
+        });
+        return { ...ex, sets };
+      })
+    );
   }
 
   // Gestión de series y ejercicios
@@ -567,7 +646,11 @@ export class ActiveWorkoutSessionService {
 
   private updateTimers(): void {
     const now = Date.now();
-    this.elapsedSeconds.set(Math.max(0, Math.floor((now - this.startedAtMs()) / 1000)));
+    if (!this.isPaused()) {
+      this.elapsedSeconds.set(Math.max(0, Math.floor((now - this.startedAtMs()) / 1000)));
+    } else if (this.pausedAtMs() != null) {
+      this.elapsedSeconds.set(Math.max(0, Math.floor((this.pausedAtMs()! - this.startedAtMs()) / 1000)));
+    }
 
     const restEnd = this.restEndAtMs();
     if (restEnd) {
@@ -596,6 +679,8 @@ export class ActiveWorkoutSessionService {
       this.bannerUrl.set(parsed.bannerUrl || null);
       this.workoutDate.set(parsed.workoutDateIso ? new Date(parsed.workoutDateIso) : new Date());
       this.startedAtMs.set(parsed.startedAtMs);
+      this.isPaused.set(Boolean(parsed.isPaused));
+      this.pausedAtMs.set(parsed.pausedAtMs ?? null);
       this.restEndAtMs.set(parsed.restEndAtMs || null);
       this.restTotal.set(parsed.restTotalSeconds || 90);
       this.volumeUnit.set(parsed.volumeUnit || 'lb');
@@ -620,6 +705,8 @@ export class ActiveWorkoutSessionService {
     this.restEndAtMs.set(null);
     this.restRemaining.set(0);
     this.elapsedSeconds.set(0);
+    this.isPaused.set(false);
+    this.pausedAtMs.set(null);
     localStorage.removeItem(STORAGE_KEY);
   }
 }

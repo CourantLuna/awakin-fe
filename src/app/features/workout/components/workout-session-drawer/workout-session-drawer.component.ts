@@ -62,6 +62,12 @@ export class WorkoutSessionDrawerComponent {
   setSheetVisible = signal<boolean>(false);
   setSheetTarget = signal<{ exIdx: number; setIdx: number; setType: WorkoutSetType; setNumber: number; canDelete: boolean } | null>(null);
   activeWeightTarget = signal<{ exIdx: number; setIdx: number } | null>(null);
+  private weightBlurTimer: any = null;
+
+  // Editor de tiempo de sesión (pausar / ajustar cronómetro tipo Hevy)
+  isTimerEditorOpen = signal<boolean>(false);
+  timerEditMinutes = signal<number>(0);
+  timerEditSeconds = signal<number>(0);
 
   activeWeightExercise = computed(() => {
     const t = this.activeWeightTarget();
@@ -76,23 +82,62 @@ export class WorkoutSessionDrawerComponent {
     return ex.sets[t.setIdx] || null;
   });
 
-  onWeightFocus(exIdx: number, setIdx: number): void {
+  onWeightFocus(exIdx: number, setIdx: number, event?: FocusEvent): void {
+    if (this.weightBlurTimer) {
+      clearTimeout(this.weightBlurTimer);
+      this.weightBlurTimer = null;
+    }
     this.activeWeightTarget.set({ exIdx, setIdx });
+    const input = event?.target as HTMLInputElement | null;
+    if (input && (input.value === '0' || input.value === '')) {
+      setTimeout(() => input.select?.(), 0);
+    }
   }
 
   onWeightBlur(): void {
-    setTimeout(() => {
+    if (this.weightBlurTimer) clearTimeout(this.weightBlurTimer);
+    this.weightBlurTimer = setTimeout(() => {
       this.activeWeightTarget.set(null);
-    }, 120);
+      this.weightBlurTimer = null;
+    }, 180);
   }
 
   applyQuickWeight(weight: number): void {
+    if (this.weightBlurTimer) {
+      clearTimeout(this.weightBlurTimer);
+      this.weightBlurTimer = null;
+    }
     const t = this.activeWeightTarget();
     if (!t) return;
-    const ex = this.activeSession.sessionExercises()[t.exIdx];
-    if (!ex || !ex.sets[t.setIdx]) return;
-    ex.sets[t.setIdx].weight_used = weight;
-    this.activeSession.touchExercises();
+    this.activeSession.updateSetWeight(t.exIdx, t.setIdx, weight);
+  }
+
+  onSetWeightInput(exIdx: number, setIdx: number, val: any): void {
+    this.activeSession.updateSetWeight(exIdx, setIdx, val);
+  }
+
+  onSetRepsInput(exIdx: number, setIdx: number, val: any): void {
+    this.activeSession.updateSetReps(exIdx, setIdx, val);
+  }
+
+  openTimerEditor(): void {
+    const sec = this.activeSession.elapsedSeconds();
+    this.timerEditMinutes.set(Math.floor(sec / 60));
+    this.timerEditSeconds.set(sec % 60);
+    this.isTimerEditorOpen.set(true);
+  }
+
+  adjustTimerDraft(deltaSeconds: number): void {
+    const current = Math.max(0, (Number(this.timerEditMinutes()) || 0) * 60 + (Number(this.timerEditSeconds()) || 0) + deltaSeconds);
+    this.timerEditMinutes.set(Math.floor(current / 60));
+    this.timerEditSeconds.set(current % 60);
+  }
+
+  applyTimerEdit(): void {
+    const mins = Math.max(0, Math.round(Number(this.timerEditMinutes()) || 0));
+    const secs = Math.max(0, Math.min(59, Math.round(Number(this.timerEditSeconds()) || 0)));
+    this.activeSession.setElapsedSeconds(mins * 60 + secs);
+    this.isTimerEditorOpen.set(false);
   }
 
   applyQuickWeightUnit(unit: 'lb' | 'kg'): void {

@@ -63,6 +63,7 @@ export function getCommercialGymWeights(equipment?: string | null, unit: 'lb' | 
       class="fixed left-0 right-0 z-[1200] bg-stone-900/95 backdrop-blur-md border-t border-stone-700/80 shadow-2xl px-2.5 py-2 transition-all"
       [style.bottom.px]="bottomOffset()"
       (mousedown)="$event.preventDefault()"
+      (touchstart)="$event.stopPropagation()"
     >
       <div class="max-w-3xl mx-auto space-y-1.5">
         <div class="flex items-center justify-between gap-2">

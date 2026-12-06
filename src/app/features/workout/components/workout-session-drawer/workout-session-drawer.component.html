@@ -14,13 +14,28 @@
           <i class="pi pi-chevron-down text-xs"></i>
         </button>
 
-        <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-100/90 border border-stone-200 shadow-2xs">
-          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <button type="button" (click)="openTimerEditor()"
+          title="Toca para editar el tiempo de sesión"
+          class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-100/90 hover:bg-stone-200/80 border border-stone-200 shadow-2xs cursor-pointer transition-all active:scale-95">
+          <span class="w-2 h-2 rounded-full"
+            [ngClass]="activeSession.isPaused() ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'"></span>
           <i class="pi pi-clock text-awakin-sun text-xs"></i>
           <span class="text-sm font-black font-mono text-stone-900 tracking-tight">
             {{ activeSession.formattedElapsed() }}
           </span>
-        </div>
+          @if (activeSession.isPaused()) {
+            <span class="text-[9px] font-black uppercase tracking-wider text-amber-600">Pausa</span>
+          }
+        </button>
+
+        <button type="button" (click)="activeSession.togglePause()"
+          [title]="activeSession.isPaused() ? 'Reanudar cronómetro' : 'Pausar cronómetro'"
+          class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs active:scale-95"
+          [ngClass]="activeSession.isPaused()
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
+            : 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200'">
+          <i class="pi text-xs font-black" [ngClass]="activeSession.isPaused() ? 'pi-play' : 'pi-pause'"></i>
+        </button>
       </div>
 
       <!-- Derecha: Cancelar + Finalizar -->
@@ -288,14 +303,16 @@
             </button>
           </div>
           <div class="col-span-4">
-            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.weight_used"
-              (focus)="onWeightFocus(exIdx, setIdx)" (blur)="onWeightBlur()"
-              (ngModelChange)="activeSession.touchExercises()"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+              [ngModel]="set.weight_used"
+              (ngModelChange)="onSetWeightInput(exIdx, setIdx, $event)"
+              (focus)="onWeightFocus(exIdx, setIdx, $event)" (blur)="onWeightBlur()"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-4">
-            <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="set.reps_completed"
-              (ngModelChange)="activeSession.touchExercises()" [placeholder]="set.target_reps"
+            <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*"
+              [ngModel]="set.reps_completed"
+              (ngModelChange)="onSetRepsInput(exIdx, setIdx, $event)" [placeholder]="set.target_reps"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2 flex items-center justify-center gap-1">
@@ -870,3 +887,65 @@
   (unitChanged)="applyQuickWeightUnit($event)"
   (dismiss)="dismissWeightBar()"
 />
+
+<!-- MODAL EDITOR DE TIEMPO TRANSCURRIDO (ESTILO HEVY) -->
+<p-dialog [(visible)]="isTimerEditorOpen" [modal]="true" [closable]="false" appendTo="body"
+  [style]="{ width: '90vw', maxWidth: '360px', borderRadius: '24px' }"
+  styleClass="overflow-hidden shadow-2xl border border-stone-200 [&_.p-dialog-content]:!p-0">
+  <div class="bg-white p-5 space-y-4">
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-xl bg-amber-50 text-awakin-sun flex items-center justify-center">
+          <i class="pi pi-clock text-sm"></i>
+        </div>
+        <div>
+          <h3 class="text-xs font-black text-stone-900 uppercase tracking-wider">Tiempo de Sesión</h3>
+          <p class="text-[10px] text-stone-400 font-semibold">Ajusta o pausa el cronómetro</p>
+        </div>
+      </div>
+      <button type="button" (click)="isTimerEditorOpen.set(false)"
+        class="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center cursor-pointer">
+        <i class="pi pi-times text-xs"></i>
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div class="bg-stone-50 border border-stone-200 rounded-2xl p-3 text-center">
+        <label class="block text-[9px] font-black uppercase tracking-wider text-stone-400 mb-1">Minutos</label>
+        <input type="number" min="0" appNumericOnly="integer" [(ngModel)]="timerEditMinutes"
+          class="w-full bg-white border border-stone-200 rounded-xl py-2 text-center text-lg font-black font-mono text-stone-900 outline-hidden focus:border-awakin-sun" />
+      </div>
+      <div class="bg-stone-50 border border-stone-200 rounded-2xl p-3 text-center">
+        <label class="block text-[9px] font-black uppercase tracking-wider text-stone-400 mb-1">Segundos</label>
+        <input type="number" min="0" max="59" appNumericOnly="integer" [(ngModel)]="timerEditSeconds"
+          class="w-full bg-white border border-stone-200 rounded-xl py-2 text-center text-lg font-black font-mono text-stone-900 outline-hidden focus:border-awakin-sun" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-4 gap-1.5">
+      <button type="button" (click)="adjustTimerDraft(-300)"
+        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">-5m</button>
+      <button type="button" (click)="adjustTimerDraft(-60)"
+        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">-1m</button>
+      <button type="button" (click)="adjustTimerDraft(60)"
+        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">+1m</button>
+      <button type="button" (click)="adjustTimerDraft(300)"
+        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">+5m</button>
+    </div>
+
+    <div class="flex items-center gap-2 pt-1">
+      <button type="button" (click)="activeSession.togglePause()"
+        class="px-3.5 py-2.5 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer"
+        [ngClass]="activeSession.isPaused()
+          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+          : 'bg-amber-50 border-amber-200 text-amber-700'">
+        <i class="pi text-xs" [ngClass]="activeSession.isPaused() ? 'pi-play' : 'pi-pause'"></i>
+        <span>{{ activeSession.isPaused() ? 'Reanudar' : 'Pausar' }}</span>
+      </button>
+      <button type="button" (click)="applyTimerEdit()"
+        class="flex-1 py-2.5 rounded-xl bg-awakin-sun hover:bg-amber-600 text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-sm">
+        Aplicar Tiempo
+      </button>
+    </div>
+  </div>
+</p-dialog>
