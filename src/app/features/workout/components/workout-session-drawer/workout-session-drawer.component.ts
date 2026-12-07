@@ -1,6 +1,12 @@
 import { Component, computed, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import {
+  getYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  isYouTubeUrl,
+} from '../../../../core/helpers/youtube-media.helper';
 import { DrawerModule } from 'primeng/drawer';
 import { DialogModule } from 'primeng/dialog';
 import { ExerciseApiService } from '../../services/exercise-api.service';
@@ -46,7 +52,21 @@ export class WorkoutSessionDrawerComponent {
   private readonly exerciseApi = inject(ExerciseApiService);
   private readonly themeService = inject(ThemeService);
   private readonly athleteService = inject(AthleteService);
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly ytEmbedCache = new Map<string, SafeResourceUrl>();
   public readonly activeSession = inject(ActiveWorkoutSessionService);
+  isYouTubeUrl = isYouTubeUrl;
+  getYouTubeThumbnailUrl = getYouTubeThumbnailUrl;
+
+  getYouTubeEmbedSafeUrl(url?: string | null): SafeResourceUrl | null {
+    const embedUrl = getYouTubeEmbedUrl(url);
+    if (!embedUrl) return null;
+    const cached = this.ytEmbedCache.get(embedUrl);
+    if (cached) return cached;
+    const safe = this.sanitizer.bypassSecurityTrustResourceUrl(embedUrl);
+    this.ytEmbedCache.set(embedUrl, safe);
+    return safe;
+  }
 
   readonly setTypeLabels = WORKOUT_SET_TYPE_LABELS;
   readonly setTypes: WorkoutSetType[] = ['WARMUP', 'WORKING', 'DROPSET', 'FAILURE', 'AMRAP', 'SUPERSET'];
@@ -257,6 +277,8 @@ export class WorkoutSessionDrawerComponent {
 
   getExerciseThumb(ex: ActiveSessionExercise): string | null {
     if (ex.media_urls && ex.media_urls.length > 0) {
+      const ytThumb = getYouTubeThumbnailUrl(ex.media_urls[0]);
+      if (ytThumb) return ytThumb;
       return this.getMediaUrl(ex.media_urls[0]);
     }
     if (ex.image_url) return this.getMediaUrl(ex.image_url);

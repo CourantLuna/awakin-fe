@@ -595,7 +595,21 @@
       @if (customMedia.length > 1) {
       <div class="w-full h-72 sm:h-80 rounded-2xl shadow-2xl overflow-hidden grid grid-cols-2 ">
         @for (mUrl of customMedia.slice(0, 2); track mUrl) {
-        @if (isVideoMediaUrl(getMediaUrl(mUrl))) {
+        @if (isYouTubeUrl(mUrl)) {
+        <a [href]="mUrl" target="_blank" rel="noopener noreferrer"
+          class="relative block w-full h-full group overflow-hidden bg-stone-950">
+          <img [src]="getYouTubeThumbnailUrl(mUrl)" [alt]="ex.exercise_name"
+            class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+          <div class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
+            <span class="w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+              <i class="pi pi-play text-base ml-0.5"></i>
+            </span>
+            <span class="px-3 py-1 rounded-full bg-black/75 border border-white/15 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5">
+              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i class="pi pi-external-link text-[9px]"></i>
+            </span>
+          </div>
+        </a>
+        } @else if (isVideoMediaUrl(getMediaUrl(mUrl))) {
         <video [src]="getMediaUrl(mUrl)" autoplay loop muted playsinline class="w-full h-full object-cover"></video>
         } @else {
         <img [src]="getMediaUrl(mUrl)" [alt]="ex.exercise_name" class="w-full h-full object-cover" />
@@ -605,7 +619,21 @@
       } @else if (customMedia.length === 1) {
       <div
         class="w-full h-72 sm:h-80 rounded-2xl bg-stone-950 border border-stone-200 overflow-hidden flex items-center justify-center">
-        @if (isVideoMediaUrl(getMediaUrl(customMedia[0]))) {
+        @if (isYouTubeUrl(customMedia[0])) {
+        <a [href]="customMedia[0]" target="_blank" rel="noopener noreferrer"
+          class="relative block w-full h-full group overflow-hidden bg-stone-950">
+          <img [src]="getYouTubeThumbnailUrl(customMedia[0])" [alt]="ex.exercise_name"
+            class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+          <div class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
+            <span class="w-14 h-14 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+              <i class="pi pi-play text-lg ml-0.5"></i>
+            </span>
+            <span class="px-3.5 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
+              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i class="pi pi-external-link text-[9px]"></i>
+            </span>
+          </div>
+        </a>
+        } @else if (isVideoMediaUrl(getMediaUrl(customMedia[0]))) {
         <video [src]="getMediaUrl(customMedia[0])" autoplay loop muted playsinline
           class="w-full h-full object-cover"></video>
         } @else {

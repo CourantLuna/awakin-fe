@@ -1,6 +1,12 @@
 import { Component, OnInit, signal, computed, inject, effect, untracked, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import {
+  getYouTubeEmbedUrl,
+  getYouTubeThumbnailUrl,
+  isYouTubeUrl,
+} from '../../core/helpers/youtube-media.helper';
 import { PrimeNGModule } from '../../shared/prime-ng.module';
 import { ChartModule } from 'primeng/chart';
 import { SelectModule } from 'primeng/select';
@@ -921,6 +927,21 @@ export class WorkoutUserComponent implements OnInit {
     }
   }
 
+  isYouTubeUrl = isYouTubeUrl;
+  getYouTubeThumbnailUrl = getYouTubeThumbnailUrl;
+  private readonly sanitizer = inject(DomSanitizer);
+  private readonly ytEmbedCache = new Map<string, SafeResourceUrl>();
+
+  getYouTubeEmbedSafeUrl(url?: string | null): SafeResourceUrl | null {
+    const embedUrl = getYouTubeEmbedUrl(url);
+    if (!embedUrl) return null;
+    const cached = this.ytEmbedCache.get(embedUrl);
+    if (cached) return cached;
+    const safe = this.sanitizer.bypassSecurityTrustResourceUrl(embedUrl);
+    this.ytEmbedCache.set(embedUrl, safe);
+    return safe;
+  }
+
   isVideoMediaUrl(url?: string | null): boolean {
     if (!url) return false;
     return /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url) || url.includes('video');
@@ -928,6 +949,8 @@ export class WorkoutUserComponent implements OnInit {
 
   getExerciseThumbnail(ex: WorkoutRoutineExercise): string | null {
     if (ex.media_urls && ex.media_urls.length > 0) {
+      const ytThumb = getYouTubeThumbnailUrl(ex.media_urls[0]);
+      if (ytThumb) return ytThumb;
       return this.exerciseApi.getMediaUrl(ex.media_urls[0]);
     }
     if (ex.apiDetail?.image) {
