@@ -63,7 +63,7 @@
         "https://exercises.awakin.app/public/videos/**"
       ],
       "cacheConfig": {
-        "maxSize": 1000,
+        "maxSize": 3500,
         "maxAge": "90d",
         "strategy": "performance"
       }

@@ -1,7 +1,13 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, of, tap, throwError } from 'rxjs';
+import { Observable, catchError, firstValueFrom, from, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import {
+  getAllExercisesOffline,
+  getExerciseByIdOffline,
+  putExercisesOffline,
+  queryExercisesOffline,
+} from './exercise-offline-store';
 import {
   ExerciseDetail,
   ExerciseSummary,
@@ -21,7 +27,9 @@ export class ExerciseApiService {
   private readonly fallbackApiUrl = 'https://exercises.awakin.app/api';
   private readonly fallbackCdnUrl = 'https://exercises.awakin.app';
   private readonly CACHE_KEY = 'awakin_exercise_api_cache_v1';
+  private readonly LIB_SYNC_KEY = 'awakin_exercise_lib_synced_at';
   private memoryCache = new Map<string, any>();
+  private fullSyncInFlight: Promise<void> | null = null;
 
   constructor() {
     this.hydrateCache();
@@ -62,16 +70,95 @@ export class ExerciseApiService {
     }
   }
 
-  private withOfflineCache<T>(cacheKey: string, req$: Observable<T>): Observable<T> {
+  private withOfflineCache<T>(cacheKey: string, req$: Observable<T>, offlineFallback?: () => Promise<T | null>): Observable<T> {
     return req$.pipe(
       tap((res) => this.writeCache(cacheKey, res)),
       catchError((err) => {
         if (this.memoryCache.has(cacheKey)) {
           return of(this.memoryCache.get(cacheKey) as T);
         }
+        if (offlineFallback) {
+          return from(offlineFallback()).pipe(
+            switchMap((fb) => (fb ? of(fb) : throwError(() => err)))
+          );
+        }
         return throwError(() => err);
       })
     );
+  }
+
+  /**
+   * Sincroniza en segundo plano toda la biblioteca de ejercicios en IndexedDB
+   * y precarga sus miniaturas y GIFs para disponibilidad 100% offline.
+   */
+  public syncFullLibraryInBackground(force = false): Promise<void> {
+    if (typeof window === 'undefined' || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+      return Promise.resolve();
+    }
+    if (this.fullSyncInFlight) return this.fullSyncInFlight;
+
+    this.fullSyncInFlight = (async () => {
+      try {
+        const lastSync = Number(localStorage.getItem(this.LIB_SYNC_KEY) || 0);
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        const existing = await getAllExercisesOffline();
+        if (!force && existing.length > 50 && Date.now() - lastSync < sevenDaysMs) {
+          return;
+        }
+
+        await Promise.all([
+          firstValueFrom(this.getBodyMapTaxonomy()).catch(() => null),
+          firstValueFrom(this.getEquipmentList()).catch(() => null),
+        ]);
+
+        const firstPage = await firstValueFrom(this.searchExercises({ page: 1, limit: 100 })).catch(() => null);
+        if (!firstPage?.data?.length) return;
+
+        const allCollected: ExerciseSummary[] = [...firstPage.data];
+        await putExercisesOffline(firstPage.data);
+
+        const totalPages = Math.max(1, Number(firstPage.pagination?.totalPages || 1));
+        const pageBatch = 3;
+        for (let p = 2; p <= totalPages; p += pageBatch) {
+          if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+          const pagesToFetch: number[] = [];
+          for (let j = p; j < p + pageBatch && j <= totalPages; j++) pagesToFetch.push(j);
+          const results = await Promise.all(
+            pagesToFetch.map((pg) =>
+              firstValueFrom(this.searchExercises({ page: pg, limit: 100 })).catch(() => null)
+            )
+          );
+          const batchItems = results.flatMap((r) => r?.data || []);
+          if (batchItems.length > 0) {
+            allCollected.push(...batchItems);
+            await putExercisesOffline(batchItems);
+          }
+        }
+
+        try {
+          localStorage.setItem(this.LIB_SYNC_KEY, String(Date.now()));
+        } catch {}
+
+        // Precargar imágenes y GIFs en el Service Worker en lotes pequeños
+        const mediaUrls = new Set<string>();
+        for (const ex of allCollected) {
+          if (ex.image) mediaUrls.add(this.getMediaUrl(ex.image));
+          if (ex.gif_url) mediaUrls.add(this.getMediaUrl(ex.gif_url));
+        }
+        const urls = Array.from(mediaUrls).filter((u) => /^https?:\/\//i.test(u));
+        const mediaBatchSize = 6;
+        for (let i = 0; i < urls.length; i += mediaBatchSize) {
+          if (typeof navigator !== 'undefined' && !navigator.onLine) break;
+          await Promise.all(
+            urls.slice(i, i + mediaBatchSize).map((u) => fetch(u, { mode: 'no-cors' }).catch(() => undefined))
+          );
+        }
+      } finally {
+        this.fullSyncInFlight = null;
+      }
+    })();
+
+    return this.fullSyncInFlight;
   }
 
   /**
@@ -128,13 +215,15 @@ export class ExerciseApiService {
     return this.withOfflineCache(
       cacheKey,
       this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
+        tap((res) => { if (res?.data?.length) void putExercisesOffline(res.data); }),
         catchError((err) => {
           if (this.apiUrl !== this.fallbackApiUrl) {
             return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
           }
           return throwError(() => err);
         })
-      )
+      ),
+      () => queryExercisesOffline({ body_map_id: bodyMapId, page, limit, equipment: equipment || undefined, search: search || undefined, primaryOnly })
     );
   }
 
@@ -166,13 +255,15 @@ export class ExerciseApiService {
     return this.withOfflineCache(
       cacheKey,
       this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
+        tap((res) => { if (res?.data?.length) void putExercisesOffline(res.data); }),
         catchError((err) => {
           if (this.apiUrl !== this.fallbackApiUrl) {
             return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
           }
           return throwError(() => err);
         })
-      )
+      ),
+      () => queryExercisesOffline(options)
     );
   }
 
@@ -187,6 +278,7 @@ export class ExerciseApiService {
         `${this.apiUrl}/exercises/${id}`,
         { params }
       ).pipe(
+        tap((res) => { if (res?.data) void putExercisesOffline([res.data]); }),
         catchError((err) => {
           if (this.apiUrl !== this.fallbackApiUrl) {
             return this.http.get<{ success: boolean; data: ExerciseDetail }>(
@@ -196,7 +288,11 @@ export class ExerciseApiService {
           }
           return throwError(() => err);
         })
-      )
+      ),
+      async () => {
+        const offline = await getExerciseByIdOffline(id);
+        return offline ? { success: true, data: offline } : null;
+      }
     );
   }
 

@@ -5,6 +5,11 @@ import { supabaseClient } from '../../../core/services/supabase.service';
 import { compressImage } from '../../../core/helpers/image-compressor.helper';
 import { environment } from '../../../../environments/environment';
 import { ExerciseApiService } from './exercise-api.service';
+import {
+  deletePendingWorkoutPhoto,
+  getPendingWorkoutPhoto,
+  putPendingWorkoutPhoto,
+} from './exercise-offline-store';
 import { ExerciseDetail } from '../models/exercises.models';
 import {
   WorkoutPlan,
@@ -434,6 +439,7 @@ export class WorkoutSupabaseService {
       }
       this.saveToCache(athleteId);
       void this.prefetchRoutineMedia(routinesList, loadedPlan);
+      void this.exerciseApi.syncFullLibraryInBackground();
     } catch (err) {
       console.warn('Hidratación en segundo plano de Exercise API omitida:', err);
     }
@@ -505,15 +511,22 @@ export class WorkoutSupabaseService {
     }
   }
 
-  private queueOfflineWorkoutLog(input: SaveWorkoutLogInput): WorkoutLog {
+  private async queueOfflineWorkoutLog(input: SaveWorkoutLogInput): Promise<WorkoutLog> {
     const queue = this.readPendingQueue();
-    const { photoFile: _omitFile, ...serializable } = input;
+    const { photoFile, ...serializable } = input;
     const tempId = `offline_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    let hasPendingPhoto = false;
+    if (photoFile) {
+      await putPendingWorkoutPhoto(tempId, photoFile);
+      hasPendingPhoto = true;
+    }
 
     queue.push({
       ...serializable,
       workoutDate: input.workoutDate.toISOString(),
       tempId,
+      hasPendingPhoto,
     });
     this.writePendingQueue(queue);
 
@@ -558,11 +571,15 @@ export class WorkoutSupabaseService {
 
       for (const item of queue) {
         try {
+          const pendingPhoto = item.tempId ? await getPendingWorkoutPhoto(item.tempId) : null;
           await this.saveWorkoutLogOnline({
             ...item,
             workoutDate: new Date(item.workoutDate),
-            photoFile: null,
+            photoFile: pendingPhoto,
           });
+          if (item.tempId) {
+            await deletePendingWorkoutPhoto(item.tempId);
+          }
           syncedAthleteId = item.athleteId || syncedAthleteId;
         } catch {
           remaining.push(item);
