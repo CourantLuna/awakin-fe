@@ -177,7 +177,15 @@ export class WorkoutSupabaseService {
       if (r.banner_url) urls.add(r.banner_url);
       for (const ex of r.exercises || []) {
         for (const m of ex.media_urls || []) {
-          if (m && /^https?:\/\//i.test(m)) urls.add(m);
+          if (m && /^https?:\/\//i.test(m) && !/youtu(\.be|be\.com)/i.test(m)) urls.add(m);
+        }
+        if (ex.apiDetail?.image) {
+          const imgUrl = this.exerciseApi.getMediaUrl(ex.apiDetail.image);
+          if (imgUrl) urls.add(imgUrl);
+        }
+        if (ex.apiDetail?.gif_url) {
+          const gifUrl = this.exerciseApi.getMediaUrl(ex.apiDetail.gif_url);
+          if (gifUrl) urls.add(gifUrl);
         }
       }
     }

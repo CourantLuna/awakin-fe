@@ -317,8 +317,8 @@
                 <div
                   class="w-11 h-11 rounded-xl bg-stone-100 border border-stone-200 overflow-hidden flex items-center justify-center shrink-0 shadow-xs">
                   @if (food.coverImageUrl) {
-                  <img loading="lazy" decoding="async" [src]="food.coverImageUrl | recipeImg: food.dishItem?.dishId" [alt]="food.name"
-                    class="w-full h-full object-cover"
+                  <img loading="lazy" decoding="async" [src]="food.coverImageUrl | recipeImg: food.dishItem?.dishId"
+                    [alt]="food.name" class="w-full h-full object-cover"
                     (error)="$any($event.target).src = '/icons/intake-active.png'; $any($event.target).className = 'w-7 h-7 object-contain p-0.5'" />
                   } @else {
                   <img src="/icons/intake-active.png" alt="Awakin Intake" class="w-7 h-7 object-contain p-0.5" />
@@ -525,22 +525,22 @@
                 </span>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                @if (selectedFoodItemsForLog().length < mealFoods.length) {
-                <button type="button" (click)="selectAllFoodsForCurrentMeal()"
+                @if (selectedFoodItemsForLog().length < mealFoods.length) { <button type="button"
+                  (click)="selectAllFoodsForCurrentMeal()"
                   class="text-[10px] font-bold text-stone-600 hover:text-kin-primary cursor-pointer">
                   Todos
-                </button>
-                }
-                @if (selectedFoodItemsForLog().length > 0) {
-                <button type="button" (click)="deselectAllFoodsForCurrentMeal()"
-                  class="text-[10px] font-bold text-stone-400 hover:text-stone-700 cursor-pointer">
-                  Ninguno
-                </button>
-                }
-                <button type="button" (click)="showPlannedFoodsOverlay.set(false)"
-                  class="px-2.5 py-1 rounded-lg bg-kin-primary text-white text-[10px] font-black cursor-pointer">
-                  Listo
-                </button>
+                  </button>
+                  }
+                  @if (selectedFoodItemsForLog().length > 0) {
+                  <button type="button" (click)="deselectAllFoodsForCurrentMeal()"
+                    class="text-[10px] font-bold text-stone-400 hover:text-stone-700 cursor-pointer">
+                    Ninguno
+                  </button>
+                  }
+                  <button type="button" (click)="showPlannedFoodsOverlay.set(false)"
+                    class="px-2.5 py-1 rounded-lg bg-kin-primary text-white text-[10px] font-black cursor-pointer">
+                    Listo
+                  </button>
               </div>
             </div>
 
@@ -552,8 +552,9 @@
               <div class="flex items-center gap-2.5 min-w-0 flex-1">
                 <div
                   class="w-10 h-10 rounded-xl bg-white border border-stone-200 overflow-hidden flex items-center justify-center shrink-0">
-                  <img [src]="(food.coverImageUrl | recipeImg: food.dishItem?.dishId) || '/icons/intake-active.png'" [alt]="food.name"
-                    (error)="$any($event.target).src = '/icons/intake-active.png'" class="w-full h-full object-cover" />
+                  <img [src]="(food.coverImageUrl | recipeImg: food.dishItem?.dishId) || '/icons/intake-active.png'"
+                    [alt]="food.name" (error)="$any($event.target).src = '/icons/intake-active.png'"
+                    class="w-full h-full object-cover" />
                 </div>
                 <div class="min-w-0 flex-1">
                   <p class="text-xs font-bold text-stone-900 leading-snug line-clamp-2">{{ food.name }}</p>
@@ -714,9 +715,9 @@
               @if (selectedAdherence() === '100' && selectedFoodsTotals().count > 0) {
               @let totals = selectedFoodsTotals();
               <div
-                class="px-3.5 py-1 rounded-full bg-white/92 backdrop-blur-md border border-stone-200/90 text-[10px] font-black text-stone-800 flex items-center gap-2 shadow-md">
+                class="px-3.5 py-1 rounded-full font-black bg-white/90 backdrop-blur-md border border-stone-200/90 text-[10px]  flex items-center gap-2 shadow-md">
                 <span class="text-kin-primary">{{ totals.kcal }} kcal</span>
-                <span class="text-stone-300">|</span>
+                <span class="text-stone-800">|</span>
                 <span>{{ totals.protein }}P</span>
                 <span>{{ totals.carbs }}C</span>
                 <span>{{ totals.fat }}G</span>

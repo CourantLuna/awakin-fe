@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, throwError } from 'rxjs';
+import { Observable, catchError, of, tap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   ExerciseDetail,
@@ -20,6 +20,59 @@ export class ExerciseApiService {
   private readonly cdnUrl = environment.exercisesCdnUrl || 'https://exercises.awakin.app';
   private readonly fallbackApiUrl = 'https://exercises.awakin.app/api';
   private readonly fallbackCdnUrl = 'https://exercises.awakin.app';
+  private readonly CACHE_KEY = 'awakin_exercise_api_cache_v1';
+  private memoryCache = new Map<string, any>();
+
+  constructor() {
+    this.hydrateCache();
+  }
+
+  private hydrateCache(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(this.CACHE_KEY);
+      if (!raw) return;
+      const entries = JSON.parse(raw) as [string, any][];
+      if (Array.isArray(entries)) {
+        this.memoryCache = new Map(entries);
+      }
+    } catch {
+      // Ignorar caché corrupta
+    }
+  }
+
+  private writeCache(key: string, value: any): void {
+    this.memoryCache.set(key, value);
+    // Limitar tamaño en localStorage (~120 entradas)
+    while (this.memoryCache.size > 120) {
+      const firstKey = this.memoryCache.keys().next().value;
+      if (firstKey !== undefined) this.memoryCache.delete(firstKey);
+      else break;
+    }
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(this.CACHE_KEY, JSON.stringify(Array.from(this.memoryCache.entries())));
+    } catch {
+      // Si excede cuota, recortar a la mitad y reintentar
+      try {
+        const entries = Array.from(this.memoryCache.entries()).slice(-50);
+        this.memoryCache = new Map(entries);
+        localStorage.setItem(this.CACHE_KEY, JSON.stringify(entries));
+      } catch {}
+    }
+  }
+
+  private withOfflineCache<T>(cacheKey: string, req$: Observable<T>): Observable<T> {
+    return req$.pipe(
+      tap((res) => this.writeCache(cacheKey, res)),
+      catchError((err) => {
+        if (this.memoryCache.has(cacheKey)) {
+          return of(this.memoryCache.get(cacheKey) as T);
+        }
+        return throwError(() => err);
+      })
+    );
+  }
 
   /**
    * Resuelve la URL pública y absoluta de una miniatura o GIF
@@ -71,15 +124,17 @@ export class ExerciseApiService {
       params = params.set('search', search.trim());
     }
 
-    return this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
-      catchError((err) => {
-        // Fallback a producción si el entorno local (localhost:3000) no responde
-        if (this.apiUrl !== this.fallbackApiUrl) {
-          console.warn('Local Exercise API unreachable, falling back to production:', err);
-          return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
-        }
-        return throwError(() => err);
-      })
+    const cacheKey = `bm:${bodyMapId}:${page}:${limit}:${primaryOnly}:${equipment || ''}:${search || ''}`;
+    return this.withOfflineCache(
+      cacheKey,
+      this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
+        catchError((err) => {
+          if (this.apiUrl !== this.fallbackApiUrl) {
+            return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
+          }
+          return throwError(() => err);
+        })
+      )
     );
   }
 
@@ -107,14 +162,17 @@ export class ExerciseApiService {
     if (options.page) params = params.set('page', options.page.toString());
     if (options.limit) params = params.set('limit', options.limit.toString());
 
-    return this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
-      catchError((err) => {
-        if (this.apiUrl !== this.fallbackApiUrl) {
-          console.warn('Local Exercise API unreachable, falling back to production:', err);
-          return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
-        }
-        return throwError(() => err);
-      })
+    const cacheKey = `search:${JSON.stringify(options)}`;
+    return this.withOfflineCache(
+      cacheKey,
+      this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
+        catchError((err) => {
+          if (this.apiUrl !== this.fallbackApiUrl) {
+            return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
+          }
+          return throwError(() => err);
+        })
+      )
     );
   }
 
@@ -123,19 +181,22 @@ export class ExerciseApiService {
    */
   getExerciseDetail(id: string): Observable<{ success: boolean; data: ExerciseDetail }> {
     const params = new HttpParams().set('lang', 'es');
-    return this.http.get<{ success: boolean; data: ExerciseDetail }>(
-      `${this.apiUrl}/exercises/${id}`,
-      { params }
-    ).pipe(
-      catchError((err) => {
-        if (this.apiUrl !== this.fallbackApiUrl) {
-          return this.http.get<{ success: boolean; data: ExerciseDetail }>(
-            `${this.fallbackApiUrl}/exercises/${id}`,
-            { params }
-          );
-        }
-        return throwError(() => err);
-      })
+    return this.withOfflineCache(
+      `detail:${id}`,
+      this.http.get<{ success: boolean; data: ExerciseDetail }>(
+        `${this.apiUrl}/exercises/${id}`,
+        { params }
+      ).pipe(
+        catchError((err) => {
+          if (this.apiUrl !== this.fallbackApiUrl) {
+            return this.http.get<{ success: boolean; data: ExerciseDetail }>(
+              `${this.fallbackApiUrl}/exercises/${id}`,
+              { params }
+            );
+          }
+          return throwError(() => err);
+        })
+      )
     );
   }
 
@@ -143,13 +204,16 @@ export class ExerciseApiService {
    * Obtiene la taxonomía completa del BodyMap con sus 56 regiones y contadores
    */
   getBodyMapTaxonomy(): Observable<BodyMapTaxonomyResponse> {
-    return this.http.get<BodyMapTaxonomyResponse>(`${this.apiUrl}/body-map`).pipe(
-      catchError((err) => {
-        if (this.apiUrl !== this.fallbackApiUrl) {
-          return this.http.get<BodyMapTaxonomyResponse>(`${this.fallbackApiUrl}/body-map`);
-        }
-        return throwError(() => err);
-      })
+    return this.withOfflineCache(
+      'taxonomy',
+      this.http.get<BodyMapTaxonomyResponse>(`${this.apiUrl}/body-map`).pipe(
+        catchError((err) => {
+          if (this.apiUrl !== this.fallbackApiUrl) {
+            return this.http.get<BodyMapTaxonomyResponse>(`${this.fallbackApiUrl}/body-map`);
+          }
+          return throwError(() => err);
+        })
+      )
     );
   }
 
@@ -157,13 +221,16 @@ export class ExerciseApiService {
    * Obtiene la lista de equipamientos disponibles y el recuento de ejercicios
    */
   getEquipmentList(): Observable<EquipmentResponse> {
-    return this.http.get<EquipmentResponse>(`${this.apiUrl}/equipment`).pipe(
-      catchError((err) => {
-        if (this.apiUrl !== this.fallbackApiUrl) {
-          return this.http.get<EquipmentResponse>(`${this.fallbackApiUrl}/equipment`);
-        }
-        return throwError(() => err);
-      })
+    return this.withOfflineCache(
+      'equipment',
+      this.http.get<EquipmentResponse>(`${this.apiUrl}/equipment`).pipe(
+        catchError((err) => {
+          if (this.apiUrl !== this.fallbackApiUrl) {
+            return this.http.get<EquipmentResponse>(`${this.fallbackApiUrl}/equipment`);
+          }
+          return throwError(() => err);
+        })
+      )
     );
   }
 }

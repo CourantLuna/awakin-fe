@@ -93,6 +93,12 @@ export class AuthService {
         return;
       }
       if (event === 'SIGNED_OUT' || !session) {
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (this.#sessionState() && (isOffline || event !== 'SIGNED_OUT')) {
+          // Si estamos sin conexión o falló un refresh en segundo plano, conservar la sesión local
+          console.warn('📴 Sin conexión o refresh fallido en onAuthStateChange: conservando sesión local.');
+          return;
+        }
         if (this.#sessionState()) {
           this.clearProtocolState();
         }
