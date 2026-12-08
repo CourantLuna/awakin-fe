@@ -54,6 +54,7 @@ import { FormsModule } from '@angular/forms';
 import { IntakeService, determineCoverIcon } from '../../core/services/intake.service';
 import { AthleteService } from '../../core/services/athlete.service';
 import { AuthService } from '../../core/services/auth.service';
+import { normalizeSearchText } from '../../core/helpers/search-normalize.helper';
 import { ThemeService } from '../../core/services/theme.service';
 import { StreakService, formatToDateKey } from '../../core/services/streak.service';
 import { IntakeTopBar } from '../../components/intake-top-bar/intake-top-bar';
@@ -1168,6 +1169,18 @@ export class IntakeUserComponent implements OnInit {
 
   // Estado de análisis por IA y cálculo manual (cuando Adherencia != 100% o no hay plan)
   catalogIngredients = this.intakeService.availableIngredients;
+  catalogIngredientsSearchable = computed(() =>
+    this.catalogIngredients().map((ing) => ({
+      ...ing,
+      _search: normalizeSearchText(ing.name),
+    }))
+  );
+  onCatalogIngredientFilter(event: Event, filterFn?: (e?: any) => void): void {
+    const raw = (event.target as HTMLInputElement)?.value || '';
+    if (filterFn) {
+      filterFn({ target: { value: normalizeSearchText(raw) } });
+    }
+  }
   showPlannedFoodsOverlay = signal<boolean>(false);
   customCalcMode = signal<'AI' | 'INGREDIENTS'>('AI');
   showManualIngredientsOverlay = signal<boolean>(false);

@@ -96,6 +96,27 @@ export interface CreateRoutineInput {
   }>;
 }
 
+export interface ExerciseHistorySet {
+  set_number: number;
+  set_type: WorkoutSetType;
+  reps_completed: number;
+  weight_used: number;
+  weight_unit: 'lb' | 'kg';
+  is_completed: boolean;
+  rpe?: number | null;
+  duration_seconds?: number | null;
+  metrics?: Record<string, any>;
+}
+
+export interface ExerciseHistorySession {
+  log_id: string;
+  workout_date: string;
+  routine_name: string;
+  tracking_type?: string | null;
+  notes?: string | null;
+  sets: ExerciseHistorySet[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class WorkoutSupabaseService {
   private readonly http = inject(HttpClient);
@@ -487,6 +508,166 @@ export class WorkoutSupabaseService {
       }
     } catch (e) {
       console.warn('Error en loadWorkoutLogs:', e);
+    }
+  }
+
+  /**
+   * Obtiene el historial completo de un ejercicio específico para el atleta logueado
+   * (incluye sesiones más allá del límite de 40 logs en memoria, con fallback offline a workoutLogs).
+   */
+  public async getExerciseHistory(params: {
+    athleteId: string;
+    exerciseApiId?: string | null;
+    exerciseName?: string | null;
+  }): Promise<ExerciseHistorySession[]> {
+    const { athleteId, exerciseApiId, exerciseName } = params;
+    const cleanApiId = (exerciseApiId || '').trim();
+    const cleanName = (exerciseName || '').trim();
+    if (!athleteId || (!cleanApiId && !cleanName)) return [];
+
+    const mapFromLocalLogs = (): ExerciseHistorySession[] => {
+      const lowerName = cleanName.toLowerCase();
+      const sessions: ExerciseHistorySession[] = [];
+      for (const log of this.workoutLogs()) {
+        if (!log.exercises?.length) continue;
+        const matched = log.exercises.filter((ex) => {
+          if (cleanApiId && ex.exercise_api_id && String(ex.exercise_api_id) === cleanApiId) return true;
+          if (lowerName && (ex.exercise_name || '').trim().toLowerCase() === lowerName) return true;
+          return false;
+        });
+        for (const ex of matched) {
+          const sets = (ex.sets || [])
+            .map((s) => ({
+              set_number: s.set_number,
+              set_type: s.set_type || 'WORKING',
+              reps_completed: Number(s.reps_completed || 0),
+              weight_used: Number(s.weight_used || 0),
+              weight_unit: (s.weight_unit === 'kg' ? 'kg' : 'lb') as 'lb' | 'kg',
+              is_completed: s.is_completed !== false,
+              rpe: s.rpe ?? null,
+              duration_seconds: (s as any).duration_seconds ?? null,
+              metrics: (s as any).metrics || {},
+            }))
+            .sort((a, b) => a.set_number - b.set_number);
+          if (sets.length === 0) continue;
+          sessions.push({
+            log_id: log.id,
+            workout_date: log.workout_date,
+            routine_name: log.routine_name || 'Entrenamiento',
+            tracking_type: (ex as any).tracking_type || null,
+            notes: ex.notes || null,
+            sets,
+          });
+        }
+      }
+      return sessions.sort((a, b) => new Date(b.workout_date).getTime() - new Date(a.workout_date).getTime());
+    };
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return mapFromLocalLogs();
+    }
+
+    const runQuery = async (byApiId: boolean): Promise<any[]> => {
+      let q = this.supabase
+        .from('workout_log_exercises')
+        .select(`
+          id,
+          log_id,
+          exercise_api_id,
+          exercise_name,
+          tracking_type,
+          notes,
+          workout_logs!inner (
+            id,
+            athlete_id,
+            workout_date,
+            routine_name,
+            is_active
+          ),
+          workout_log_sets (*)
+        `)
+        .eq('workout_logs.athlete_id', athleteId)
+        .neq('workout_logs.is_active', false)
+        .limit(120);
+
+      if (byApiId && cleanApiId) {
+        q = q.eq('exercise_api_id', cleanApiId);
+      } else {
+        q = q.ilike('exercise_name', cleanName);
+      }
+
+      const { data, error } = await q;
+      if (error) {
+        // Fallback sin columna tracking_type si no existe en BD antigua
+        if (error.message?.includes('tracking_type')) {
+          let fq = this.supabase
+            .from('workout_log_exercises')
+            .select(`
+              id,
+              log_id,
+              exercise_api_id,
+              exercise_name,
+              notes,
+              workout_logs!inner (
+                id,
+                athlete_id,
+                workout_date,
+                routine_name,
+                is_active
+              ),
+              workout_log_sets (*)
+            `)
+            .eq('workout_logs.athlete_id', athleteId)
+            .neq('workout_logs.is_active', false)
+            .limit(120);
+          fq = byApiId && cleanApiId ? fq.eq('exercise_api_id', cleanApiId) : fq.ilike('exercise_name', cleanName);
+          const retry = await fq;
+          return retry.data || [];
+        }
+        throw error;
+      }
+      return data || [];
+    };
+
+    try {
+      let rows = cleanApiId ? await runQuery(true) : [];
+      if (rows.length === 0 && cleanName) {
+        rows = await runQuery(false);
+      }
+
+      const sessions: ExerciseHistorySession[] = rows
+        .map((row: any) => {
+          const log = Array.isArray(row.workout_logs) ? row.workout_logs[0] : row.workout_logs;
+          const sets: ExerciseHistorySet[] = (row.workout_log_sets || [])
+            .map((s: any) => ({
+              set_number: Number(s.set_number || 1),
+              set_type: (s.set_type || 'WORKING') as WorkoutSetType,
+              reps_completed: Number(s.reps_completed || 0),
+              weight_used: Number(s.weight_used || 0),
+              weight_unit: (s.weight_unit === 'kg' ? 'kg' : 'lb') as 'lb' | 'kg',
+              is_completed: s.is_completed !== false,
+              rpe: s.rpe ?? null,
+              duration_seconds: s.duration_seconds ?? null,
+              metrics: s.metrics && typeof s.metrics === 'object' ? s.metrics : {},
+            }))
+            .sort((a: ExerciseHistorySet, b: ExerciseHistorySet) => a.set_number - b.set_number);
+
+          return {
+            log_id: log?.id || row.log_id,
+            workout_date: log?.workout_date || '',
+            routine_name: log?.routine_name || 'Entrenamiento',
+            tracking_type: row.tracking_type || null,
+            notes: row.notes || null,
+            sets,
+          };
+        })
+        .filter((s) => !!s.workout_date && s.sets.length > 0)
+        .sort((a, b) => new Date(b.workout_date).getTime() - new Date(a.workout_date).getTime());
+
+      return sessions;
+    } catch (err) {
+      console.warn('Error consultando historial de ejercicio, usando caché local:', err);
+      return mapFromLocalLogs();
     }
   }
 

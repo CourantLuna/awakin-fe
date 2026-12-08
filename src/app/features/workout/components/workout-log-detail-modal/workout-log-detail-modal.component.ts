@@ -19,11 +19,12 @@ import { AthleteService } from '../../../../core/services/athlete.service';
 import { WorkoutSupabaseService } from '../../services/workout-supabase.service';
 import { getEquipmentMeta } from '../exercise-gallery-drawer/equipment-icons';
 import { getCompactSetDisplay } from '../set-type-sheet/set-type-sheet.component';
+import { ExerciseHistoryPanelComponent } from '../exercise-history-panel/exercise-history-panel.component';
 
 @Component({
   selector: 'app-workout-log-detail-modal',
   standalone: true,
-  imports: [CommonModule, DialogModule, WorkoutMiniBodyMapComponent],
+  imports: [CommonModule, DialogModule, WorkoutMiniBodyMapComponent, ExerciseHistoryPanelComponent],
   templateUrl: './workout-log-detail-modal.component.html'
 })
 export class WorkoutLogDetailModalComponent {
@@ -50,8 +51,14 @@ export class WorkoutLogDetailModalComponent {
   confirmingDelete = signal<boolean>(false);
   isDeleting = signal<boolean>(false);
 
-  // Inspección de ejercicio (Instrucciones + GIF)
+  // Inspección de ejercicio (Instrucciones + GIF + Historial)
   inspectedExercise = signal<WorkoutLogExercise | null>(null);
+  inspectedExerciseTab = signal<'instructions' | 'history'>('instructions');
+
+  closeInspectedExercise(): void {
+    this.inspectedExercise.set(null);
+    this.inspectedExerciseTab.set('instructions');
+  }
   showAllLogMuscles = signal<boolean>(false);
 
   private readonly resetLogMusclesOnChange = effect(() => {

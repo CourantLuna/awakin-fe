@@ -134,29 +134,63 @@ export async function queryExercisesOffline(options: {
   const bm = String(options.body_map_id || '').trim().toLowerCase();
   const bmTokens = bm ? BODY_MAP_TOKENS[bm] || [bm.replace(/-/g, ' ')] : [];
 
-  const filtered = all.filter((ex) => {
+  const normalizeText = (s: string) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+
+  const qNorm = normalizeText(options.search || '');
+  const qWords = qNorm.split(/[^a-z0-9]+/).filter(Boolean);
+  const longTokens = Array.from(new Set(qWords.filter((w) => w.length > 4)));
+  const qTokens = longTokens.length > 0 ? longTokens : Array.from(new Set(qWords));
+
+  const scored: Array<{ ex: ExerciseDetail; score: number }> = [];
+  for (const ex of all) {
     if (eq && eq !== 'all' && eq !== 'todos' && String(ex.equipment || '').toLowerCase() !== eq) {
-      return false;
+      continue;
     }
     if (bp && String(ex.body_part || '').toLowerCase() !== bp) {
-      return false;
+      continue;
     }
     if (tgt && String(ex.target || '').toLowerCase() !== tgt) {
-      return false;
+      continue;
     }
     if (bmTokens.length > 0) {
       const primaryBlob = `${ex.target || ''} ${ex.muscle_group || ''} ${ex.body_part || ''}`.toLowerCase();
       const secBlob = (ex.secondary_muscles || []).join(' ').toLowerCase();
       const matchesPrimary = bmTokens.some((t) => primaryBlob.includes(t));
       const matchesSecondary = !options.primaryOnly && bmTokens.some((t) => secBlob.includes(t));
-      if (!matchesPrimary && !matchesSecondary) return false;
+      if (!matchesPrimary && !matchesSecondary) continue;
     }
-    if (q) {
-      const text = `${ex.name || ''} ${ex.target || ''} ${ex.equipment || ''} ${ex.body_part || ''} ${ex.instruction || ''}`.toLowerCase();
-      if (!text.includes(q)) return false;
+
+    let score = 0;
+    if (qTokens.length > 0) {
+      const nameNorm = normalizeText(ex.name || '');
+      const metaNorm = normalizeText(`${ex.target || ''} ${ex.equipment || ''} ${ex.body_part || ''} ${ex.instruction || ''}`);
+      let matched = 0;
+      if (qNorm && nameNorm.includes(qNorm)) score += 1000;
+      else if (qNorm && metaNorm.includes(qNorm)) score += 500;
+      for (const tok of qTokens) {
+        if (nameNorm.includes(tok)) {
+          matched++;
+          score += 120;
+        } else if (metaNorm.includes(tok)) {
+          matched++;
+          score += 45;
+        }
+      }
+      if (matched < qTokens.length) continue;
+      if (qTokens.length > 1) score += 250;
     }
-    return true;
-  });
+    scored.push({ ex, score });
+  }
+
+  if (qTokens.length > 0) {
+    scored.sort((a, b) => b.score - a.score);
+  }
+  const filtered = scored.map((s) => s.ex);
 
   const page = Math.max(1, Number(options.page || 1));
   const limit = Math.max(1, Number(options.limit || 24));

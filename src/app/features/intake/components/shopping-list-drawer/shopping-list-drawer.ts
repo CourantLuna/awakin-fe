@@ -16,6 +16,7 @@ import {
   formatShoppingListAsText,
   generateShoppingListPdf,
 } from '../../../../core/helpers/shopping-list.helper';
+import { matchesNormalizedSearch } from '../../../../core/helpers/search-normalize.helper';
 
 export interface WeeklyPlanSelection {
   rowId: string;
@@ -214,11 +215,11 @@ export class ShoppingListDrawer {
     if (!res) return [];
 
     const cat = this.selectedCategoryFilter();
-    const query = this.searchQuery().toLowerCase().trim();
+    const query = this.searchQuery();
 
     return res.items.filter((item) => {
       const matchCat = cat === 'TODOS' || item.category === cat;
-      const matchQuery = !query || item.name.toLowerCase().includes(query);
+      const matchQuery = matchesNormalizedSearch(item.name, query);
       return matchCat && matchQuery;
     });
   });

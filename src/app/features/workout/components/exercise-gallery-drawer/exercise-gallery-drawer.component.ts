@@ -8,6 +8,7 @@ import { PrimeNGModule } from '../../../../shared/prime-ng.module';
 import { PopoverModule } from 'primeng/popover';
 import { DialogModule } from 'primeng/dialog';
 import { BodyMapComponent, BodyMapGender, BodyMapAnatomyMode, MuscleRegion } from '../body-map/body-map.component';
+import { ExerciseHistoryPanelComponent } from '../exercise-history-panel/exercise-history-panel.component';
 import { ExerciseApiService } from '../../services/exercise-api.service';
 import { ExerciseSummary, ExerciseDetail } from '../../models/exercises.models';
 import { EquipmentMeta, getEquipmentMeta, EQUIPMENT_META_MAP } from './equipment-icons';
@@ -22,7 +23,8 @@ import { AthleteService } from '../../../../core/services/athlete.service';
     PrimeNGModule,
     PopoverModule,
     DialogModule,
-    BodyMapComponent
+    BodyMapComponent,
+    ExerciseHistoryPanelComponent
   ],
   templateUrl: './exercise-gallery-drawer.component.html'
 })
@@ -64,6 +66,7 @@ export class ExerciseGalleryDrawerComponent implements OnInit, OnDestroy {
   activeDetail = signal<ExerciseDetail | null>(null);
   isDetailModalOpen = signal<boolean>(false);
   isLoadingDetail = signal<boolean>(false);
+  detailTab = signal<'instructions' | 'history'>('instructions');
 
   // Catálogo dinámico de equipamiento obtenido de GET /api/equipment
   equipmentList = signal<EquipmentMeta[]>([

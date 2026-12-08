@@ -3,12 +3,17 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DialogModule } from 'primeng/dialog';
 import {
+  ActiveSessionExercise,
   WorkoutLog,
   WorkoutSetType,
   WORKOUT_SET_TYPE_LABELS
 } from '../../models/workout.models';
+import { ExerciseSummary } from '../../models/exercises.models';
+import { ExerciseApiService } from '../../services/exercise-api.service';
 import { WorkoutSupabaseService } from '../../services/workout-supabase.service';
 import { getEquipmentMeta } from '../exercise-gallery-drawer/equipment-icons';
+import { ExerciseGalleryDrawerComponent } from '../exercise-gallery-drawer/exercise-gallery-drawer.component';
+import { CustomExerciseModalComponent } from '../custom-exercise-modal/custom-exercise-modal.component';
 import { SetTypeSheetComponent, getCompactSetDisplay } from '../set-type-sheet/set-type-sheet.component';
 import { NumericOnlyDirective } from '../../../../shared/directives/numeric-only.directive';
 import { GymWeightQuickBarComponent } from '../../../../shared/components/gym-weight-quick-bar/gym-weight-quick-bar.component';
@@ -43,11 +48,12 @@ export interface EditableLogExercise {
 @Component({
   selector: 'app-workout-log-edit-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogModule, SetTypeSheetComponent, NumericOnlyDirective, GymWeightQuickBarComponent],
+  imports: [CommonModule, FormsModule, DialogModule, ExerciseGalleryDrawerComponent, CustomExerciseModalComponent, SetTypeSheetComponent, NumericOnlyDirective, GymWeightQuickBarComponent],
   templateUrl: './workout-log-edit-modal.component.html'
 })
 export class WorkoutLogEditModalComponent {
   private readonly workoutService = inject(WorkoutSupabaseService);
+  private readonly exerciseApi = inject(ExerciseApiService);
 
   visible = model<boolean>(false);
   log = input<WorkoutLog | null>(null);
@@ -116,8 +122,10 @@ export class WorkoutLogEditModalComponent {
   bannerPhotoUrl = signal<string | null>(null);
   editExercises = signal<EditableLogExercise[]>([]);
 
-  // Inspección de ejercicio (Instrucciones + GIF)
+  // Inspección de ejercicio (Instrucciones + GIF) y modales para añadir ejercicios
   inspectedExercise = signal<EditableLogExercise | null>(null);
+  isBodyMapPickerOpen = signal<boolean>(false);
+  isCustomModalOpen = signal<boolean>(false);
 
   isSaving = signal<boolean>(false);
   saveError = signal<string | null>(null);
@@ -305,28 +313,67 @@ export class WorkoutLogEditModalComponent {
     this.editExercises.set(list);
   }
 
-  addCustomExercise(): void {
-    const list = [...this.editExercises()];
-    list.push({
-      exercise_name: 'Nuevo Ejercicio',
-      target_muscle: 'General',
-      secondary_muscles: [],
-      equipment: 'General',
-      media_urls: [],
-      rest_seconds: 90,
-      notes: null,
-      sets: [
-        {
-          set_number: 1,
-          set_type: 'WORKING',
+  async onBodyMapExercisesPicked(list: ExerciseSummary[]): Promise<void> {
+    if (!list || list.length === 0) return;
+    const unit = this.editVolumeUnit();
+    const added: EditableLogExercise[] = [];
+    for (const summary of list) {
+      const detail = await this.workoutService.getCachedExerciseDetail(summary.id);
+      added.push({
+        exercise_api_id: summary.id,
+        is_custom: false,
+        exercise_name: detail?.name || summary.name,
+        target_muscle: detail?.target || summary.target || 'General',
+        secondary_muscles: detail?.secondary_muscles || summary.secondary_muscles || [],
+        equipment: detail?.equipment || summary.equipment || 'body weight',
+        media_urls: [],
+        rest_seconds: 90,
+        notes: null,
+        image_url: this.exerciseApi.getMediaUrl(detail?.image || summary.image),
+        gif_url: this.exerciseApi.getMediaUrl(detail?.gif_url || summary.gif_url),
+        instruction_steps: detail?.instruction_steps || (detail?.instruction ? [detail.instruction] : []),
+        sets: [1, 2, 3].map((n) => ({
+          set_number: n,
+          set_type: 'WORKING' as WorkoutSetType,
           reps_completed: 10,
           weight_used: 0,
-          weight_unit: this.editVolumeUnit(),
-          is_completed: true
-        }
-      ]
-    });
-    this.editExercises.set(list);
+          weight_unit: unit,
+          is_completed: true,
+          rpe: null,
+        })),
+      });
+    }
+    this.editExercises.update((prev) => [...prev, ...added]);
+  }
+
+  onCustomExerciseCreated(ex: ActiveSessionExercise): void {
+    const unit = this.editVolumeUnit();
+    const mapped: EditableLogExercise = {
+      exercise_api_id: ex.is_custom ? null : (ex.exercise_api_id || null),
+      is_custom: ex.is_custom ?? true,
+      exercise_name: ex.exercise_name,
+      target_muscle: ex.target_muscle || 'General',
+      secondary_muscles: ex.secondary_muscles || [],
+      equipment: ex.equipment || 'body weight',
+      media_urls: ex.media_urls || [],
+      rest_seconds: ex.rest_seconds || 90,
+      notes: ex.notes || null,
+      image_url: ex.image_url,
+      gif_url: ex.gif_url,
+      instruction_steps: ex.instruction_steps || [],
+      sets: (ex.sets && ex.sets.length > 0 ? ex.sets : [
+        { set_number: 1, set_type: 'WORKING' as WorkoutSetType, reps_completed: 10, weight_used: 0, weight_unit: unit, is_completed: true }
+      ]).map((s, idx) => ({
+        set_number: s.set_number || idx + 1,
+        set_type: (s.set_type as WorkoutSetType) || 'WORKING',
+        reps_completed: Number(s.reps_completed ?? 10),
+        weight_used: Number(s.weight_used ?? 0),
+        weight_unit: s.weight_unit || unit,
+        is_completed: true,
+        rpe: (s as any).rpe ?? null,
+      })),
+    };
+    this.editExercises.update((prev) => [...prev, mapped]);
   }
 
   removeExercise(exIdx: number): void {

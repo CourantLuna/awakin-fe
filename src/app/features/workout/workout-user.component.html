@@ -570,7 +570,8 @@
       </div>
 
       <div class="sm:col-span-7 flex flex-col gap-2 pr-0.5">
-        @for (m of heatMuscles; track m.muscle) {
+        @let visibleHeatMuscles = showAllAnalyticsMuscles() ? heatMuscles : heatMuscles.slice(0, 3);
+        @for (m of visibleHeatMuscles; track m.muscle) {
         <div
           class="flex items-center justify-between p-2.5 px-3 rounded-xl bg-white border border-kin-primary/20 text-xs font-bold text-stone-900 shadow-2xs">
           <div class="flex items-center gap-2 min-w-0">
@@ -592,6 +593,13 @@
         </div>
         } @empty {
         <p class="text-xs text-stone-500 text-center py-4">Sin desglose muscular en este periodo.</p>
+        }
+        @if (heatMuscles.length > 3) {
+        <button type="button" (click)="showAllAnalyticsMuscles.set(!showAllAnalyticsMuscles())"
+          class="w-full py-2 px-3 rounded-xl border border-kin-primary/25 bg-white hover:bg-kin-primary/5 text-xs font-black text-stone-600 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+          <span>{{ showAllAnalyticsMuscles() ? 'Ver menos' : 'Ver más (' + (heatMuscles.length - 3) + ' más)' }}</span>
+          <i class="pi text-[10px]" [ngClass]="showAllAnalyticsMuscles() ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
+        </button>
         }
       </div>
     </div>
@@ -1380,13 +1388,35 @@
           {{ detail.name }}
         </h3>
       </div>
-      <button type="button" (click)="isExerciseDetailModalOpen.set(false)"
+      <button type="button" (click)="isExerciseDetailModalOpen.set(false); exerciseDetailTab.set('instructions')"
         class="w-8 h-8 rounded-full bg-white border border-stone-200 text-stone-500 hover:bg-stone-100 flex items-center justify-center transition-all cursor-pointer shrink-0">
         <i class="pi pi-times text-xs"></i>
       </button>
     </div>
 
+    <!-- Tabs: Instrucciones | Historial -->
+    <div class="px-4 pt-3 pb-2 border-b border-stone-100 flex items-center gap-2 bg-white shrink-0">
+      <button type="button" (click)="exerciseDetailTab.set('instructions')"
+        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+        [ngClass]="exerciseDetailTab() === 'instructions' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+        <i class="pi pi-info-circle text-xs"></i>
+        <span>Instrucciones</span>
+      </button>
+      <button type="button" (click)="exerciseDetailTab.set('history')"
+        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+        [ngClass]="exerciseDetailTab() === 'history' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+        <i class="pi pi-chart-line text-xs"></i>
+        <span>Historial</span>
+      </button>
+    </div>
+
     <div class="overflow-y-auto p-4 flex flex-col gap-4">
+      @if (exerciseDetailTab() === 'history') {
+        <app-exercise-history-panel
+          [exerciseApiId]="detail.id && !detail.id.startsWith('custom') ? detail.id : null"
+          [exerciseName]="detail.name"
+          [preferredUnit]="activeSession.volumeUnit()" />
+      } @else {
       <!-- Media: Collage 1-2 Videos/GIFs personalizados o fallback GIF/Imagen API -->
       @let customMedia = $any(detail).custom_media_urls || [];
       @if (customMedia.length > 1) {
@@ -1516,11 +1546,12 @@
         </p>
         }
       </div>
+      }
     </div>
 
     <!-- Botón Entendido -->
     <div class="p-3 border-t border-stone-100 bg-stone-50/50 flex justify-end">
-      <button type="button" (click)="isExerciseDetailModalOpen.set(false)"
+      <button type="button" (click)="isExerciseDetailModalOpen.set(false); exerciseDetailTab.set('instructions')"
         class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-stone-900 text-white font-bold text-xs uppercase tracking-wider hover:bg-stone-800 transition-all cursor-pointer">
         Entendido
       </button>

@@ -416,7 +416,7 @@
 </p-dialog>
 
 <!-- MODAL: INSTRUCCIONES Y GIF DEL EJERCICIO -->
-<p-dialog [visible]="!!inspectedExercise()" (visibleChange)="$event ? null : inspectedExercise.set(null)" [modal]="true"
+<p-dialog [visible]="!!inspectedExercise()" (visibleChange)="$event ? null : closeInspectedExercise()" [modal]="true"
   [draggable]="false" [resizable]="false" [closable]="false" [showHeader]="false" [dismissableMask]="true"
   appendTo="body" [baseZIndex]="11000" [style]="{ width: '92vw', maxWidth: '480px', borderRadius: '24px' }"
   styleClass="overflow-hidden shadow-2xl border border-stone-200 [&_.p-dialog-content]:!p-0">
@@ -428,13 +428,35 @@
           translateEquipmentName(ex.equipment) }}</span>
         <h3 class="text-sm font-black text-stone-900 uppercase truncate">{{ ex.exercise_name }}</h3>
       </div>
-      <button type="button" (click)="inspectedExercise.set(null)"
+      <button type="button" (click)="closeInspectedExercise()"
         class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer">
         <i class="pi pi-times text-xs"></i>
       </button>
     </div>
 
+    <!-- Tabs: Instrucciones | Historial -->
+    <div class="px-4 pt-3 pb-2 border-b border-stone-100 flex items-center gap-2 bg-white shrink-0">
+      <button type="button" (click)="inspectedExerciseTab.set('instructions')"
+        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+        [ngClass]="inspectedExerciseTab() === 'instructions' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+        <i class="pi pi-info-circle text-xs"></i>
+        <span>Instrucciones</span>
+      </button>
+      <button type="button" (click)="inspectedExerciseTab.set('history')"
+        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+        [ngClass]="inspectedExerciseTab() === 'history' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+        <i class="pi pi-chart-line text-xs"></i>
+        <span>Historial</span>
+      </button>
+    </div>
+
     <div class="p-4 overflow-y-auto space-y-4">
+      @if (inspectedExerciseTab() === 'history') {
+        <app-exercise-history-panel
+          [exerciseApiId]="ex.is_custom ? null : (ex.exercise_api_id || null)"
+          [exerciseName]="ex.exercise_name"
+          [preferredUnit]="log()?.volume_unit || 'lb'" />
+      } @else {
       @if (ex.gif_url || ex.image_url) {
       <div
         class="w-full h-64 rounded-2xl bg-stone-50 border border-stone-200 overflow-hidden flex items-center justify-center">
@@ -471,6 +493,7 @@
         </li>
         }
       </ol>
+      }
       }
     </div>
   </div>

@@ -41,6 +41,7 @@ import { WorkoutLogCardComponent } from './components/workout-log-card/workout-l
 import { WorkoutLogEditModalComponent } from './components/workout-log-edit-modal/workout-log-edit-modal.component';
 import { WorkoutStoryModalComponent } from './components/workout-story-modal/workout-story-modal.component';
 import { MuscleLoadStoryModalComponent } from './components/muscle-load-story-modal/muscle-load-story-modal.component';
+import { ExerciseHistoryPanelComponent } from './components/exercise-history-panel/exercise-history-panel.component';
 import { WorkoutLoaderComponent } from '../../components/workout-loader/workout-loader-component';
 import { ChartImageExportService } from '../profile/services/chart-image-export.service';
 import { BodyMapGender } from './components/body-map/body-map.component';
@@ -87,6 +88,7 @@ const DOMINICAN_MOTIVATIONAL_TEMPLATES: string[] = [
     WorkoutLogEditModalComponent,
     WorkoutStoryModalComponent,
     MuscleLoadStoryModalComponent,
+    ExerciseHistoryPanelComponent,
     WorkoutLoaderComponent
   ],
   templateUrl: './workout-user.component.html'
@@ -144,6 +146,7 @@ export class WorkoutUserComponent implements OnInit {
   isWeeklyPlanDrawerOpen = signal<boolean>(false);
   showAllWeeklyPlanMuscles = signal<boolean>(false);
   showAllRoutineDetailMuscles = signal<boolean>(false);
+  showAllAnalyticsMuscles = signal<boolean>(false);
   isHistoryDrawerOpen = signal<boolean>(false);
   isCreateRoutineModalOpen = signal<boolean>(false);
   isCustomExForBuilderOpen = signal<boolean>(false);
@@ -152,6 +155,7 @@ export class WorkoutUserComponent implements OnInit {
   isExerciseDetailModalOpen = signal<boolean>(false);
   inspectedExerciseDetail = signal<ExerciseDetail | null>(null);
   isLoadingExerciseDetail = signal<boolean>(false);
+  exerciseDetailTab = signal<'instructions' | 'history'>('instructions');
 
   // Override manual de rutina (cuando el usuario elige otra rutina diferente a la del día)
   selectedRoutineOverrideId = signal<string | null>(null);

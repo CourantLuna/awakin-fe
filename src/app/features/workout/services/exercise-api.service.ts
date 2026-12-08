@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, firstValueFrom, from, of, switchMap, tap, throwError } from 'rxjs';
+import { Observable, catchError, firstValueFrom, forkJoin, from, map, of, switchMap, tap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   getAllExercisesOffline,
@@ -177,6 +177,93 @@ export class ExerciseApiService {
     return `${base}/${cleanPath}`;
   }
 
+  private normalizeSearchText(str: string): string {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  private extractLongTokens(raw?: string | null): string[] {
+    if (!raw || !raw.trim()) return [];
+    const words = this.normalizeSearchText(raw)
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean);
+    return Array.from(new Set(words.filter((w) => w.length > 3)));
+  }
+
+  private withTokenSearchFallback(
+    primary$: Observable<PaginatedExercisesResponse>,
+    rawSearch: string | null | undefined,
+    fetchToken: (token: string) => Observable<PaginatedExercisesResponse>,
+    page: number,
+    limit: number
+  ): Observable<PaginatedExercisesResponse> {
+    const tokens = this.extractLongTokens(rawSearch);
+    if (tokens.length < 2) return primary$;
+
+    return primary$.pipe(
+      switchMap((res) => {
+        if ((res?.data?.length || 0) >= limit) return of(res);
+        return forkJoin([
+          of(res),
+          ...tokens.slice(0, 5).map((tok) =>
+            fetchToken(tok).pipe(catchError(() => of({ success: false, data: [] } as any)))
+          ),
+        ]).pipe(
+          map((responses) => {
+            const byId = new Map<string, { item: ExerciseSummary; score: number }>();
+            for (const r of responses) {
+              for (const item of (r?.data || []) as ExerciseSummary[]) {
+                const nameNorm = this.normalizeSearchText(item.name || '');
+                const metaNorm = this.normalizeSearchText(
+                  `${item.target || ''} ${item.equipment || ''} ${item.body_part || ''}`
+                );
+                let score = 0;
+                let matched = 0;
+                for (const tok of tokens) {
+                  if (nameNorm.includes(tok)) {
+                    matched++;
+                    score += 120;
+                  } else if (metaNorm.includes(tok)) {
+                    matched++;
+                    score += 45;
+                  }
+                }
+                if (matched < tokens.length) continue;
+                if (tokens.length > 1) score += 250;
+                const prev = byId.get(item.id);
+                if (!prev || score > prev.score) {
+                  byId.set(item.id, { item, score });
+                }
+              }
+            }
+            const ranked = Array.from(byId.values())
+              .sort((a, b) => b.score - a.score)
+              .map((v) => v.item);
+            const total = ranked.length;
+            const totalPages = Math.max(1, Math.ceil(total / limit));
+            const start = (page - 1) * limit;
+            return {
+              ...res,
+              success: true,
+              data: ranked.slice(start, start + limit),
+              pagination: {
+                page,
+                limit,
+                total,
+                totalPages,
+                hasNextPage: page < totalPages,
+                hasPrevPage: page > 1,
+              },
+            };
+          })
+        );
+      })
+    );
+  }
+
   /**
    * Obtiene ejercicios a partir del click en un músculo o articulación del BodyMap
    * @param bodyMapId ID emitido por el BodyMapComponent (ej: 'upper-pectoralis', 'quads', 'knees')
@@ -211,17 +298,35 @@ export class ExerciseApiService {
       params = params.set('search', search.trim());
     }
 
-    const cacheKey = `bm:${bodyMapId}:${page}:${limit}:${primaryOnly}:${equipment || ''}:${search || ''}`;
-    return this.withOfflineCache(
-      cacheKey,
-      this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
+    const fetchRaw = (searchTerm?: string | null, customLimit = limit) => {
+      let p = new HttpParams()
+        .set('body_map_id', bodyMapId)
+        .set('page', page.toString())
+        .set('limit', customLimit.toString())
+        .set('lang', 'es');
+      if (primaryOnly) p = p.set('primary_only', 'true');
+      if (equipment && equipment !== 'all' && equipment !== 'Todos') p = p.set('equipment', equipment);
+      if (searchTerm && searchTerm.trim()) p = p.set('search', searchTerm.trim());
+      return this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params: p }).pipe(
         tap((res) => { if (res?.data?.length) void putExercisesOffline(res.data); }),
         catchError((err) => {
           if (this.apiUrl !== this.fallbackApiUrl) {
-            return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
+            return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params: p });
           }
           return throwError(() => err);
         })
+      );
+    };
+
+    const cacheKey = `bm:${bodyMapId}:${page}:${limit}:${primaryOnly}:${equipment || ''}:${search || ''}`;
+    return this.withOfflineCache(
+      cacheKey,
+      this.withTokenSearchFallback(
+        fetchRaw(search, limit),
+        search,
+        (tok) => fetchRaw(tok, 100),
+        page,
+        limit
       ),
       () => queryExercisesOffline({ body_map_id: bodyMapId, page, limit, equipment: equipment || undefined, search: search || undefined, primaryOnly })
     );
@@ -251,17 +356,38 @@ export class ExerciseApiService {
     if (options.page) params = params.set('page', options.page.toString());
     if (options.limit) params = params.set('limit', options.limit.toString());
 
-    const cacheKey = `search:${JSON.stringify(options)}`;
-    return this.withOfflineCache(
-      cacheKey,
-      this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params }).pipe(
+    const fetchRaw = (searchTerm?: string, customLimit = options.limit || 24) => {
+      let p = new HttpParams().set('lang', 'es');
+      if (searchTerm?.trim()) p = p.set('search', searchTerm.trim());
+      if (options.body_map_id) p = p.set('body_map_id', options.body_map_id);
+      if (options.body_part) p = p.set('body_part', options.body_part);
+      if (options.target) p = p.set('target', options.target);
+      if (options.equipment && options.equipment !== 'all' && options.equipment !== 'Todos') {
+        p = p.set('equipment', options.equipment);
+      }
+      if (options.page) p = p.set('page', options.page.toString());
+      p = p.set('limit', customLimit.toString());
+
+      return this.http.get<PaginatedExercisesResponse>(`${this.apiUrl}/exercises`, { params: p }).pipe(
         tap((res) => { if (res?.data?.length) void putExercisesOffline(res.data); }),
         catchError((err) => {
           if (this.apiUrl !== this.fallbackApiUrl) {
-            return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params });
+            return this.http.get<PaginatedExercisesResponse>(`${this.fallbackApiUrl}/exercises`, { params: p });
           }
           return throwError(() => err);
         })
+      );
+    };
+
+    const cacheKey = `search:${JSON.stringify(options)}`;
+    return this.withOfflineCache(
+      cacheKey,
+      this.withTokenSearchFallback(
+        fetchRaw(options.search, options.limit || 24),
+        options.search,
+        (tok) => fetchRaw(tok, 100),
+        options.page || 1,
+        options.limit || 24
       ),
       () => queryExercisesOffline(options)
     );

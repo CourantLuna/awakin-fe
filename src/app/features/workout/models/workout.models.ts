@@ -56,7 +56,7 @@ export function inferTrackingType(
   if (/plank|plancha|wall\s*sit|dead\s*hang|hollow\s*hold|isom[eé]tric|estiramiento|\bhold\b/.test(n)) return 'DURATION';
   if (
     t.includes('cardio') ||
-    /bike|bici|cycling|stationary|elliptical|el[ií]ptica|rowing|remo\s+erg|ergometer|jump\s*rope|saltar\s+cuerda|run|running|jog|sprint|ski\s*erg|assault|airbike/.test(n) ||
+    /bike|bici|cycling|stationary|elliptical|el[ií]ptica|rowing|remo\s+erg|ergometer|jump\s*rope|saltar\s+cuerda|\brun\b|\brunning\b|\bjog\b|\bsprint\b|ski\s*erg|assault|airbike/.test(n) ||
     eq === 'elliptical machine' ||
     eq === 'stationary bike' ||
     eq === 'stepmill machine'

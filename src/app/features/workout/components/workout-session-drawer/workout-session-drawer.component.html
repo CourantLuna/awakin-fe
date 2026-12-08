@@ -123,22 +123,31 @@
 
     <!-- BODY MAP DE SERIES POR MÚSCULO EN TIEMPO REAL -->
     @if (sessionMuscleBreakdown().length > 0) {
+    @let allSessionMuscles = sessionMuscleBreakdown();
+    @let visibleSessionMuscles = showAllSessionMuscles() ? allSessionMuscles : allSessionMuscles.slice(0, 3);
     <div class="bg-white rounded-3xl border border-stone-200/90 p-4 shadow-2xs space-y-3">
-      <div class="flex items-center justify-between">
+      <button type="button" (click)="isMuscleCardCollapsed.set(!isMuscleCardCollapsed())"
+        class="w-full flex items-center justify-between gap-2 cursor-pointer text-left">
         <span class="text-xs font-black uppercase tracking-wider text-stone-800 flex items-center gap-1.5">
           <i class="pi pi-chart-pie text-awakin-sun"></i>
           <span>Series por Músculo (En vivo)</span>
         </span>
-        <span class="text-[11px] font-bold text-stone-400">{{ activeSession.totalSetsCount() }} series</span>
-      </div>
+        <span class="flex items-center gap-2 text-[11px] font-bold text-stone-400">
+          <span>{{ activeSession.totalSetsCount() }} series</span>
+          <i class="pi text-[10px] text-stone-500"
+            [ngClass]="isMuscleCardCollapsed() ? 'pi-chevron-down' : 'pi-chevron-up'"></i>
+        </span>
+      </button>
+
+      @if (!isMuscleCardCollapsed()) {
       <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
         <div
           class="sm:col-span-5 h-48 bg-stone-50 rounded-2xl border border-stone-200/60 p-2 flex items-center justify-center">
           <app-workout-mini-body-map variant="light" [showLabels]="true" [gender]="athleteGender()"
-            [muscleBreakdown]="sessionMuscleBreakdown()" />
+            [muscleBreakdown]="allSessionMuscles" />
         </div>
         <div class="sm:col-span-7 flex flex-col gap-1.5">
-          @for (m of sessionMuscleBreakdown(); track m.muscle) {
+          @for (m of visibleSessionMuscles; track m.muscle) {
           <div
             class="flex items-center justify-between px-3 py-2 rounded-xl border border-stone-200/80 bg-stone-50 text-xs font-bold">
             <div class="flex items-center gap-2">
@@ -154,8 +163,16 @@
             </div>
           </div>
           }
+          @if (allSessionMuscles.length > 3) {
+          <button type="button" (click)="showAllSessionMuscles.set(!showAllSessionMuscles())"
+            class="w-full py-2 px-3 rounded-xl border border-stone-200/90 bg-stone-50 hover:bg-stone-100 text-xs font-black text-stone-600 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+            <span>{{ showAllSessionMuscles() ? 'Ver menos' : 'Ver más (' + (allSessionMuscles.length - 3) + ' más)' }}</span>
+            <i class="pi text-[10px]" [ngClass]="showAllSessionMuscles() ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
+          </button>
+          }
         </div>
       </div>
+      }
     </div>
     }
 
@@ -584,13 +601,35 @@
           translateEquipmentName(ex.equipment) }}</span>
         <h3 class="text-sm font-black text-stone-900 uppercase truncate">{{ ex.exercise_name }}</h3>
       </div>
-      <button type="button" (click)="inspectedExercise.set(null)"
+      <button type="button" (click)="inspectedExercise.set(null); inspectedExerciseTab.set('instructions')"
         class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer">
         <i class="pi pi-times text-xs"></i>
       </button>
     </div>
 
+    <!-- Tabs: Instrucciones | Historial -->
+    <div class="px-4 pt-3 pb-2 border-b border-stone-100 flex items-center gap-2 bg-white shrink-0">
+      <button type="button" (click)="inspectedExerciseTab.set('instructions')"
+        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+        [ngClass]="inspectedExerciseTab() === 'instructions' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+        <i class="pi pi-info-circle text-xs"></i>
+        <span>Instrucciones</span>
+      </button>
+      <button type="button" (click)="inspectedExerciseTab.set('history')"
+        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+        [ngClass]="inspectedExerciseTab() === 'history' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+        <i class="pi pi-chart-line text-xs"></i>
+        <span>Historial</span>
+      </button>
+    </div>
+
     <div class="p-4 overflow-y-auto space-y-4">
+      @if (inspectedExerciseTab() === 'history') {
+        <app-exercise-history-panel
+          [exerciseApiId]="ex.is_custom ? null : (ex.exercise_api_id || null)"
+          [exerciseName]="ex.exercise_name"
+          [preferredUnit]="activeSession.volumeUnit()" />
+      } @else {
       @let customMedia = ex.media_urls || [];
       @if (customMedia.length > 1) {
       <div class="w-full h-72 sm:h-80 rounded-2xl shadow-2xl overflow-hidden grid grid-cols-2 ">
@@ -697,6 +736,7 @@
         </ol>
         }
       </div>
+      }
       }
     </div>
   </div>

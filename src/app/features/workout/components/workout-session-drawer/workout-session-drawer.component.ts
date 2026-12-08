@@ -30,6 +30,7 @@ import {
 import { getEquipmentMeta } from '../exercise-gallery-drawer/equipment-icons';
 import { NumericOnlyDirective } from '../../../../shared/directives/numeric-only.directive';
 import { GymWeightQuickBarComponent } from '../../../../shared/components/gym-weight-quick-bar/gym-weight-quick-bar.component';
+import { ExerciseHistoryPanelComponent } from '../exercise-history-panel/exercise-history-panel.component';
 
 @Component({
   selector: 'app-workout-session-drawer',
@@ -44,7 +45,8 @@ import { GymWeightQuickBarComponent } from '../../../../shared/components/gym-we
     WorkoutMiniBodyMapComponent,
     SetTypeSheetComponent,
     NumericOnlyDirective,
-    GymWeightQuickBarComponent
+    GymWeightQuickBarComponent,
+    ExerciseHistoryPanelComponent
   ],
   templateUrl: './workout-session-drawer.component.html'
 })
@@ -73,6 +75,9 @@ export class WorkoutSessionDrawerComponent {
 
   // Modales auxiliares dentro de la sesión
   inspectedExercise = signal<ActiveSessionExercise | null>(null);
+  inspectedExerciseTab = signal<'instructions' | 'history'>('instructions');
+  showAllSessionMuscles = signal<boolean>(false);
+  isMuscleCardCollapsed = signal<boolean>(false);
   isCustomModalOpen = signal<boolean>(false);
   isBodyMapPickerOpen = signal<boolean>(false);
   isLibraryPickerOpen = signal<boolean>(false);
