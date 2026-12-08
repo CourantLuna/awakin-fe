@@ -14,6 +14,10 @@ import * as htmlToImage from 'html-to-image';
 import { firstValueFrom } from 'rxjs';
 import { AthleteService } from '../../../../core/services/athlete.service';
 import { KinService } from '../../../../core/services/kin.service';
+import {
+  composeStoryWithBackground,
+  fetchImageAsDataUrl,
+} from '../../../../core/helpers/image-data-url.helper';
 import { IntakeService, FoodWhatsappStoryPayload } from '../../../../core/services/intake.service';
 import { translateMealType } from '../food-story-modal/food-story-modal.component';
 
@@ -29,27 +33,30 @@ import { translateMealType } from '../food-story-modal/food-story-modal.componen
       >
         <div
           #captureRoot
-          class="relative w-[360px] h-[640px] overflow-hidden bg-[#0C0A09] flex items-center justify-center"
+          class="relative w-[360px] h-[640px] overflow-hidden flex items-center justify-center"
+          [style.backgroundColor]="useCanvasBg() ? 'transparent' : '#0C0A09'"
         >
           <!-- Fondo: Foto real de la comida o fondo oscuro Awakin -->
-          @if (safeBgPhoto(); as bgUrl) {
-            <img
-              [src]="bgUrl"
-              alt=""
-              class="absolute inset-0 w-full h-full object-cover"
-            />
-            <div class="absolute inset-0 bg-black/25"></div>
-            <div class="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-black/65"></div>
-          } @else {
-            <div class="absolute inset-0 bg-[#0C0A09]">
-              <div
-                class="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(254,151,10,0.22)_0%,rgba(12,10,9,0.95)_70%)]"
-              ></div>
-              <div
-                class="absolute inset-0 opacity-[0.04]"
-                style="background-image: radial-gradient(#fff 1px, transparent 1px); background-size: 16px 16px;"
-              ></div>
-            </div>
+          @if (!useCanvasBg()) {
+            @if (safeBgPhoto(); as bgUrl) {
+              <img
+                [src]="bgUrl"
+                alt=""
+                class="absolute inset-0 w-full h-full object-cover"
+              />
+              <div class="absolute inset-0 bg-black/25"></div>
+              <div class="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-black/65"></div>
+            } @else {
+              <div class="absolute inset-0 bg-[#0C0A09]">
+                <div
+                  class="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(254,151,10,0.22)_0%,rgba(12,10,9,0.95)_70%)]"
+                ></div>
+                <div
+                  class="absolute inset-0 opacity-[0.04]"
+                  style="background-image: radial-gradient(#fff 1px, transparent 1px); background-size: 16px 16px;"
+                ></div>
+              </div>
+            }
           }
 
           <!-- Overlay: Anillo de Macros (idéntico a Historia de Nutrición) -->
@@ -232,6 +239,7 @@ export class FoodStoryAutoPublisherComponent {
   private cdr = inject(ChangeDetectorRef);
 
   activePayload = signal<FoodWhatsappStoryPayload | null>(null);
+  useCanvasBg = signal<boolean>(false);
   safeBgPhoto = signal<string | null>(null);
   safeAthleteAvatar = signal<string | null>(null);
   safeKinLogo = signal<string | null>(null);
@@ -358,10 +366,11 @@ export class FoodStoryAutoPublisherComponent {
         this.toDataUrl('/icons/intake-active.png'),
       ]);
 
-      const resolvedBg = primaryBg || fallbackBg || payload.photoUrl || payload.fallbackPhotoUrl || null;
-      this.safeBgPhoto.set(resolvedBg);
-      this.safeAthleteAvatar.set(avatarDataUrl || ath?.profile_image_url || null);
-      this.safeKinLogo.set(kinLogoDataUrl || ath?.kin?.team_logo_url || null);
+      const resolvedBg = primaryBg || fallbackBg || null;
+      this.useCanvasBg.set(!!resolvedBg);
+      this.safeBgPhoto.set(null);
+      this.safeAthleteAvatar.set(avatarDataUrl || null);
+      this.safeKinLogo.set(kinLogoDataUrl || null);
       this.safeIntakeIcon.set(intakeIconDataUrl || '/icons/intake-active.png');
       this.activePayload.set(payload);
 
@@ -371,20 +380,54 @@ export class FoodStoryAutoPublisherComponent {
       const el = this.captureRoot?.nativeElement;
       if (!el) return;
 
-      const renderOptions = {
-        quality: 0.92,
-        pixelRatio: 2,
-        cacheBust: false,
-        backgroundColor: '#0C0A09',
-      };
+      let dataUrl: string | null = null;
 
-      // Primer pase de calentamiento (evita imágenes en blanco en Safari/WebKit y Chromium móvil)
-      try {
-        await htmlToImage.toPng(el, renderOptions);
-      } catch { }
-      await new Promise((r) => setTimeout(r, 120));
+      if (resolvedBg) {
+        const overlayOptions = {
+          quality: 0.92,
+          pixelRatio: 2,
+          cacheBust: false,
+        };
 
-      const dataUrl = await htmlToImage.toPng(el, renderOptions);
+        // Primer pase de calentamiento (evita imágenes en blanco en Safari/WebKit y Chromium móvil)
+        try {
+          await htmlToImage.toPng(el, overlayOptions);
+        } catch { }
+        await new Promise((r) => setTimeout(r, 120));
+
+        const overlayDataUrl = await htmlToImage.toPng(el, overlayOptions);
+        dataUrl = await composeStoryWithBackground({
+          bgSource: resolvedBg,
+          overlayDataUrl,
+          width: 720,
+          height: 1280,
+          scrimAlpha: 0.25,
+          gradientTopAlpha: 0.45,
+          gradientMidAlpha: 0.15,
+          gradientBottomAlpha: 0.65,
+        });
+      }
+
+      if (!dataUrl) {
+        this.useCanvasBg.set(false);
+        this.safeBgPhoto.set(resolvedBg);
+        this.cdr.detectChanges();
+        await this.waitForRenderAndImages();
+
+        const renderOptions = {
+          quality: 0.92,
+          pixelRatio: 2,
+          cacheBust: false,
+          backgroundColor: '#0C0A09',
+        };
+
+        try {
+          await htmlToImage.toPng(el, renderOptions);
+        } catch { }
+        await new Promise((r) => setTimeout(r, 120));
+
+        dataUrl = await htmlToImage.toPng(el, renderOptions);
+      }
 
       const athleteName = this.athleteDisplayName();
       const mealType = this.formattedMealTitle();
@@ -422,6 +465,7 @@ export class FoodStoryAutoPublisherComponent {
       console.warn('[FoodStoryAutoPublisher] Error enviando comida a WhatsApp:', err);
     } finally {
       this.activePayload.set(null);
+      this.useCanvasBg.set(false);
       this.safeBgPhoto.set(null);
       this.isPublishing = false;
     }
@@ -467,24 +511,19 @@ export class FoodStoryAutoPublisherComponent {
           if (dataUrl) return dataUrl;
         }
       } catch { }
+      return null;
     }
 
-    // 2. URL remota HTTP(S): intentar fetch CORS y luego fallback por canvas con crossOrigin='anonymous'
-    try {
-      const res = await fetch(url, { mode: 'cors', cache: 'no-cache' });
-      if (res.ok) {
-        const blob = await res.blob();
-        const dataUrl = await this.blobToDataUrl(blob);
-        if (dataUrl) return dataUrl;
-      }
-    } catch { }
+    // 2. URL remota HTTP(S): usar helper compartido con fallback a `/system/image-proxy`
+    const proxiedDataUrl = await fetchImageAsDataUrl(url);
+    if (proxiedDataUrl) return proxiedDataUrl;
 
     try {
       const canvasUrl = await this.imageUrlToCanvasDataUrl(url);
       if (canvasUrl) return canvasUrl;
     } catch { }
 
-    return url;
+    return null;
   }
 
   private blobToDataUrl(blob: Blob): Promise<string | null> {

@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom, timeout } from 'rxjs';
 import { supabaseClient } from '../../../core/services/supabase.service';
 import { compressImage } from '../../../core/helpers/image-compressor.helper';
+import { blobOrFileToDataUrl } from '../../../core/helpers/image-data-url.helper';
 import { environment } from '../../../../environments/environment';
 import { ExerciseApiService } from './exercise-api.service';
 import {
@@ -108,6 +109,7 @@ export class WorkoutSupabaseService {
   public allRoutines = signal<WorkoutRoutine[]>([]);
   public workoutLogs = signal<WorkoutLog[]>([]);
   public pendingWhatsappStoryLog = signal<WorkoutLog | null>(null);
+  public pendingWhatsappStoryLocalPhoto = signal<string | null>(null);
   public recentSavedWorkoutForStory = signal<WorkoutLog | null>(null);
   public isLoading = signal<boolean>(false);
   public lastLoadedAthleteId = signal<string | null>(null);
@@ -598,8 +600,16 @@ export class WorkoutSupabaseService {
 
   private async saveWorkoutLogOnline(input: SaveWorkoutLogInput): Promise<WorkoutLog> {
     let photoUrl: string | null = null;
+    let localPhotoDataUrl: string | null = null;
     if (input.photoFile) {
-      photoUrl = await this.uploadWorkoutPhoto(input.photoFile, input.athleteId);
+      const [uploadedUrl, compressedLocal] = await Promise.all([
+        this.uploadWorkoutPhoto(input.photoFile, input.athleteId),
+        compressImage(input.photoFile, 1080, 0.85)
+          .then((blob) => blobOrFileToDataUrl(blob))
+          .catch(() => null),
+      ]);
+      photoUrl = uploadedUrl;
+      localPhotoDataUrl = compressedLocal;
     }
 
     let totalVolume = 0;
@@ -714,6 +724,7 @@ export class WorkoutSupabaseService {
     this.saveToCache(input.athleteId);
     const createdLog = this.workoutLogs().find((l) => l.id === logRow.id);
     const finalLog = createdLog || (logRow as WorkoutLog);
+    this.pendingWhatsappStoryLocalPhoto.set(localPhotoDataUrl);
     this.pendingWhatsappStoryLog.set(finalLog);
     this.recentSavedWorkoutForStory.set(finalLog);
     return finalLog;
