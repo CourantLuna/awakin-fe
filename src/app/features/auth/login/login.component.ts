@@ -21,6 +21,9 @@ export class LoginComponent implements OnInit {
   password = signal<string>('');
   showPassword = signal<boolean>(false);
   loading = signal<boolean>(false);
+  googleLoading = signal<boolean>(false);
+  isInAppBrowser = signal<boolean>(this.authService.isInAppBrowser());
+  copiedLoginUrl = signal<boolean>(false);
   errorMessage = signal<string>('');
   currentYear = new Date().getFullYear();
 
@@ -60,7 +63,9 @@ export class LoginComponent implements OnInit {
 
     try {
       await firstValueFrom(this.authService.signInWithEmail(userEmail, userPass));
-      localStorage.setItem('awakin_selected_role', 'ATHLETE');
+      try {
+        localStorage.setItem('awakin_selected_role', 'ATHLETE');
+      } catch { }
       this.router.navigate([this.authService.getLastRoute()]);
     } catch (backendError: any) {
       try {
@@ -72,7 +77,9 @@ export class LoginComponent implements OnInit {
         if (error) throw error;
 
         if (data?.session) {
-          localStorage.setItem('awakin_selected_role', 'ATHLETE');
+          try {
+            localStorage.setItem('awakin_selected_role', 'ATHLETE');
+          } catch { }
           this.router.navigate([this.authService.getLastRoute()]);
           return;
         }
@@ -89,11 +96,47 @@ export class LoginComponent implements OnInit {
   }
 
   /**
-   * Dispara el flujo OAuth con Google
+   * Dispara el flujo OAuth con Google (protegido contra bloqueos de iOS/WebView/cookies)
    */
-  initiateGoogleHandshake(): void {
+  async initiateGoogleHandshake(): Promise<void> {
+    if (this.googleLoading() || this.loading()) return;
+
     this.errorMessage.set('');
-    localStorage.setItem('awakin_selected_role', 'ATHLETE');
-    this.authService.loginWithGoogle();
+    this.googleLoading.set(true);
+
+    try {
+      localStorage.setItem('awakin_selected_role', 'ATHLETE');
+    } catch {
+      // Continuar incluso si Safari en modo privado o cookies bloqueadas rechaza localStorage
+    }
+
+    try {
+      await this.authService.loginWithGoogle();
+    } catch (err: any) {
+      console.error('Error iniciando sesión con Google:', err);
+      const rawMsg = typeof err?.message === 'string' ? err.message.trim() : '';
+      if (this.isInAppBrowser()) {
+        this.errorMessage.set(
+          'Google bloquea el inicio de sesión dentro de navegadores internos (WhatsApp, Instagram, etc.). Copia el enlace y ábrelo en Safari.'
+        );
+      } else {
+        this.errorMessage.set(
+          rawMsg ||
+            'No se pudo iniciar sesión con Google. Verifica tu conexión, desactiva "Bloquear todas las cookies" en Safari o intenta abrir el enlace en Safari.'
+        );
+      }
+      this.googleLoading.set(false);
+    }
+  }
+
+  async copyLoginUrl(): Promise<void> {
+    if (typeof window === 'undefined' || !navigator?.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      this.copiedLoginUrl.set(true);
+      setTimeout(() => this.copiedLoginUrl.set(false), 2500);
+    } catch {
+      // Ignorar si el WebView no permite acceso al portapapeles
+    }
   }
 }

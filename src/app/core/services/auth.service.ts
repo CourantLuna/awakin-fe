@@ -145,22 +145,70 @@ export class AuthService {
   }
 
   /**
+   * Detecta si la app se abrió dentro de un navegador embebido (WebView de WhatsApp, Instagram,
+   * Facebook, TikTok, etc.), donde Google OAuth suele bloquearse en iOS/Android.
+   */
+  public isInAppBrowser(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|TikTok|BytedanceWebview|Twitter|Snapchat/i.test(ua)) {
+      return true;
+    }
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+    const isStandalone =
+      typeof window !== 'undefined' &&
+      ((window.navigator as any)?.standalone === true ||
+        window.matchMedia?.('(display-mode: standalone)')?.matches === true);
+    // WebView genérico de iOS (no es Safari, ni Chrome, ni Firefox, ni PWA instalada)
+    if (isIOS && !isStandalone && !/Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua)) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Login directo con SDK de Supabase para Google (opcionalmente guardando un token de invitación)
    */
   public async loginWithGoogle(inviteToken?: string): Promise<void> {
     if (inviteToken && typeof localStorage !== 'undefined') {
-      localStorage.setItem(PENDING_INVITE_TOKEN_KEY, inviteToken.trim());
+      try {
+        localStorage.setItem(PENDING_INVITE_TOKEN_KEY, inviteToken.trim());
+      } catch {
+        // Ignorar si Safari en modo privado / cookies bloqueadas impide escribir localStorage
+      }
     }
-    const { error } = await this.supabase.auth.signInWithOAuth({
+
+    const oauthPromise = this.supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
         redirectTo: `${window.location.origin}/callback`,
+        skipBrowserRedirect: true,
         queryParams: {
           prompt: 'select_account',
         },
-      }
+      },
     });
+
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(
+        () =>
+          reject(
+            new Error(
+              'El inicio de sesión con Google tardó demasiado en responder. Recarga la página o ábrela directamente en Safari.'
+            )
+          ),
+        10000
+      )
+    );
+
+    const { data, error } = await Promise.race([oauthPromise, timeoutPromise]);
     if (error) throw error;
+
+    if (!data?.url) {
+      throw new Error('No se pudo generar el enlace de autenticación con Google. Intenta de nuevo en Safari.');
+    }
+
+    window.location.assign(data.url);
   }
 
   /**
