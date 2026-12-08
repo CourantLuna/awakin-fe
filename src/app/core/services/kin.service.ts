@@ -385,7 +385,8 @@ export class KinService {
     logId: string,
     imageBase64: string,
     publicUrl: string,
-    caption?: string
+    caption?: string,
+    athleteName?: string
   ): Observable<{ status: string; media_url: string; caption: string }> {
     return this.http.post<{ status: string; media_url: string; caption: string }>(
       `${this.baseUrl}/workouts/${encodeURIComponent(logId)}/notify-whatsapp`,
@@ -393,6 +394,7 @@ export class KinService {
         image_base64: imageBase64,
         public_url: publicUrl,
         caption,
+        athlete_name: athleteName,
       }
     );
   }

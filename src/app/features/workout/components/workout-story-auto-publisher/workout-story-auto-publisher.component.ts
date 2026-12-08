@@ -403,9 +403,11 @@ export class WorkoutStoryAutoPublisherComponent {
 
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://awakin.app';
       const publicUrl = `${origin}/w/${log.id}`;
-      this.kinService.notifyWorkoutWhatsapp(log.id, dataUrl, publicUrl).subscribe({
-        error: (err) => console.warn('No se pudo notificar historia a WhatsApp:', err),
-      });
+      this.kinService
+        .notifyWorkoutWhatsapp(log.id, dataUrl, publicUrl, undefined, this.athleteDisplayName())
+        .subscribe({
+          error: (err) => console.warn('No se pudo notificar historia a WhatsApp:', err),
+        });
     } catch (err) {
       console.warn('Error generando historia automática de entrenamiento:', err);
     } finally {

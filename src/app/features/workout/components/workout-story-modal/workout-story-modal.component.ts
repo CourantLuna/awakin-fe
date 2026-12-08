@@ -918,9 +918,10 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
       }
 
   async copyShareCaption(): Promise<void> {
-    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    const url = this.publicWorkoutUrl();
+    if (!url || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
     try {
-      await navigator.clipboard.writeText(this.shareCaption());
+      await navigator.clipboard.writeText(url);
       this.copiedShareLink.set(true);
       setTimeout(() => this.copiedShareLink.set(false), 2500);
     } catch {
