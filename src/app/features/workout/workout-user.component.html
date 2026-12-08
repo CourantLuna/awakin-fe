@@ -106,8 +106,36 @@
     <div class="h-12 w-full bg-stone-800 rounded-2xl mt-6"></div>
   </div>
   } @else if (activeDisplayedRoutine(); as routine) {
+  <!-- SELECTOR ORDENADO CUANDO EL DÍA TIENE MÚLTIPLES RUTINAS ASIGNADAS -->
+  @if (scheduledRoutinesForDay().length > 1) {
+  <div class="mb-3 flex items-center gap-2 overflow-x-auto hide-scrollbar pb-0.5">
+    <span class="text-[10px] font-black uppercase tracking-wider text-stone-400 shrink-0">
+      Orden del día:
+    </span>
+    @for (dayR of scheduledRoutinesForDay(); track dayR.id + '_' + $index; let idx = $index) {
+    @let isSelectedDayR = routine.id === dayR.id;
+    @let isDoneDayR = isRoutineCompletedOnSelectedDate(dayR.id);
+    <button type="button" (click)="selectedRoutineOverrideId.set(dayR.id)"
+      class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-black transition-all cursor-pointer border"
+      [ngClass]="isSelectedDayR
+        ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
+        : 'bg-white text-stone-700 border-stone-200 hover:border-kin-primary/60'">
+      <span class="w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center"
+        [ngClass]="isDoneDayR ? 'bg-emerald-500 text-white' : (isSelectedDayR ? 'bg-kin-primary text-white' : 'bg-stone-100 text-stone-600')">
+        @if (isDoneDayR) {
+          <i class="pi pi-check text-[8px]"></i>
+        } @else {
+          {{ idx + 1 }}
+        }
+      </span>
+      <span class="truncate max-w-[160px]">{{ dayR.name }}</span>
+    </button>
+    }
+  </div>
+  }
+
   <div
-    (click)="logForSelectedDate() ? openWorkoutDetail(logForSelectedDate()!) : openRoutineDetailModal(routine, selectedDayOfWeek())"
+    (click)="getLogForRoutineOnSelectedDate(routine.id) ? openWorkoutDetail(getLogForRoutineOnSelectedDate(routine.id)!) : openRoutineDetailModal(routine, selectedDayOfWeek())"
     class="relative w-full bg-stone-900 rounded-[2rem] p-6 mb-6 overflow-hidden shadow-2xl shadow-stone-900/20 flex flex-col justify-between min-h-[220px] cursor-pointer group transition-all duration-300 hover:shadow-stone-900/30">
     @if (routine.banner_url) {
     <img [src]="routine.banner_url" [alt]="routine.name"
@@ -682,7 +710,7 @@
 
       <div class="relative z-10 flex items-center gap-2.5 flex-wrap">
         <span class="text-xs font-bold text-stone-500">
-          {{ scheduledPlanRoutines().length }} días de entrenamiento
+          {{ weeklyScheduleMap().size }} días · {{ scheduledPlanRoutines().length }} rutinas
         </span>
         <button type="button" (click)="exportWeeklyPlanPdf()" [disabled]="isExportingPlanPdf()"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-50 shadow-xs">
@@ -749,9 +777,10 @@
     <!-- GRID DE TARJETAS MODERNAS DE RUTINA -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       @for (dayNum of weekDays; track dayNum) {
-      @let link = weeklyScheduleMap().get(dayNum);
-      @let r = link?.routine;
-      @if (r) {
+      @let dayLinks = weeklyScheduleMap().get(dayNum) || [];
+      @if (dayLinks.length > 0) {
+      @for (link of dayLinks; track link.id; let rIdx = $index) {
+      @if (link.routine; as r) {
       <div (click)="openRoutineDetailModal(r, dayNum)"
         class="relative w-full rounded-3xl overflow-hidden shadow-md hover:shadow-xl border border-stone-200/90 bg-stone-950 text-white cursor-pointer group active:scale-[0.99] transition-all duration-300 flex flex-col justify-between min-h-[350px]"
         [ngClass]="selectedDayOfWeek() === dayNum ? 'ring-2 ring-kin-primary shadow-kin-primary/20' : ''">
@@ -783,6 +812,9 @@
                   [ngClass]="selectedDayOfWeek() === dayNum ? 'bg-kin-primary text-white font-black ring-1 ring-white/30' : 'bg-white/20 text-white border border-white/20'">
                   <i class="pi pi-calendar text-[9px]"></i>
                   {{ weekDayLabels[dayNum].name }}
+                  @if (dayLinks.length > 1) {
+                    <span class="ml-0.5 px-1.5 py-0.2 rounded-full bg-black/35 text-[9px]">#{{ rIdx + 1 }}</span>
+                  }
                 </span>
                 @if (selectedDayOfWeek() === dayNum) {
                 <span
@@ -869,6 +901,8 @@
           </div>
         </div>
       </div>
+      }
+      }
       } @else {
       <!-- DÍA DE DESCANSO -->
       <div

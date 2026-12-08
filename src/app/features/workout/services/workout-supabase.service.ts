@@ -264,14 +264,15 @@ export class WorkoutSupabaseService {
         console.warn('Error cargando planes del atleta:', planLinkErr.message);
       }
 
-      const customScheduleByPlan = new Map<string, { day_of_week: number; routine_id: string }[]>();
+      const customScheduleByPlan = new Map<string, { day_of_week: number; routine_id: string; sort_order: number }[]>();
       for (const l of planLinks || []) {
         if (l?.plan_id && Array.isArray(l.custom_schedule)) {
           const valid = l.custom_schedule
             .filter((item: any) => Number(item?.day_of_week) >= 1 && Number(item?.day_of_week) <= 7 && item?.routine_id)
-            .map((item: any) => ({
+            .map((item: any, idx: number) => ({
               day_of_week: Number(item.day_of_week),
               routine_id: String(item.routine_id),
+              sort_order: Number.isFinite(Number(item?.sort_order)) ? Number(item.sort_order) : idx + 1,
             }));
           if (valid.length > 0) {
             customScheduleByPlan.set(l.plan_id, valid);
@@ -355,11 +356,11 @@ export class WorkoutSupabaseService {
                   planRoutinesMap.set(parsedRoutine.id, parsedRoutine);
                 }
                 return {
-                  id: `custom-${rawPlan.id}-${item.day_of_week}-${item.routine_id}`,
+                  id: `custom-${rawPlan.id}-${item.day_of_week}-${item.sort_order}-${item.routine_id}`,
                   plan_id: rawPlan.id,
                   routine_id: item.routine_id,
                   day_of_week: item.day_of_week,
-                  sort_order: idx + 1,
+                  sort_order: item.sort_order ?? idx + 1,
                   routine: parsedRoutine,
                 };
               })

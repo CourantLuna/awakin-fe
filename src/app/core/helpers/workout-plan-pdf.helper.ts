@@ -330,11 +330,16 @@ export async function generateWorkoutPlanPdf(
   y += boxH + 8;
 
   // DETALLE POR DÍA CON RUTINA
+  const dayOrderCounter = new Map<number, number>();
   for (const pr of scheduled) {
     const routine = pr.routine!;
     const exercises = [...(routine.exercises || [])].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
     const totalSets = exercises.reduce((acc, ex) => acc + (ex.sets?.length || 0), 0);
     const dayLabel = DAY_NAMES[pr.day_of_week] || `Día ${pr.day_of_week}`;
+    const dayTotal = (byDay.get(pr.day_of_week) || []).length;
+    const orderNum = (dayOrderCounter.get(pr.day_of_week) || 0) + 1;
+    dayOrderCounter.set(pr.day_of_week, orderNum);
+    const orderTag = dayTotal > 1 ? ` (#${orderNum})` : '';
 
     ensureSpace(26);
 
@@ -345,7 +350,7 @@ export async function generateWorkoutPlanPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(255, 255, 255);
-    doc.text(`${dayLabel.toUpperCase()}  ·  ${routine.name}`, margin + 3.5, y + 6.5);
+    doc.text(`${dayLabel.toUpperCase()}${orderTag}  ·  ${routine.name}`, margin + 3.5, y + 6.5);
 
     doc.setFontSize(8);
     const metaRight = `${exercises.length} ej. · ${totalSets} series${routine.estimated_minutes ? ` · ~${routine.estimated_minutes} min` : ''}`;

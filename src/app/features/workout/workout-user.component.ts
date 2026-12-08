@@ -324,15 +324,18 @@ export class WorkoutUserComponent implements OnInit {
     return 'male';
   });
 
-  // Mapa día (1..7) -> WorkoutPlanRoutine del plan activo
+  // Mapa día (1..7) -> lista ordenada de WorkoutPlanRoutine del plan activo (soporta múltiples rutinas/día)
   weeklyScheduleMap = computed(() => {
-    const map = new Map<number, WorkoutPlanRoutine>();
+    const map = new Map<number, WorkoutPlanRoutine[]>();
     const plan = this.activePlan();
     if (plan?.plan_routines) {
-      for (const link of plan.plan_routines) {
-        if (!map.has(link.day_of_week)) {
-          map.set(link.day_of_week, link);
-        }
+      const sorted = [...plan.plan_routines].sort(
+        (a, b) => a.day_of_week - b.day_of_week || (a.sort_order ?? 1) - (b.sort_order ?? 1)
+      );
+      for (const link of sorted) {
+        const list = map.get(link.day_of_week) || [];
+        list.push(link);
+        map.set(link.day_of_week, list);
       }
     }
     return map;
@@ -354,7 +357,7 @@ export class WorkoutUserComponent implements OnInit {
         return pr;
       })
       .filter((pr): pr is WorkoutPlanRoutine & { routine: WorkoutRoutine } => !!pr.routine)
-      .sort((a, b) => a.day_of_week - b.day_of_week);
+      .sort((a, b) => a.day_of_week - b.day_of_week || (a.sort_order ?? 1) - (b.sort_order ?? 1));
   });
 
   // Carga muscular semanal combinada (target + secundarios de todas las rutinas del plan)
@@ -378,11 +381,26 @@ export class WorkoutUserComponent implements OnInit {
     this.scheduledPlanRoutines().reduce((acc, l) => acc + (l.routine?.total_sets || 0), 0)
   );
 
-  // Rutina asignada por el calendario para el día seleccionado
-  scheduledRoutineForDay = computed<WorkoutRoutine | null>(() => {
-    const link = this.weeklyScheduleMap().get(this.selectedDayOfWeek());
-    return link?.routine || null;
+  // Todas las rutinas asignadas al día seleccionado en orden exacto (1, 2, 3...)
+  scheduledRoutinesForDay = computed<WorkoutRoutine[]>(() => {
+    const links = this.weeklyScheduleMap().get(this.selectedDayOfWeek()) || [];
+    return links.map((l) => l.routine).filter((r): r is WorkoutRoutine => !!r);
   });
+
+  // Rutina principal asignada por el calendario para el día seleccionado
+  scheduledRoutineForDay = computed<WorkoutRoutine | null>(() => {
+    const list = this.scheduledRoutinesForDay();
+    return list.length > 0 ? list[0] : null;
+  });
+
+  isRoutineCompletedOnSelectedDate(routineId: string): boolean {
+    return this.selectedDayLogs().some((l) => l.routine_id === routineId);
+  }
+
+  getLogForRoutineOnSelectedDate(routineId: string | null | undefined): WorkoutLog | null {
+    if (!routineId) return this.logForSelectedDate();
+    return this.selectedDayLogs().find((l) => l.routine_id === routineId) || null;
+  }
 
   // Rutina activa mostrada en la Hero Card (override manual si existe, sino la del día)
   activeDisplayedRoutine = computed<WorkoutRoutine | null>(() => {
@@ -705,9 +723,9 @@ export class WorkoutUserComponent implements OnInit {
   }
 
   selectPlanDayRoutine(dayNumber: number): void {
-    const link = this.weeklyScheduleMap().get(dayNumber);
-    if (link?.routine) {
-      this.selectedRoutineOverrideId.set(link.routine.id);
+    const firstLink = this.weeklyScheduleMap().get(dayNumber)?.[0];
+    if (firstLink?.routine) {
+      this.selectedRoutineOverrideId.set(firstLink.routine.id);
     }
   }
 
