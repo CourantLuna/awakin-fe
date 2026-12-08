@@ -387,10 +387,36 @@ export class WorkoutUserComponent implements OnInit {
     return links.map((l) => l.routine).filter((r): r is WorkoutRoutine => !!r);
   });
 
-  // Rutina principal asignada por el calendario para el día seleccionado
+  // Rutina principal asignada para el día seleccionado: prioriza la primera pendiente en orden
   scheduledRoutineForDay = computed<WorkoutRoutine | null>(() => {
     const list = this.scheduledRoutinesForDay();
-    return list.length > 0 ? list[0] : null;
+    if (list.length === 0) return null;
+    const firstPending = list.find((r) => !this.isRoutineCompletedOnSelectedDate(r.id));
+    return firstPending || list[0];
+  });
+
+  // Posición en el orden del día de la rutina mostrada (si hay 2+ rutinas hoy)
+  displayedRoutineOrderInfo = computed<{ orderNumber: number; total: number } | null>(() => {
+    const list = this.scheduledRoutinesForDay();
+    if (list.length <= 1) return null;
+    const current = this.activeDisplayedRoutine();
+    if (!current) return null;
+    const idx = list.findIndex((r) => r.id === current.id);
+    return idx >= 0 ? { orderNumber: idx + 1, total: list.length } : null;
+  });
+
+  // Resto de rutinas programadas para el día seleccionado (Timeline debajo de la Hero Card)
+  otherScheduledRoutinesForDay = computed<Array<{ orderNumber: number; routine: WorkoutRoutine; log: WorkoutLog | null }>>(() => {
+    const list = this.scheduledRoutinesForDay();
+    if (list.length <= 1) return [];
+    const currentId = this.activeDisplayedRoutine()?.id;
+    return list
+      .map((routine, idx) => ({
+        orderNumber: idx + 1,
+        routine,
+        log: this.getLogForRoutineOnSelectedDate(routine.id),
+      }))
+      .filter((item) => item.routine.id !== currentId);
   });
 
   isRoutineCompletedOnSelectedDate(routineId: string): boolean {
@@ -399,7 +425,13 @@ export class WorkoutUserComponent implements OnInit {
 
   getLogForRoutineOnSelectedDate(routineId: string | null | undefined): WorkoutLog | null {
     if (!routineId) return this.logForSelectedDate();
-    return this.selectedDayLogs().find((l) => l.routine_id === routineId) || null;
+    const exact = this.selectedDayLogs().find((l) => l.routine_id === routineId);
+    if (exact) return exact;
+    // Compatibilidad con logs antiguos sin routine_id solo cuando hay 1 única rutina en el día
+    if (this.scheduledRoutinesForDay().length <= 1) {
+      return this.selectedDayLogs().find((l) => !l.routine_id) || null;
+    }
+    return null;
   }
 
   // Rutina activa mostrada en la Hero Card (override manual si existe, sino la del día)

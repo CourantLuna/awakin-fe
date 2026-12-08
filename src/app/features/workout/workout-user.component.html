@@ -106,37 +106,12 @@
     <div class="h-12 w-full bg-stone-800 rounded-2xl mt-6"></div>
   </div>
   } @else if (activeDisplayedRoutine(); as routine) {
-  <!-- SELECTOR ORDENADO CUANDO EL DÍA TIENE MÚLTIPLES RUTINAS ASIGNADAS -->
-  @if (scheduledRoutinesForDay().length > 1) {
-  <div class="mb-3 flex items-center gap-2 overflow-x-auto hide-scrollbar pb-0.5">
-    <span class="text-[10px] font-black uppercase tracking-wider text-stone-400 shrink-0">
-      Orden del día:
-    </span>
-    @for (dayR of scheduledRoutinesForDay(); track dayR.id + '_' + $index; let idx = $index) {
-    @let isSelectedDayR = routine.id === dayR.id;
-    @let isDoneDayR = isRoutineCompletedOnSelectedDate(dayR.id);
-    <button type="button" (click)="selectedRoutineOverrideId.set(dayR.id)"
-      class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-black transition-all cursor-pointer border"
-      [ngClass]="isSelectedDayR
-        ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
-        : 'bg-white text-stone-700 border-stone-200 hover:border-kin-primary/60'">
-      <span class="w-4 h-4 rounded-full text-[9px] font-black flex items-center justify-center"
-        [ngClass]="isDoneDayR ? 'bg-emerald-500 text-white' : (isSelectedDayR ? 'bg-kin-primary text-white' : 'bg-stone-100 text-stone-600')">
-        @if (isDoneDayR) {
-          <i class="pi pi-check text-[8px]"></i>
-        } @else {
-          {{ idx + 1 }}
-        }
-      </span>
-      <span class="truncate max-w-[160px]">{{ dayR.name }}</span>
-    </button>
-    }
-  </div>
-  }
-
+  @let routineLog = getLogForRoutineOnSelectedDate(routine.id);
+  @let orderInfo = displayedRoutineOrderInfo();
   <div
-    (click)="getLogForRoutineOnSelectedDate(routine.id) ? openWorkoutDetail(getLogForRoutineOnSelectedDate(routine.id)!) : openRoutineDetailModal(routine, selectedDayOfWeek())"
-    class="relative w-full bg-stone-900 rounded-[2rem] p-6 mb-6 overflow-hidden shadow-2xl shadow-stone-900/20 flex flex-col justify-between min-h-[220px] cursor-pointer group transition-all duration-300 hover:shadow-stone-900/30">
+    (click)="routineLog ? openWorkoutDetail(routineLog) : openRoutineDetailModal(routine, selectedDayOfWeek())"
+    class="relative w-full bg-stone-900 rounded-[2rem] p-6 overflow-hidden shadow-2xl shadow-stone-900/20 flex flex-col justify-between min-h-[220px] cursor-pointer group transition-all duration-300 hover:shadow-stone-900/30"
+    [ngClass]="otherScheduledRoutinesForDay().length > 0 ? 'mb-3' : 'mb-6'">
     @if (routine.banner_url) {
     <img [src]="routine.banner_url" [alt]="routine.name"
       class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 pointer-events-none select-none" />
@@ -177,7 +152,11 @@
         <div class="flex items-center gap-2 flex-wrap">
           <span
             class="bg-kin-primary text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md shadow-xs">
-            {{ selectedRoutineOverrideId() ? 'Rutina Seleccionada' : 'Asignado ' + currentLabel() }}
+            @if (orderInfo) {
+              Paso {{ orderInfo.orderNumber }} de {{ orderInfo.total }} · {{ currentLabel() }}
+            } @else {
+              {{ selectedRoutineOverrideId() ? 'Rutina Seleccionada' : 'Asignado ' + currentLabel() }}
+            }
           </span>
           <span class="text-stone-300 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
             <i class="pi pi-clock text-[9px]"></i> ~{{ routine.estimated_minutes || 45 }} min
@@ -188,7 +167,7 @@
         </div>
 
         <div class="flex items-center gap-1.5" (click)="$event.stopPropagation()">
-          @if (logForSelectedDate(); as dayLog) {
+          @if (routineLog; as dayLog) {
           <button type="button" (click)="openWorkoutDetail(dayLog)"
             class="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-all">
             <i class="pi pi-check-circle text-[10px]"></i>
@@ -272,7 +251,7 @@
     </div>
 
     <!-- BOTÓN INFERIOR: COMPLETADO EN CUALQUIER DÍA O INICIAR SESIÓN SI ES HOY -->
-    @if (logForSelectedDate(); as dayLog) {
+    @if (routineLog; as dayLog) {
     <div class="mt-6 relative z-10 flex items-center gap-2" (click)="$event.stopPropagation()">
       <button type="button" (click)="openWorkoutDetail(dayLog)"
         class="w-full bg-emerald-600/90 hover:bg-emerald-600 border border-emerald-400/40 text-white font-black text-sm tracking-widest py-3.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all">
@@ -290,6 +269,79 @@
     </div>
     }
   </div>
+
+  <!-- TIMELINE COMPACTO: OTRAS RUTINAS PROGRAMADAS PARA ESTE DÍA (OPCIÓN 2) -->
+  @if (otherScheduledRoutinesForDay().length > 0) {
+  <div class="mb-6 space-y-2">
+    <div class="flex items-center justify-between px-1">
+      <span class="text-[10px] font-black uppercase tracking-widest text-stone-400">
+        También para {{ currentLabel() }}
+      </span>
+      <span class="text-[10px] font-bold text-stone-400">
+        {{ scheduledRoutinesForDay().length }} sesiones en total
+      </span>
+    </div>
+
+    @for (item of otherScheduledRoutinesForDay(); track item.routine.id + '_' + item.orderNumber) {
+    <div (click)="selectedRoutineOverrideId.set(item.routine.id)"
+      class="w-full p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-[0.99] shadow-2xs"
+      [ngClass]="item.log
+        ? 'bg-emerald-50/70 border-emerald-200/90 hover:border-emerald-300'
+        : 'bg-white border-stone-200/90 hover:border-kin-primary/60'">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0"
+          [ngClass]="item.log
+            ? 'bg-emerald-500 text-white shadow-xs'
+            : 'bg-stone-900 text-white'">
+          @if (item.log) {
+            <i class="pi pi-check text-xs"></i>
+          } @else {
+            #{{ item.orderNumber }}
+          }
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[9px] font-black uppercase tracking-wider"
+              [ngClass]="item.log ? 'text-emerald-700' : 'text-kin-primary'">
+              Paso {{ item.orderNumber }} · {{ item.log ? 'Completado' : 'Siguiente' }}
+            </span>
+          </div>
+          <p class="text-xs font-black text-stone-900 uppercase truncate leading-tight mt-0.5">
+            {{ item.routine.name }}
+          </p>
+          <p class="text-[10px] font-semibold text-stone-500 truncate mt-0.5">
+            @if (item.log; as doneLog) {
+              {{ doneLog.duration_minutes }} min · {{ doneLog.total_volume | number:'1.0-0' }} {{ doneLog.volume_unit }}
+            } @else {
+              ~{{ item.routine.estimated_minutes || 45 }} min · {{ item.routine.exercises.length }} ej. · {{ item.routine.total_sets || 0 }} series
+            }
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0" (click)="$event.stopPropagation()">
+        @if (item.log; as doneLog) {
+        <button type="button" (click)="openWorkoutDetail(doneLog)"
+          class="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-700 text-[10px] font-black uppercase tracking-wider hover:bg-emerald-100/60 cursor-pointer">
+          Ver
+        </button>
+        } @else if (isSelectedDateToday()) {
+        <button type="button" (click)="startWorkout(item.routine)"
+          class="w-9 h-9 rounded-xl bg-awakin-sun hover:bg-[#E68800] text-white flex items-center justify-center shadow-xs cursor-pointer active:scale-95 transition-all"
+          title="Iniciar esta rutina">
+          <i class="pi pi-play text-xs"></i>
+        </button>
+        } @else {
+        <button type="button" (click)="selectedRoutineOverrideId.set(item.routine.id)"
+          class="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-[10px] font-black uppercase tracking-wider hover:bg-stone-200 cursor-pointer">
+          Ver
+        </button>
+        }
+      </div>
+    </div>
+    }
+  </div>
+  }
   } @else {
   <!-- DÍA DE DESCANSO / SIN RUTINA ASIGNADA PARA ESTE DÍA -->
   <div class="w-full bg-white border border-stone-200 rounded-[2rem] p-6 mb-6 shadow-sm text-center space-y-3">
