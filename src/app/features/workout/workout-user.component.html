@@ -105,243 +105,198 @@
     </div>
     <div class="h-12 w-full bg-stone-800 rounded-2xl mt-6"></div>
   </div>
-  } @else if (activeDisplayedRoutine(); as routine) {
-  @let routineLog = getLogForRoutineOnSelectedDate(routine.id);
-  @let orderInfo = displayedRoutineOrderInfo();
-  <div
-    (click)="routineLog ? openWorkoutDetail(routineLog) : openRoutineDetailModal(routine, selectedDayOfWeek())"
-    class="relative w-full bg-stone-900 rounded-[2rem] p-6 overflow-hidden shadow-2xl shadow-stone-900/20 flex flex-col justify-between min-h-[220px] cursor-pointer group transition-all duration-300 hover:shadow-stone-900/30"
-    [ngClass]="otherScheduledRoutinesForDay().length > 0 ? 'mb-3' : 'mb-6'">
-    @if (routine.banner_url) {
-    <img [src]="routine.banner_url" [alt]="routine.name"
-      class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 pointer-events-none select-none" />
-    <div
-      class="absolute inset-0 bg-gradient-to-t from-stone-950/95 via-stone-950/75 to-stone-900/55 backdrop-blur-[1.5px] pointer-events-none">
+  } @else if (heroRoutinesForDisplay().length > 0) {
+  @let heroList = heroRoutinesForDisplay();
+  @let isMultiDay = heroList.length > 1;
+  <div class="mb-6">
+
+    <!-- PUNTITOS INDICADORES DEL CARRUSEL (OPCIÓN 1) -->
+    @if (isMultiDay) {
+    <div class="flex items-center justify-center gap-2 mb-3">
+      @for (rDot of heroList; track rDot.id + '_dot_' + $index; let dotIdx = $index) {
+      @let isCurrentDot = activeHeroCardIndex() === dotIdx;
+      @let isDoneDot = isRoutineCompletedOnSelectedDate(rDot.id);
+      <button type="button" (click)="scrollToHeroCard(heroCarousel, dotIdx)"
+        [attr.aria-label]="'Ir a rutina ' + (dotIdx + 1) + ': ' + rDot.name"
+        class="h-2 rounded-full transition-all duration-300 cursor-pointer" [ngClass]="isCurrentDot
+          ? (isDoneDot ? 'w-7 bg-emerald-500' : 'w-7 bg-kin-primary')
+          : (isDoneDot ? 'w-2.5 bg-emerald-400/70 hover:bg-emerald-500' : 'w-2.5 bg-stone-300 hover:bg-stone-400')">
+      </button>
+      }
     </div>
-    } @else {
-    <div class="absolute -right-10 -top-10 w-48 h-48 bg-kin-primary/25 rounded-full blur-3xl pointer-events-none">
-    </div>
-    <i
-      class="pi pi-bolt absolute right-[-20px] bottom-[-20px] text-[120px] text-white/5 pointer-events-none rotate-12"></i>
     }
 
-    <div class="relative z-10">
-      <!-- Branding del Kin & Coach (logo sin fondo ni recorte + nombre completo del coach) -->
-      @if (athlete()?.kin; as kin) {
-      <div class="flex items-center gap-2.5 mb-3.5 pb-3 border-b border-white/10">
-        @if (kin.team_logo_url) {
-        <img [src]="kin.team_logo_url" [alt]="kin.team_name || 'Kin'"
-          class="h-9 w-auto max-w-[48px] object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]" />
-        }
-        <div class="flex flex-col min-w-0">
-          <span class="text-[9px] font-black tracking-[0.2em] text-kin-primary uppercase leading-none mb-0.5 truncate">
-            {{ kin.team_name }}
-          </span>
-          <span
-            class="text-xs sm:text-sm font-black text-white uppercase tracking-tight leading-tight truncate drop-shadow-xs">
-            {{ kin.head_coach_name || kin.team_name }}
-          </span>
-          <span class="text-[8px] font-bold tracking-[0.16em] text-stone-300 uppercase leading-none mt-0.5">
-            Fitness Coach
-          </span>
-        </div>
-      </div>
-      }
-
-      <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <div class="flex items-center gap-2 flex-wrap">
-          <span
-            class="bg-kin-primary text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md shadow-xs">
-            @if (orderInfo) {
-              Paso {{ orderInfo.orderNumber }} de {{ orderInfo.total }} · {{ currentLabel() }}
-            } @else {
-              {{ selectedRoutineOverrideId() ? 'Rutina Seleccionada' : 'Asignado ' + currentLabel() }}
-            }
-          </span>
-          <span class="text-stone-300 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
-            <i class="pi pi-clock text-[9px]"></i> ~{{ routine.estimated_minutes || 45 }} min
-          </span>
-          <span class="text-stone-300 text-[10px] font-bold uppercase tracking-wider">
-            • {{ routine.exercises.length }} ej. • {{ routine.total_sets || 0 }} series
-          </span>
-        </div>
-
-        <div class="flex items-center gap-1.5" (click)="$event.stopPropagation()">
-          @if (routineLog; as dayLog) {
-          <button type="button" (click)="openWorkoutDetail(dayLog)"
-            class="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-all">
-            <i class="pi pi-check-circle text-[10px]"></i>
-            {{ dayLog.duration_minutes }}m • {{ dayLog.total_volume | number:'1.0-0' }} {{ dayLog.volume_unit }}
-          </button>
-          }
-
-          <input #routineBannerInput type="file" accept="image/*" (change)="onRoutineBannerSelected($event, routine)"
-            class="hidden" />
-
-        </div>
-      </div>
-
-      @if (bannerUploadError()) {
-      <div
-        class="mb-2 px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-semibold">
-        {{ bannerUploadError() }}
-      </div>
-      }
-
-      <div class="flex items-start justify-between gap-3">
-        <h2
-          class="text-2xl sm:text-3xl font-black text-white uppercase italic leading-tight group-hover:text-kin-primary transition-colors">
-          {{ routine.name }}
-        </h2>
+    <div #heroCarousel (scroll)="onHeroCarouselScroll($event)"
+      [ngClass]="isMultiDay ? 'flex gap-3 overflow-x-auto hide-scrollbar snap-x snap-mandatory scroll-smooth pb-1' : ''">
+      @for (routine of heroList; track routine.id + '_' + $index; let rIdx = $index) {
+      @let routineLog = getLogForRoutineOnSelectedDate(routine.id);
+      <div (click)="routineLog ? openWorkoutDetail(routineLog) : openRoutineDetailModal(routine, selectedDayOfWeek())"
+        class="relative bg-stone-900 rounded-[2rem] p-6 overflow-hidden shadow-2xl shadow-stone-900/20 flex flex-col justify-between min-h-[220px] cursor-pointer group transition-all duration-300 hover:shadow-stone-900/30"
+        [ngClass]="isMultiDay ? 'w-[90%] sm:w-[88%] shrink-0 snap-start' : 'w-full'">
+        @if (routine.banner_url) {
+        <img [src]="routine.banner_url" [alt]="routine.name"
+          class="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 pointer-events-none select-none" />
         <div
-          class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 backdrop-blur-md transition-all group-hover:scale-110">
-          <i class="pi pi-arrow-up-right text-xs"></i>
+          class="absolute inset-0 bg-gradient-to-t from-stone-950/95 via-stone-950/75 to-stone-900/55 backdrop-blur-[1.5px] pointer-events-none">
         </div>
-      </div>
-      @if (routine.description) {
-      <p class="text-stone-400 text-xs font-medium mt-1">{{ routine.description }}</p>
-      }
-
-      <!-- SECCIÓN MEDIA: PREVIEW EJERCICIOS + MINIMAP BODY DE MÚSCULOS A TOCAR -->
-      <div class="mt-4 pt-3 border-t border-white/15 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-        <!-- Columna Izquierda: Ejercicios Clave -->
-        <div class="sm:col-span-7 space-y-1.5">
-          <span class="text-[9px] font-black uppercase tracking-wider text-kin-secondary block">
-            Ejercicios de la Rutina ({{ routine.exercises.length }})
-          </span>
-          <div class="space-y-1">
-            @for (ex of routine.exercises.slice(0, 3); track ex.id; let i = $index) {
-            <div class="flex items-center gap-2 text-[11px] text-stone-200 truncate">
-              <span class="text-kin-primary font-black text-[10px]">{{ i + 1 }}.</span>
-              <span class="truncate font-semibold">{{ ex.exercise_name || 'Ejercicio #' + ex.exercise_api_id }}</span>
-              <span class="text-stone-400 text-[10px] shrink-0">({{ ex.sets.length }}s)</span>
-            </div>
-            }
-            @if (routine.exercises.length > 3) {
-            <div class="text-[10px] text-kin-secondary font-bold">+{{ routine.exercises.length - 3 }} ejercicios más
-            </div>
-            }
-          </div>
-        </div>
-
-        <!-- Columna Derecha: Mini Body Map Anatómico y Músculos -->
-        <div
-          class="sm:col-span-5 flex items-center gap-2.5 bg-black/40 backdrop-blur-md rounded-2xl p-2.5 border border-white/10 shadow-inner">
-          <div class="h-24 w-24 shrink-0 flex items-center justify-center">
-            <app-workout-mini-body-map variant="transparent" [showLabels]="false" [gender]="athleteGender()"
-              [muscleBreakdown]="getRoutineMuscleBreakdownWithColors(routine)" />
-          </div>
-          <div class="flex-1 min-w-0">
-            <span class="text-[8px] font-black uppercase tracking-wider text-kin-secondary block mb-1">
-              Músculos a Trabajar
-            </span>
-            <div class="flex flex-wrap gap-1 max-h-16 overflow-hidden">
-              @for (focus of (routine.focus_muscles || []).slice(0, 3); track focus) {
-              <span
-                class="px-1.5 py-0.5 rounded-md bg-white/15 text-[8px] font-bold text-stone-100 uppercase tracking-tight backdrop-blur-xs">
-                {{ translateMuscleName(focus) }}
-              </span>
-              } @empty {
-              <span class="text-[9px] text-stone-400 italic">General</span>
-              }
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- BOTÓN INFERIOR: COMPLETADO EN CUALQUIER DÍA O INICIAR SESIÓN SI ES HOY -->
-    @if (routineLog; as dayLog) {
-    <div class="mt-6 relative z-10 flex items-center gap-2" (click)="$event.stopPropagation()">
-      <button type="button" (click)="openWorkoutDetail(dayLog)"
-        class="w-full bg-emerald-600/90 hover:bg-emerald-600 border border-emerald-400/40 text-white font-black text-sm tracking-widest py-3.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all">
-        <i class="pi pi-check-circle text-lg"></i>
-        <span>{{ completedBannerLabel() }}</span>
-      </button>
-    </div>
-    } @else if (isSelectedDateToday()) {
-    <div class="mt-6 relative z-10 flex items-center gap-2" (click)="$event.stopPropagation()">
-      <button type="button" (click)="startWorkout(routine)"
-        class="w-full bg-awakin-sun hover:bg-[#E68800] border-none text-white font-black text-sm tracking-widest py-3.5 rounded-2xl shadow-[0_4px_15px_rgba(254,151,10,0.4)] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer">
-        <i class="pi pi-play-circle text-lg"></i>
-        <span>INICIAR SESIÓN</span>
-      </button>
-    </div>
-    }
-  </div>
-
-  <!-- TIMELINE COMPACTO: OTRAS RUTINAS PROGRAMADAS PARA ESTE DÍA (OPCIÓN 2) -->
-  @if (otherScheduledRoutinesForDay().length > 0) {
-  <div class="mb-6 space-y-2">
-    <div class="flex items-center justify-between px-1">
-      <span class="text-[10px] font-black uppercase tracking-widest text-stone-400">
-        También para {{ currentLabel() }}
-      </span>
-      <span class="text-[10px] font-bold text-stone-400">
-        {{ scheduledRoutinesForDay().length }} sesiones en total
-      </span>
-    </div>
-
-    @for (item of otherScheduledRoutinesForDay(); track item.routine.id + '_' + item.orderNumber) {
-    <div (click)="selectedRoutineOverrideId.set(item.routine.id)"
-      class="w-full p-3 rounded-2xl border flex items-center justify-between gap-3 cursor-pointer transition-all active:scale-[0.99] shadow-2xs"
-      [ngClass]="item.log
-        ? 'bg-emerald-50/70 border-emerald-200/90 hover:border-emerald-300'
-        : 'bg-white border-stone-200/90 hover:border-kin-primary/60'">
-      <div class="flex items-center gap-3 min-w-0 flex-1">
-        <div class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0"
-          [ngClass]="item.log
-            ? 'bg-emerald-500 text-white shadow-xs'
-            : 'bg-stone-900 text-white'">
-          @if (item.log) {
-            <i class="pi pi-check text-xs"></i>
-          } @else {
-            #{{ item.orderNumber }}
-          }
-        </div>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5">
-            <span class="text-[9px] font-black uppercase tracking-wider"
-              [ngClass]="item.log ? 'text-emerald-700' : 'text-kin-primary'">
-              Paso {{ item.orderNumber }} · {{ item.log ? 'Completado' : 'Siguiente' }}
-            </span>
-          </div>
-          <p class="text-xs font-black text-stone-900 uppercase truncate leading-tight mt-0.5">
-            {{ item.routine.name }}
-          </p>
-          <p class="text-[10px] font-semibold text-stone-500 truncate mt-0.5">
-            @if (item.log; as doneLog) {
-              {{ doneLog.duration_minutes }} min · {{ doneLog.total_volume | number:'1.0-0' }} {{ doneLog.volume_unit }}
-            } @else {
-              ~{{ item.routine.estimated_minutes || 45 }} min · {{ item.routine.exercises.length }} ej. · {{ item.routine.total_sets || 0 }} series
-            }
-          </p>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-1.5 shrink-0" (click)="$event.stopPropagation()">
-        @if (item.log; as doneLog) {
-        <button type="button" (click)="openWorkoutDetail(doneLog)"
-          class="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-emerald-700 text-[10px] font-black uppercase tracking-wider hover:bg-emerald-100/60 cursor-pointer">
-          Ver
-        </button>
-        } @else if (isSelectedDateToday()) {
-        <button type="button" (click)="startWorkout(item.routine)"
-          class="w-9 h-9 rounded-xl bg-awakin-sun hover:bg-[#E68800] text-white flex items-center justify-center shadow-xs cursor-pointer active:scale-95 transition-all"
-          title="Iniciar esta rutina">
-          <i class="pi pi-play text-xs"></i>
-        </button>
         } @else {
-        <button type="button" (click)="selectedRoutineOverrideId.set(item.routine.id)"
-          class="px-3 py-1.5 rounded-xl bg-stone-100 text-stone-700 text-[10px] font-black uppercase tracking-wider hover:bg-stone-200 cursor-pointer">
-          Ver
-        </button>
+        <div class="absolute -right-10 -top-10 w-48 h-48 bg-kin-primary/25 rounded-full blur-3xl pointer-events-none">
+        </div>
+        <i
+          class="pi pi-bolt absolute right-[-20px] bottom-[-20px] text-[120px] text-white/5 pointer-events-none rotate-12"></i>
+        }
+
+        <div class="relative z-10">
+          <!-- Branding del Kin & Coach (logo sin fondo ni recorte + nombre completo del coach) -->
+          @if (athlete()?.kin; as kin) {
+          <div class="flex items-center gap-2.5 mb-3.5 pb-3 border-b border-white/10">
+            @if (kin.team_logo_url) {
+            <img [src]="kin.team_logo_url" [alt]="kin.team_name || 'Kin'"
+              class="h-9 w-auto max-w-[48px] object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]" />
+            }
+            <div class="flex flex-col min-w-0">
+              <span
+                class="text-[9px] font-black tracking-[0.2em] text-kin-primary uppercase leading-none mb-0.5 truncate">
+                {{ kin.team_name }}
+              </span>
+              <span
+                class="text-xs sm:text-sm font-black text-white uppercase tracking-tight leading-tight truncate drop-shadow-xs">
+                {{ kin.head_coach_name || kin.team_name }}
+              </span>
+              <span class="text-[8px] font-bold tracking-[0.16em] text-stone-300 uppercase leading-none mt-0.5">
+                Fitness Coach
+              </span>
+            </div>
+          </div>
+          }
+
+          <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span
+                class="bg-kin-primary text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md shadow-xs">
+                @if (isMultiDay) {
+                {{ rIdx + 1 }} de {{ heroList.length }} · {{ currentLabel() }}
+                } @else {
+                {{ selectedRoutineOverrideId() ? 'Rutina Seleccionada' : 'Asignado ' + currentLabel() }}
+                }
+              </span>
+              <span class="text-stone-300 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
+                <i class="pi pi-clock text-[9px]"></i> ~{{ routine.estimated_minutes || 45 }} min
+              </span>
+              <span class="text-stone-300 text-[10px] font-bold uppercase tracking-wider">
+                • {{ routine.exercises.length }} ej. • {{ routine.total_sets || 0 }} series
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1.5" (click)="$event.stopPropagation()">
+              @if (routineLog; as dayLog) {
+              <button type="button" (click)="openWorkoutDetail(dayLog)"
+                class="px-2.5 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-all">
+                <i class="pi pi-check-circle text-[10px]"></i>
+                {{ dayLog.duration_minutes }}m • {{ dayLog.total_volume | number:'1.0-0' }} {{ dayLog.volume_unit }}
+              </button>
+              }
+
+              <input #routineBannerInput type="file" accept="image/*"
+                (change)="onRoutineBannerSelected($event, routine)" class="hidden" />
+
+            </div>
+          </div>
+
+          @if (bannerUploadError()) {
+          <div
+            class="mb-2 px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-semibold">
+            {{ bannerUploadError() }}
+          </div>
+          }
+
+          <div class="flex items-start justify-between gap-3">
+            <h2
+              class="text-2xl sm:text-3xl font-black text-white uppercase italic leading-tight group-hover:text-kin-primary transition-colors">
+              {{ routine.name }}
+            </h2>
+            <div
+              class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 backdrop-blur-md transition-all group-hover:scale-110">
+              <i class="pi pi-arrow-up-right text-xs"></i>
+            </div>
+          </div>
+          @if (routine.description) {
+          <p class="text-stone-400 text-xs font-medium mt-1">{{ routine.description }}</p>
+          }
+
+          <!-- SECCIÓN MEDIA: PREVIEW EJERCICIOS + MINIMAP BODY DE MÚSCULOS A TOCAR -->
+          <div class="mt-4 pt-3 border-t border-white/15 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <!-- Columna Izquierda: Ejercicios Clave -->
+            <div class="sm:col-span-7 space-y-1.5">
+              <span class="text-[9px] font-black uppercase tracking-wider text-kin-secondary block">
+                Ejercicios de la Rutina ({{ routine.exercises.length }})
+              </span>
+              <div class="space-y-1">
+                @for (ex of routine.exercises.slice(0, 3); track ex.id; let i = $index) {
+                <div class="flex items-center gap-2 text-[11px] text-stone-200 truncate">
+                  <span class="text-kin-primary font-black text-[10px]">{{ i + 1 }}.</span>
+                  <span class="truncate font-semibold">{{ ex.exercise_name || 'Ejercicio #' + ex.exercise_api_id
+                    }}</span>
+                  <span class="text-stone-400 text-[10px] shrink-0">({{ ex.sets.length }}s)</span>
+                </div>
+                }
+                @if (routine.exercises.length > 3) {
+                <div class="text-[10px] text-kin-secondary font-bold">+{{ routine.exercises.length - 3 }} ejercicios más
+                </div>
+                }
+              </div>
+            </div>
+
+            <!-- Columna Derecha: Mini Body Map Anatómico y Músculos -->
+            <div
+              class="sm:col-span-5 flex items-center gap-2.5 bg-black/40 backdrop-blur-md rounded-2xl p-2.5 border border-white/10 shadow-inner">
+              <div class="h-24 w-24 shrink-0 flex items-center justify-center">
+                <app-workout-mini-body-map variant="transparent" [showLabels]="false" [gender]="athleteGender()"
+                  [muscleBreakdown]="getRoutineMuscleBreakdownWithColors(routine)" />
+              </div>
+              <div class="flex-1 min-w-0">
+                <span class="text-[8px] font-black uppercase tracking-wider text-kin-secondary block mb-1">
+                  Músculos a Trabajar
+                </span>
+                <div class="flex flex-wrap gap-1 max-h-16 overflow-hidden">
+                  @for (focus of (routine.focus_muscles || []).slice(0, 3); track focus) {
+                  <span
+                    class="px-1.5 py-0.5 rounded-md bg-white/15 text-[8px] font-bold text-stone-100 uppercase tracking-tight backdrop-blur-xs">
+                    {{ translateMuscleName(focus) }}
+                  </span>
+                  } @empty {
+                  <span class="text-[9px] text-stone-400 italic">General</span>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BOTÓN INFERIOR: COMPLETADO EN CUALQUIER DÍA O INICIAR SESIÓN SI ES HOY -->
+        @if (routineLog; as dayLog) {
+        <div class="mt-6 relative z-10 flex items-center gap-2" (click)="$event.stopPropagation()">
+          <button type="button" (click)="openWorkoutDetail(dayLog)"
+            class="w-full bg-emerald-600/90 hover:bg-emerald-600 border border-emerald-400/40 text-white font-black text-sm tracking-widest py-3.5 rounded-2xl shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all">
+            <i class="pi pi-check-circle text-lg"></i>
+            <span>{{ completedBannerLabel() }}</span>
+          </button>
+        </div>
+        } @else if (isSelectedDateToday()) {
+        <div class="mt-6 relative z-10 flex items-center gap-2" (click)="$event.stopPropagation()">
+          <button type="button" (click)="startWorkout(routine)"
+            class="w-full bg-awakin-sun hover:bg-[#E68800] border-none text-white font-black text-sm tracking-widest py-3.5 rounded-2xl shadow-[0_4px_15px_rgba(254,151,10,0.4)] active:scale-[0.98] transition-all flex items-center justify-center gap-2 cursor-pointer">
+            <i class="pi pi-play-circle text-lg"></i>
+            <span>INICIAR SESIÓN</span>
+          </button>
+        </div>
         }
       </div>
+      }
     </div>
-    }
+
+
   </div>
-  }
   } @else {
   <!-- DÍA DE DESCANSO / SIN RUTINA ASIGNADA PARA ESTE DÍA -->
   <div class="w-full bg-white border border-stone-200 rounded-[2rem] p-6 mb-6 shadow-sm text-center space-y-3">
@@ -433,7 +388,8 @@
         <button type="button" (click)="exportWeeklyPlanPdf()" [disabled]="isExportingPlanPdf()"
           class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-50"
           title="Descargar Cronograma en PDF">
-          <i class="pi text-[11px] text-rose-600" [ngClass]="isExportingPlanPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+          <i class="pi text-[11px] text-rose-600"
+            [ngClass]="isExportingPlanPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
           <span>PDF</span>
         </button>
         <button type="button" (click)="isWeeklyPlanDrawerOpen.set(true)"
@@ -766,7 +722,8 @@
         </span>
         <button type="button" (click)="exportWeeklyPlanPdf()" [disabled]="isExportingPlanPdf()"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors disabled:opacity-50 shadow-xs">
-          <i class="pi text-xs text-amber-400" [ngClass]="isExportingPlanPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+          <i class="pi text-xs text-amber-400"
+            [ngClass]="isExportingPlanPdf() ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
           <span>{{ isExportingPlanPdf() ? 'Generando...' : 'Descargar PDF' }}</span>
         </button>
       </div>
@@ -785,7 +742,8 @@
         </span>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-        <div class="sm:col-span-5 flex items-center justify-center p-2 bg-stone-50 rounded-2xl border border-stone-200/60">
+        <div
+          class="sm:col-span-5 flex items-center justify-center p-2 bg-stone-50 rounded-2xl border border-stone-200/60">
           <div class="h-56 w-full flex items-stretch justify-center">
             <app-workout-mini-body-map variant="light" [showLabels]="true" [gender]="athleteGender()"
               [muscleBreakdown]="weeklyPlanMuscleBreakdown()" />
@@ -817,7 +775,8 @@
           @if (allMuscles.length > 3) {
           <button type="button" (click)="showAllWeeklyPlanMuscles.set(!showAllWeeklyPlanMuscles())"
             class="w-full py-2 px-3 rounded-2xl border border-stone-200/90 bg-stone-50 hover:bg-stone-100 text-xs font-black text-stone-600 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-            <span>{{ showAllWeeklyPlanMuscles() ? 'Ver menos' : 'Ver más (' + (allMuscles.length - 3) + ' más)' }}</span>
+            <span>{{ showAllWeeklyPlanMuscles() ? 'Ver menos' : 'Ver más (' + (allMuscles.length - 3) + ' más)'
+              }}</span>
             <i class="pi text-[10px]" [ngClass]="showAllWeeklyPlanMuscles() ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
           </button>
           }
@@ -865,7 +824,7 @@
                   <i class="pi pi-calendar text-[9px]"></i>
                   {{ weekDayLabels[dayNum].name }}
                   @if (dayLinks.length > 1) {
-                    <span class="ml-0.5 px-1.5 py-0.2 rounded-full bg-black/35 text-[9px]">#{{ rIdx + 1 }}</span>
+                  <span class="ml-0.5 px-1.5 py-0.2 rounded-full bg-black/35 text-[9px]">#{{ rIdx + 1 }}</span>
                   }
                 </span>
                 @if (selectedDayOfWeek() === dayNum) {
@@ -1293,8 +1252,10 @@
             @if (muscleBreakdown.length > 3) {
             <button type="button" (click)="showAllRoutineDetailMuscles.set(!showAllRoutineDetailMuscles())"
               class="w-full py-2 px-3 rounded-2xl border border-kin-primary/25 bg-white hover:bg-stone-50 text-xs font-black text-stone-600 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-              <span>{{ showAllRoutineDetailMuscles() ? 'Ver menos' : 'Ver más (' + (muscleBreakdown.length - 3) + ' más)' }}</span>
-              <i class="pi text-[10px]" [ngClass]="showAllRoutineDetailMuscles() ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
+              <span>{{ showAllRoutineDetailMuscles() ? 'Ver menos' : 'Ver más (' + (muscleBreakdown.length - 3) + '
+                más)' }}</span>
+              <i class="pi text-[10px]"
+                [ngClass]="showAllRoutineDetailMuscles() ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
             </button>
             }
           </div>
@@ -1498,10 +1459,8 @@
 
     <div class="overflow-y-auto p-4 flex flex-col gap-4">
       @if (exerciseDetailTab() === 'history') {
-        <app-exercise-history-panel
-          [exerciseApiId]="detail.id && !detail.id.startsWith('custom') ? detail.id : null"
-          [exerciseName]="detail.name"
-          [preferredUnit]="activeSession.volumeUnit()" />
+      <app-exercise-history-panel [exerciseApiId]="detail.id && !detail.id.startsWith('custom') ? detail.id : null"
+        [exerciseName]="detail.name" [preferredUnit]="activeSession.volumeUnit()" />
       } @else {
       <!-- Media: Collage 1-2 Videos/GIFs personalizados o fallback GIF/Imagen API -->
       @let customMedia = $any(detail).custom_media_urls || [];
@@ -1513,12 +1472,16 @@
           class="relative block w-full h-full group overflow-hidden bg-stone-950">
           <img [src]="getYouTubeThumbnailUrl(mUrl)" [alt]="detail.name"
             class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-          <div class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
-            <span class="w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+          <div
+            class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
+            <span
+              class="w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
               <i class="pi pi-play text-base ml-0.5"></i>
             </span>
-            <span class="px-3 py-1 rounded-full bg-black/75 border border-white/15 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5">
-              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i class="pi pi-external-link text-[9px]"></i>
+            <span
+              class="px-3 py-1 rounded-full bg-black/75 border border-white/15 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5">
+              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i
+                class="pi pi-external-link text-[9px]"></i>
             </span>
           </div>
         </a>
@@ -1537,12 +1500,16 @@
           class="relative block w-full h-full group overflow-hidden bg-stone-950">
           <img [src]="getYouTubeThumbnailUrl(customMedia[0])" [alt]="detail.name"
             class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-          <div class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
-            <span class="w-14 h-14 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+          <div
+            class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
+            <span
+              class="w-14 h-14 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
               <i class="pi pi-play text-lg ml-0.5"></i>
             </span>
-            <span class="px-3.5 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
-              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i class="pi pi-external-link text-[9px]"></i>
+            <span
+              class="px-3.5 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
+              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i
+                class="pi pi-external-link text-[9px]"></i>
             </span>
           </div>
         </a>

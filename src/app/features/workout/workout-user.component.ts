@@ -387,6 +387,45 @@ export class WorkoutUserComponent implements OnInit {
     return links.map((l) => l.routine).filter((r): r is WorkoutRoutine => !!r);
   });
 
+  // Índice de la tarjeta visible en el carrusel horizontal de rutinas del día
+  activeHeroCardIndex = signal<number>(0);
+
+  // Lista de rutinas a mostrar en la Hero Card (si hay override manual que no está en hoy, muestra esa; si no, todas las del día en orden)
+  heroRoutinesForDisplay = computed<WorkoutRoutine[]>(() => {
+    const dayList = this.scheduledRoutinesForDay();
+    const overrideId = this.selectedRoutineOverrideId();
+    if (overrideId) {
+      const inDay = dayList.some((r) => r.id === overrideId);
+      if (!inDay) {
+        const found = this.availableRoutines().find((r) => r.id === overrideId);
+        if (found) return [found];
+      }
+    }
+    return dayList;
+  });
+
+  onHeroCarouselScroll(event: Event): void {
+    const el = event.target as HTMLElement | null;
+    if (!el) return;
+    const total = this.heroRoutinesForDisplay().length;
+    if (total <= 1) return;
+    const step = el.clientWidth * 0.9;
+    if (step <= 0) return;
+    const idx = Math.max(0, Math.min(total - 1, Math.round(el.scrollLeft / step)));
+    if (this.activeHeroCardIndex() !== idx) {
+      this.activeHeroCardIndex.set(idx);
+    }
+  }
+
+  scrollToHeroCard(container: HTMLElement | null, idx: number): void {
+    if (!container) return;
+    const child = container.children.item(idx) as HTMLElement | null;
+    if (child) {
+      child.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+    }
+    this.activeHeroCardIndex.set(idx);
+  }
+
   // Rutina principal asignada para el día seleccionado: prioriza la primera pendiente en orden
   scheduledRoutineForDay = computed<WorkoutRoutine | null>(() => {
     const list = this.scheduledRoutinesForDay();
@@ -735,6 +774,7 @@ export class WorkoutUserComponent implements OnInit {
     this.selectedDate.set(date);
     // Al cambiar de día en el calendario, volver a la rutina asignada a ese día
     this.selectedRoutineOverrideId.set(null);
+    this.activeHeroCardIndex.set(0);
   }
 
   updateLabel(label: string): void {
