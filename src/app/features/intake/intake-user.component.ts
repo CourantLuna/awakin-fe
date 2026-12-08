@@ -1312,11 +1312,12 @@ export class IntakeUserComponent implements OnInit {
     return this.foodItems().filter((f) => !f.id.startsWith('mock_') && !f.id.startsWith('custom_'));
   });
 
-  // Opciones de tipo de comida para el formulario (Desayuno, Almuerzo, Merienda, Cena, Bebida)
+  // Opciones de tipo de comida para el formulario (Desayuno, Merienda AM, Almuerzo, Merienda PM, Cena, Bebida)
   modalMealOptions: { type: MealType; label: string; icon: string }[] = [
     { type: 'BREAKFAST', label: 'Desayuno', icon: 'pi pi-sun' },
+    { type: 'SNACK_AM', label: 'Merienda AM', icon: 'pi pi-apple' },
     { type: 'LUNCH', label: 'Almuerzo', icon: 'pi pi-compass' },
-    { type: 'SNACK_AM', label: 'Merienda', icon: 'pi pi-apple' },
+    { type: 'SNACK_PM', label: 'Merienda PM', icon: 'pi pi-apple' },
     { type: 'DINNER', label: 'Cena', icon: 'pi pi-moon' },
     { type: 'DRINK', label: 'Bebida', icon: 'pi pi-filter' },
   ];
