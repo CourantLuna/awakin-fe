@@ -59,6 +59,10 @@ export interface KinInfo {
   ranking_bg_url?: string | null;
   agenda_bg_url?: string | null;
   body_map_bg_url?: string | null;
+  home_icon_url?: string | null;
+  intake_icon_url?: string | null;
+  workout_icon_url?: string | null;
+  profile_icon_url?: string | null;
   custom_links?: KinCustomLink[];
   role_in_kin?: string;
   instructors?: KinInstructor[];

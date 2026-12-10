@@ -44,6 +44,27 @@ export class NavigationComponent implements OnInit {
     return kins.length === 1 ? kins[0]?.team_name || 'Kin' : 'Kin';
   });
 
+  // Iconos personalizados de módulos del Kin activo (fallback a iconos oficiales de AWAKIN)
+  customIntakeIcon = computed<string | null>(() => {
+    const url = this.themeService.activeKin()?.intake_icon_url?.trim();
+    return url || null;
+  });
+
+  customWorkoutIcon = computed<string | null>(() => {
+    const url = this.themeService.activeKin()?.workout_icon_url?.trim();
+    return url || null;
+  });
+
+  customHomeIcon = computed<string | null>(() => {
+    const url = this.themeService.activeKin()?.home_icon_url?.trim();
+    return url || null;
+  });
+
+  customProfileIcon = computed<string | null>(() => {
+    const url = this.themeService.activeKin()?.profile_icon_url?.trim();
+    return url || null;
+  });
+
   // Control de visibilidad para ocultar/mostrar al hacer scroll
   isBarVisible = signal<boolean>(true);
   private lastScrollY = 0;

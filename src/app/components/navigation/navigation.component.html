@@ -8,42 +8,51 @@
     <button (click)="selectModule('intake')"
       class="flex flex-col items-center justify-center transition-all duration-300 active:scale-90 cursor-pointer min-w-[52px] h-full"
       title="Intake">
-      <img [src]="activeTab() === 'intake' ? 'icons/intake-active.png' : 'icons/intake-gray.png'"
-        class="w-11 h-11 object-contain transition-all duration-300"
-        [ngClass]="activeTab() === 'intake' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
-        alt="Intake" />
-      <!-- <span class="text-[9px] font-extrabold text-awakin-sun -mt-0.5 tracking-tight transition-all duration-300"
-        [class.hidden]="activeTab() !== 'intake'">
-        INTAKE
-      </span> -->
+      @if (customIntakeIcon(); as iconUrl) {
+        <img [src]="iconUrl"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'intake' ? 'scale-110 drop-shadow-sm' : 'grayscale opacity-60 hover:opacity-100'"
+          alt="Intake" />
+      } @else {
+        <img [src]="activeTab() === 'intake' ? 'icons/intake-active.png' : 'icons/intake-gray.png'"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'intake' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
+          alt="Intake" />
+      }
     </button>
 
     <!-- WORKOUT -->
     <button (click)="selectModule('workout')"
       class="flex flex-col items-center justify-center transition-all duration-300 active:scale-90 cursor-pointer min-w-[52px] h-full"
       title="Workout">
-      <img [src]="activeTab() === 'workout' ? 'icons/workout-active.png' : 'icons/workout-gray.png'"
-        class="w-11 h-11 object-contain transition-all duration-300"
-        [ngClass]="activeTab() === 'workout' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
-        alt="Workout" />
-      <!-- <span class="text-[9px] font-extrabold text-awakin-sun -mt-0.5 tracking-tight transition-all duration-300"
-        [class.hidden]="activeTab() !== 'workout'">
-        WORKOUT
-      </span> -->
+      @if (customWorkoutIcon(); as iconUrl) {
+        <img [src]="iconUrl"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'workout' ? 'scale-110 drop-shadow-sm' : 'grayscale opacity-60 hover:opacity-100'"
+          alt="Workout" />
+      } @else {
+        <img [src]="activeTab() === 'workout' ? 'icons/workout-active.png' : 'icons/workout-gray.png'"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'workout' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
+          alt="Workout" />
+      }
     </button>
 
     <!-- HOME -->
     <button (click)="selectModule('home')"
       class="flex flex-col items-center justify-center transition-all duration-300 active:scale-90 cursor-pointer min-w-[52px] h-full"
       title="Awakin">
-      <img [src]="activeTab() === 'home' ? 'icons/home-active.png' : 'icons/home-gray.png'"
-        class="w-11 h-11 object-contain transition-all duration-300"
-        [ngClass]="activeTab() === 'home' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
-        alt="Workout" />
-      <!-- <span class="text-[9px] font-extrabold text-awakin-sun -mt-0.5 tracking-tight transition-all duration-300"
-        [class.hidden]="activeTab() !== 'home'">
-        HOME
-      </span> -->
+      @if (customHomeIcon(); as iconUrl) {
+        <img [src]="iconUrl"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'home' ? 'scale-110 drop-shadow-sm' : 'grayscale opacity-60 hover:opacity-100'"
+          alt="Home" />
+      } @else {
+        <img [src]="activeTab() === 'home' ? 'icons/home-active.png' : 'icons/home-gray.png'"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'home' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
+          alt="Home" />
+      }
     </button>
 
     <!-- HOME (AWAKIN CORE) - Flota hacia arriba con transform sin alterar la altura del padre -->
@@ -90,14 +99,17 @@
     <button (click)="selectModule('avatar')"
       class="flex flex-col items-center justify-center transition-all duration-300 active:scale-90 cursor-pointer min-w-[52px] h-full"
       title="Avatar">
-      <img [src]="activeTab() === 'avatar' ? 'icons/avatar-active.png' : 'icons/avatar-gray.png'"
-        class="w-11 h-11 object-contain transition-all duration-300"
-        [ngClass]="activeTab() === 'avatar' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
-        alt="Avatar" />
-      <!-- <span class="text-[9px] font-extrabold text-awakin-sun -mt-0.5 tracking-tight transition-all duration-300"
-        [class.hidden]="activeTab() !== 'avatar'">
-        AVATAR
-      </span> -->
+      @if (customProfileIcon(); as iconUrl) {
+        <img [src]="iconUrl"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'avatar' ? 'scale-110 drop-shadow-sm' : 'grayscale opacity-60 hover:opacity-100'"
+          alt="Avatar" />
+      } @else {
+        <img [src]="activeTab() === 'avatar' ? 'icons/avatar-active.png' : 'icons/avatar-gray.png'"
+          class="w-11 h-11 object-contain transition-all duration-300"
+          [ngClass]="activeTab() === 'avatar' ? 'scale-110 drop-shadow-sm' : 'opacity-70 hover:opacity-100'"
+          alt="Avatar" />
+      }
     </button>
   </div>
 </nav>
