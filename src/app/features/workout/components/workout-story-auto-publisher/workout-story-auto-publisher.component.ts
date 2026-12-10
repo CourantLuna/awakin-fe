@@ -23,6 +23,7 @@ import {
   WorkoutMiniBodyMapComponent,
   WorkoutMuscleLegendItem,
   getAwakinSunTone,
+  translateWorkoutMuscleName,
 } from '../body-map/workout-mini-body-map.component';
 import { BodyMapGender } from '../body-map/body-map.component';
 import { WorkoutStoryModalComponent } from '../workout-story-modal/workout-story-modal.component';
@@ -490,18 +491,6 @@ export class WorkoutStoryAutoPublisherComponent {
   }
 
   private translateMuscle(raw: string): string {
-    const clean = (raw || '').toLowerCase().trim();
-    if (clean.includes('chest') || clean.includes('pecho') || clean.includes('pectoral')) return 'Pecho';
-    if (clean.includes('quad') || clean.includes('cuádriceps') || clean.includes('cuadriceps')) return 'Cuádriceps';
-    if (clean.includes('glute') || clean.includes('glúteo') || clean.includes('gluteo')) return 'Glúteos';
-    if (clean.includes('hamstring') || clean.includes('isquio') || clean.includes('femoral')) return 'Isquiotibiales';
-    if (clean.includes('back') || clean.includes('espalda') || clean.includes('dorsal') || clean.includes('lat')) return 'Dorsales';
-    if (clean.includes('trap') || clean.includes('trapecio')) return 'Trapecios';
-    if (clean.includes('shoulder') || clean.includes('hombro') || clean.includes('delt')) return 'Hombros';
-    if (clean.includes('bicep') || clean.includes('bíceps')) return 'Bíceps';
-    if (clean.includes('tricep') || clean.includes('tríceps')) return 'Tríceps';
-    if (clean.includes('calf') || clean.includes('calves') || clean.includes('pantorrilla') || clean.includes('gemelo')) return 'Pantorrillas';
-    if (clean.includes('ab') || clean.includes('core') || clean.includes('oblicuo')) return 'Abdomen';
-    return raw.charAt(0).toUpperCase() + raw.slice(1);
+    return translateWorkoutMuscleName(raw);
   }
 }

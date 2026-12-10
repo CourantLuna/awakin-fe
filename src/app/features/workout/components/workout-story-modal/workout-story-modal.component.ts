@@ -26,7 +26,8 @@ import {
   WorkoutMiniBodyMapComponent,
   WorkoutMuscleLegendItem,
   getAwakinSunTone,
-  getMuscleCssVariableNames
+  getMuscleCssVariableNames,
+  translateWorkoutMuscleName
 } from '../body-map/workout-mini-body-map.component';
 
 export type StoryTemplateId =
@@ -389,7 +390,9 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
       }
     }
 
-    const list = Array.from(muscleMap.entries()).map(([muscle, sets]) => ({ muscle, sets }));
+    const list = Array.from(muscleMap.entries())
+      .map(([muscle, sets]) => ({ muscle, sets }))
+      .sort((a, b) => b.sets - a.sets);
     if (list.length === 0) return [];
 
     const primary = this.themeService.kinPrimaryColor();
@@ -930,18 +933,6 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
   }
 
   private translateMuscle(raw: string): string {
-        const clean = (raw || '').toLowerCase().trim();
-        if (clean.includes('chest') || clean.includes('pecho')) return 'Pecho';
-        if (clean.includes('quad') || clean.includes('cuádriceps') || clean.includes('cuadriceps')) return 'Cuádriceps';
-        if (clean.includes('glute') || clean.includes('glúteo') || clean.includes('gluteo')) return 'Glúteos';
-        if (clean.includes('hamstring') || clean.includes('isquio') || clean.includes('femoral')) return 'Isquiotibiales';
-        if (clean.includes('back') || clean.includes('espalda') || clean.includes('dorsal')) return 'Dorsales';
-        if (clean.includes('trap') || clean.includes('trapecio')) return 'Trapecios';
-        if (clean.includes('shoulder') || clean.includes('hombro') || clean.includes('delt')) return 'Hombros';
-        if (clean.includes('bicep') || clean.includes('bíceps')) return 'Bíceps';
-        if (clean.includes('tricep') || clean.includes('tríceps')) return 'Tríceps';
-        if (clean.includes('calf') || clean.includes('calves') || clean.includes('pantorrilla') || clean.includes('gemelo')) return 'Pantorrillas';
-        if (clean.includes('ab') || clean.includes('core') || clean.includes('oblicuo')) return 'Abdomen';
-        return raw.charAt(0).toUpperCase() + raw.slice(1);
-      }
+    return translateWorkoutMuscleName(raw);
+  }
     }

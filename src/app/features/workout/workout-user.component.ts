@@ -35,7 +35,7 @@ import { ExerciseGalleryDrawerComponent } from './components/exercise-gallery-dr
 import { CustomExerciseModalComponent } from './components/custom-exercise-modal/custom-exercise-modal.component';
 import { getEquipmentMeta } from './components/exercise-gallery-drawer/equipment-icons';
 import { getCompactSetDisplay } from './components/set-type-sheet/set-type-sheet.component';
-import { WorkoutMiniBodyMapComponent, WorkoutMuscleLegendItem, getAwakinSunTone } from './components/body-map/workout-mini-body-map.component';
+import { WorkoutMiniBodyMapComponent, WorkoutMuscleLegendItem, getAwakinSunTone, translateWorkoutMuscleName } from './components/body-map/workout-mini-body-map.component';
 import { WorkoutLogDetailModalComponent } from './components/workout-log-detail-modal/workout-log-detail-modal.component';
 import { WorkoutLogCardComponent } from './components/workout-log-card/workout-log-card.component';
 import { WorkoutLogEditModalComponent } from './components/workout-log-edit-modal/workout-log-edit-modal.component';
@@ -1207,16 +1207,7 @@ export class WorkoutUserComponent implements OnInit {
   };
 
   translateMuscleName(raw: string | null | undefined): string {
-    if (!raw) return 'General';
-    const clean = raw.trim().toLowerCase().replace(/_/g, '-');
-    if (this.muscleTranslations[clean]) {
-      return this.muscleTranslations[clean];
-    }
-    const rawLower = raw.trim().toLowerCase();
-    if (this.muscleTranslations[rawLower]) {
-      return this.muscleTranslations[rawLower];
-    }
-    return raw.charAt(0).toUpperCase() + raw.slice(1);
+    return translateWorkoutMuscleName(raw);
   }
 
   getRoutineMuscleBreakdown(routine: WorkoutRoutine | null | undefined): { muscle: string; sets: number }[] {

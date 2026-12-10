@@ -21,6 +21,99 @@ export interface WorkoutMuscleLegendItem {
   levelLabel?: string;
 }
 
+export const WORKOUT_MUSCLE_TRANSLATIONS: Record<string, string> = {
+  chest: 'Pecho',
+  pectorals: 'Pecho',
+  pectoral: 'Pecho',
+  'upper chest': 'Pecho superior',
+  'mid-lower-pectoralis': 'Pecho medio/bajo',
+  'upper-pectoralis': 'Pecho superior',
+  'pectoralis major': 'Pecho',
+  delts: 'Hombros',
+  deltoids: 'Hombros',
+  deltoid: 'Hombros',
+  shoulders: 'Hombros',
+  'front-shoulders': 'Hombro anterior',
+  'anterior-deltoid': 'Hombro anterior',
+  'lateral-deltoid': 'Hombro lateral',
+  'posterior-deltoid': 'Hombro posterior',
+  'rear-shoulders': 'Hombro posterior',
+  back: 'Espalda',
+  lats: 'Dorsales',
+  'latissimus dorsi': 'Dorsales',
+  'upper back': 'Espalda alta',
+  'lower back': 'Zona lumbar',
+  lowerback: 'Zona lumbar',
+  'lower-spine': 'Zona lumbar',
+  spine: 'Zona lumbar',
+  'upper-spine': 'Espalda alta',
+  traps: 'Trapecios',
+  trapezius: 'Trapecios',
+  'upper-trapezius': 'Trapecio superior',
+  'upper-trapzeius': 'Trapecio superior',
+  'traps-middle': 'Trapecio medio',
+  'lower-trapezius': 'Trapecio inferior',
+  scapula: 'Escápula',
+  rhomboids: 'Romboides',
+  biceps: 'Bíceps',
+  'long-head-bicep': 'Bíceps',
+  'short-head-bicep': 'Bíceps',
+  triceps: 'Tríceps',
+  'medial-head-triceps': 'Tríceps',
+  'long-head-triceps': 'Tríceps',
+  'lateral-head-triceps': 'Tríceps',
+  'later-head-triceps': 'Tríceps',
+  forearms: 'Antebrazos',
+  forearm: 'Antebrazos',
+  'wrist-extensors': 'Antebrazos',
+  'wrist-flexors': 'Antebrazos',
+  hands: 'Manos',
+  wrist: 'Muñecas',
+  elbow: 'Codos',
+  quads: 'Cuádriceps',
+  quadriceps: 'Cuádriceps',
+  'outer-quadricep': 'Cuádriceps',
+  'inner-quadricep': 'Cuádriceps',
+  'rectus-femoris': 'Cuádriceps',
+  hamstrings: 'Isquiotibiales',
+  'medial-hamstrings': 'Isquiotibiales',
+  'lateral-hamstrings': 'Isquiotibiales',
+  glutes: 'Glúteos',
+  gluteus: 'Glúteos',
+  'gluteus-maximus': 'Glúteos',
+  'gluteus-medius': 'Glúteos',
+  calves: 'Pantorrillas',
+  gastrocnemius: 'Pantorrillas',
+  soleus: 'Pantorrillas',
+  tibialis: 'Tibial',
+  'inner-thigh': 'Aductores',
+  adductors: 'Aductores',
+  abductors: 'Abductores',
+  groin: 'Ingle',
+  hips: 'Caderas',
+  knees: 'Rodillas',
+  ankles: 'Tobillos',
+  feet: 'Pies',
+  abs: 'Abdomen',
+  abdominals: 'Abdomen',
+  core: 'Core',
+  obliques: 'Oblicuos',
+  'upper-abdominals': 'Abdomen alto',
+  'lower-abdominals': 'Abdomen bajo',
+  neck: 'Cuello',
+  cardio: 'Cardio',
+  general: 'General',
+};
+
+export function translateWorkoutMuscleName(raw: string | null | undefined): string {
+  if (!raw) return 'General';
+  const clean = raw.trim().toLowerCase().replace(/_/g, '-');
+  if (WORKOUT_MUSCLE_TRANSLATIONS[clean]) return WORKOUT_MUSCLE_TRANSLATIONS[clean];
+  const rawLower = raw.trim().toLowerCase();
+  if (WORKOUT_MUSCLE_TRANSLATIONS[rawLower]) return WORKOUT_MUSCLE_TRANSLATIONS[rawLower];
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
 /**
  * Mapeo de términos de músculos (español o inglés) a las variables CSS
  * que controlan el sombreado de los grupos musculares del SVG estándar.
@@ -81,6 +174,13 @@ export function getMuscleCssVariableNames(rawMuscle: string): string[] {
       return ['--muscle-lats'];
 
     case 'trapecios':
+    case 'trapecio superior':
+    case 'trapecio medio':
+    case 'trapecio inferior':
+    case 'romboides':
+    case 'escápula':
+    case 'escapula':
+    case 'rhomboids':
     case 'traps':
     case 'trapezius':
     case 'espalda alta':
@@ -88,6 +188,7 @@ export function getMuscleCssVariableNames(rawMuscle: string): string[] {
     case 'upper-trapezius':
     case 'lower-trapezius':
     case 'traps-middle':
+    case 'upper-spine':
     case 'scapula':
       return ['--muscle-traps', '--muscle-traps-middle'];
 
@@ -96,6 +197,7 @@ export function getMuscleCssVariableNames(rawMuscle: string): string[] {
     case 'lower back':
     case 'lowerback':
     case 'lower-spine':
+    case 'spine':
       return ['--muscle-lowerback'];
 
     case 'glúteos':
@@ -134,6 +236,8 @@ export function getMuscleCssVariableNames(rawMuscle: string): string[] {
       return ['--muscle-calves'];
 
     case 'abdomen':
+    case 'abdomen alto':
+    case 'abdomen bajo':
     case 'abdominales':
     case 'abs':
     case 'abdominals':
