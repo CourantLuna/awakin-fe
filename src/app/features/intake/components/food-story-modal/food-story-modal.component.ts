@@ -18,7 +18,7 @@ import * as htmlToImage from 'html-to-image';
 
 import { AthleteProfile, KinInfo } from '../../../../core/services/athlete.service';
 import { formatQuantity } from '../../../../core/helpers/nutrition-optimizer';
-import { fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
+import { captureStoryNodeAsPng, fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
 
 export interface StoryShareData {
   photoUrl: string;
@@ -626,24 +626,11 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
           await this.ensureSafeImagesForExport();
           const element = this.storyCaptureArea.nativeElement;
 
-          const renderOptions = {
+          const dataUrl = await captureStoryNodeAsPng(element, {
             quality: 0.95,
             pixelRatio: 3,
-            cacheBust: true,
             backgroundColor: '#0C0A09',
-          };
-
-          // Fix para Safari/WebKit: primer render calienta el contexto
-          const isWebKit =
-            /Safari|iPhone|iPad|iPod/i.test(navigator.userAgent) &&
-            !/Chrome|CriOS/i.test(navigator.userAgent);
-          if (isWebKit) {
-            try {
-              await htmlToImage.toPng(element, renderOptions);
-            } catch { }
-          }
-
-          const dataUrl = await htmlToImage.toPng(element, renderOptions);
+          });
           const res = await fetch(dataUrl);
           const blob = await res.blob();
           const filename = `awakin-comida-${Date.now()}.png`;

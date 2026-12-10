@@ -137,6 +137,25 @@
         </button>
         }
 
+        @if (supplementService.hasActiveGuide()) {
+        <!-- 6. Guía de Suplementación -->
+        <button type="button" (click)="isSupplementGuideOpen.set(true)"
+          class="shrink-0 min-w-[155px] bg-white border border-stone-200/80 rounded-2xl p-3 flex items-center gap-2.5 text-left group transition-all active:scale-[0.98] shadow-xs hover:border-amber-400/60 cursor-pointer">
+          <div
+            class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 shrink-0">
+            <i class="pi pi-sparkles text-sm"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-stone-900 font-black text-[11px] uppercase tracking-wider leading-tight truncate">
+              Suplementos
+            </h3>
+            <p class="text-stone-500 text-[9px] font-medium truncate mt-0.5">
+              {{ supplementService.takenCount() }}/{{ supplementService.totalCount() }} hoy • PDF
+            </p>
+          </div>
+        </button>
+        }
+
 
       </div>
 
@@ -216,6 +235,83 @@
 
       <!-- Contenedores por Tipo de Comida (Estilo Fitia adaptado al diseño de Awakin) -->
       <div class="space-y-4">
+        <!-- SECCIÓN EN AYUNAS (primero en la vista, solo si el atleta tiene suplementos en ayunas) -->
+        @let fastingSupps = supplementService.fastingSupplements();
+        @if (fastingSupps.length > 0) {
+        <div
+          class="bg-white rounded-3xl p-3.5 max-w-md border border-stone-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center shrink-0">
+                <i class="pi pi-sparkles text-xs"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-base font-black text-stone-900 tracking-tight leading-tight">
+                  En Ayunas
+                </h3>
+                <p class="text-[10px] font-bold text-stone-400">Suplementación al despertar</p>
+              </div>
+            </div>
+            <button type="button" (click)="isSupplementGuideOpen.set(true)"
+              class="px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer">
+              <i class="pi pi-book text-[10px]"></i>
+              <span>Guía</span>
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            @for (sup of fastingSupps; track sup.supplement_id) {
+            @let taken = supplementService.isTaken(sup.supplement_id);
+            @let toggling = supplementService.isToggling(sup.supplement_id);
+            @let timeLabel = supplementService.getTakenTimeLabel(sup.supplement_id);
+
+            <button type="button"
+              [disabled]="!canLogForSelectedDate() || toggling"
+              (click)="onToggleSupplement(sup)"
+              class="w-full text-left rounded-2xl border p-2.5 flex items-center gap-2.5 transition-all cursor-pointer disabled:cursor-not-allowed"
+              [ngClass]="taken
+                ? 'bg-emerald-50/70 border-emerald-200/90'
+                : 'bg-stone-50/70 border-stone-200/70 hover:border-amber-300'">
+              <div class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all"
+                [ngClass]="taken
+                  ? 'bg-emerald-500 text-white shadow-xs'
+                  : 'bg-white border-2 border-stone-300 text-transparent'">
+                @if (toggling) {
+                <i class="pi pi-spin pi-spinner text-[10px] text-amber-500"></i>
+                } @else {
+                <i class="pi pi-check text-[10px] font-bold"></i>
+                }
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-black truncate"
+                    [ngClass]="taken ? 'text-emerald-900 line-through opacity-80' : 'text-stone-900'">
+                    {{ sup.name }}
+                  </span>
+                  @if (sup.priority === 'OPCIONAL') {
+                  <span class="px-1.5 py-0.5 rounded-md bg-stone-200/70 text-stone-500 text-[8px] font-black uppercase shrink-0">
+                    Opc.
+                  </span>
+                  }
+                </div>
+                <p class="text-[10px] font-semibold text-stone-500 truncate mt-0.5">
+                  {{ sup.dose }}
+                  @if (sup.coach_notes) {
+                  <span> • {{ sup.coach_notes }}</span>
+                  }
+                </p>
+              </div>
+              @if (taken && timeLabel) {
+              <span class="text-[10px] font-black text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full shrink-0">
+                {{ timeLabel }}
+              </span>
+              }
+            </button>
+            }
+          </div>
+        </div>
+        }
+
         @for (mealType of configuredMealTypes(); track mealType) {
         @let def = mealDefinitions[mealType];
         @let totals = getMealTotals(mealType);
@@ -388,6 +484,79 @@
           </div>
           }
 
+          <!-- SUPLEMENTOS INTEGRADOS EN ESTA COMIDA (Desayuno/Con comidas/Cualquier hora, Almuerzo, Cena/Antes de dormir) -->
+          @let mealSupps = supplementService.getSupplementsForMeal(mealType);
+          @if (mealSupps.length > 0) {
+          <div class="mt-2 pt-2.5 mb-3 border-t border-stone-100 space-y-1.5">
+            <div class="flex items-center justify-between px-0.5">
+              <span class="text-[10px] font-black uppercase tracking-widest text-amber-600 flex items-center gap-1">
+                <i class="pi pi-sparkles text-[10px]"></i>
+                Suplementos
+              </span>
+              <button type="button" (click)="isSupplementGuideOpen.set(true)"
+                class="text-[10px] font-bold text-stone-400 hover:text-stone-700 cursor-pointer">
+                Ver guía
+              </button>
+            </div>
+
+            @for (sup of mealSupps; track sup.supplement_id) {
+            @let taken = supplementService.isTaken(sup.supplement_id);
+            @let toggling = supplementService.isToggling(sup.supplement_id);
+            @let timeLabel = supplementService.getTakenTimeLabel(sup.supplement_id);
+
+            <button type="button"
+              [disabled]="!canLogForSelectedDate() || toggling"
+              (click)="onToggleSupplement(sup)"
+              class="w-full text-left rounded-2xl border p-2 flex items-center gap-2.5 transition-all cursor-pointer disabled:cursor-not-allowed"
+              [ngClass]="taken
+                ? 'bg-emerald-50/70 border-emerald-200/90'
+                : 'bg-amber-50/35 border-amber-200/50 hover:border-amber-300'">
+              <div class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all"
+                [ngClass]="taken
+                  ? 'bg-emerald-500 text-white shadow-xs'
+                  : 'bg-white border-2 border-amber-300 text-transparent'">
+                @if (toggling) {
+                <i class="pi pi-spin pi-spinner text-[10px] text-amber-500"></i>
+                } @else {
+                <i class="pi pi-check text-[10px] font-bold"></i>
+                }
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-xs font-black truncate"
+                    [ngClass]="taken ? 'text-emerald-900 line-through opacity-80' : 'text-stone-900'">
+                    {{ sup.name }}
+                  </span>
+                  @if (sup.timing === 'ANTES_DE_DORMIR' || sup.timing === 'CON_COMIDAS' || sup.timing === 'CUALQUIER_HORA') {
+                  <span class="px-1.5 py-0.5 rounded-md bg-amber-100/80 text-amber-800 text-[8px] font-black uppercase shrink-0">
+                    {{ supplementService.getTimingLabel(sup.timing) }}
+                  </span>
+                  }
+                  @if (sup.priority === 'OPCIONAL') {
+                  <span class="px-1.5 py-0.5 rounded-md bg-stone-200/70 text-stone-500 text-[8px] font-black uppercase shrink-0">
+                    Opc.
+                  </span>
+                  }
+                </div>
+                <p class="text-[10px] font-semibold text-stone-500 truncate mt-0.5">
+                  {{ sup.dose }}
+                  @if (sup.coach_notes) {
+                  <span> • {{ sup.coach_notes }}</span>
+                  }
+                </p>
+              </div>
+
+              @if (taken && timeLabel) {
+              <span class="text-[10px] font-black text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full shrink-0">
+                {{ timeLabel }}
+              </span>
+              }
+            </button>
+            }
+          </div>
+          }
+
           <!-- Botón ancho con '+' para registrar alimento a este tipo de comida -->
           <button type="button" (click)="openRegisterModal(mealType)" [disabled]="!canLogForSelectedDate()"
             class="w-full py-2.5 rounded-2xl transition-all flex items-center justify-center group shadow-xs" [ngClass]="canLogForSelectedDate()
@@ -404,6 +573,90 @@
         </div>
         }
       </div>
+
+      <!-- OTROS SUPLEMENTOS (Pre-Entreno, Intra-Entreno, Post-Entreno — solo si tiene asignados) -->
+      @let otherSupps = supplementService.otherSupplements();
+      @if (otherSupps.length > 0) {
+      <div class="mt-4 max-w-md bg-white rounded-3xl p-4 border border-stone-200/80 shadow-[0_4px_20px_rgb(0,0,0,0.03)] space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center shrink-0">
+              <i class="pi pi-bolt text-sm"></i>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-black text-stone-900 uppercase tracking-wide truncate">
+                Otros Suplementos
+              </h3>
+              <p class="text-[10px] font-bold text-stone-400 truncate">
+                Entrenamiento • {{ supplementService.takenCount() }}/{{ supplementService.totalCount() }} hoy
+              </p>
+            </div>
+          </div>
+
+          <button type="button" (click)="isSupplementGuideOpen.set(true)"
+            class="px-3 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer transition-colors">
+            <i class="pi pi-book text-[10px]"></i>
+            <span>Ver guía</span>
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          @for (sup of otherSupps; track sup.supplement_id) {
+          @let taken = supplementService.isTaken(sup.supplement_id);
+          @let toggling = supplementService.isToggling(sup.supplement_id);
+          @let timeLabel = supplementService.getTakenTimeLabel(sup.supplement_id);
+
+          <button type="button"
+            [disabled]="!canLogForSelectedDate() || toggling"
+            (click)="onToggleSupplement(sup)"
+            class="w-full text-left rounded-2xl border p-2.5 flex items-center gap-3 transition-all cursor-pointer disabled:cursor-not-allowed"
+            [ngClass]="taken
+              ? 'bg-emerald-50/70 border-emerald-200/90'
+              : 'bg-stone-50/70 border-stone-200/70 hover:border-amber-300'">
+            <div class="w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all"
+              [ngClass]="taken
+                ? 'bg-emerald-500 text-white shadow-xs'
+                : 'bg-white border-2 border-stone-300 text-transparent'">
+              @if (toggling) {
+              <i class="pi pi-spin pi-spinner text-xs text-amber-500"></i>
+              } @else {
+              <i class="pi pi-check text-[11px] font-bold"></i>
+              }
+            </div>
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-black truncate transition-colors"
+                  [ngClass]="taken ? 'text-emerald-900 line-through opacity-80' : 'text-stone-900'">
+                  {{ sup.name }}
+                </span>
+                <span class="px-1.5 py-0.5 rounded-md bg-amber-100/80 text-amber-800 text-[8px] font-black uppercase shrink-0">
+                  {{ supplementService.getTimingLabel(sup.timing) }}
+                </span>
+                @if (sup.priority === 'OPCIONAL') {
+                <span class="px-1.5 py-0.5 rounded-md bg-stone-200/70 text-stone-500 text-[8px] font-black uppercase shrink-0">
+                  Opc.
+                </span>
+                }
+              </div>
+              <p class="text-[10px] font-semibold text-stone-500 truncate mt-0.5">
+                {{ sup.dose }}
+                @if (sup.coach_notes) {
+                <span> • {{ sup.coach_notes }}</span>
+                }
+              </p>
+            </div>
+
+            @if (taken && timeLabel) {
+            <span class="text-[10px] font-black text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full shrink-0">
+              {{ timeLabel }}
+            </span>
+            }
+          </button>
+          }
+        </div>
+      </div>
+      }
     </div>
   </div>
 
@@ -1160,4 +1413,15 @@
   }
 
   <app-athlete-recipe-books-modal [(visible)]="isRecipeBooksModalOpen" [athlete]="athleteService.currentAthlete()" />
+
+  <app-supplement-guide-drawer
+    [(visible)]="isSupplementGuideOpen"
+    [guide]="supplementService.activeGuide()"
+    [groupedItems]="supplementService.groupedItems()"
+    [athleteName]="getAthleteFullName()"
+    [kinName]="athleteKin()?.team_name || 'AWAKIN'"
+    [kinLogoUrl]="athleteKin()?.team_logo_url || ''"
+    [coachName]="getKinCoachName()"
+    [primaryColor]="athleteKin()?.primary_color || ''"
+    [secondaryColor]="athleteKin()?.secondary_color || ''" />
 </div>

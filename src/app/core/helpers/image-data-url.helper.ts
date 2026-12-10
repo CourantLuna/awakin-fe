@@ -1,3 +1,4 @@
+import * as htmlToImage from 'html-to-image';
 import { environment } from '../../../environments/environment';
 
 const dataUrlCache = new Map<string, string>();
@@ -199,5 +200,236 @@ export async function composeStoryWithBackground(
     return canvas.toDataURL('image/png');
   } catch {
     return null;
+  }
+}
+
+function nextAnimationFrames(count = 2): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count;
+    const step = () => {
+      remaining -= 1;
+      if (remaining <= 0) resolve();
+      else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+async function fetchAnyUrlAsInlineDataUrl(url: string): Promise<string | null> {
+  if (!url) return null;
+  if (url.startsWith('data:')) return url;
+
+  const cached = dataUrlCache.get(url);
+  if (cached) return cached;
+
+  // Para assets locales (/icons/...) y blob: URLs hacemos fetch directo y los convertimos a data: URL real
+  if (url.startsWith('/') || url.startsWith('blob:')) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const dataUrl = await blobToDataUrl(await res.blob());
+        if (dataUrl) {
+          dataUrlCache.set(url, dataUrl);
+          return dataUrl;
+        }
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  return fetchImageAsDataUrl(url);
+}
+
+async function downscaleDataUrlIfOversized(
+  dataUrl: string,
+  maxDimension = 1440
+): Promise<string> {
+  if (!dataUrl || !dataUrl.startsWith('data:image/') || dataUrl.startsWith('data:image/svg')) {
+    return dataUrl;
+  }
+  const img = await loadHtmlImage(dataUrl, 4000);
+  if (!img) return dataUrl;
+
+  const w = img.naturalWidth || 0;
+  const h = img.naturalHeight || 0;
+  if (w <= maxDimension && h <= maxDimension) {
+    return dataUrl;
+  }
+
+  const scale = maxDimension / Math.max(w, h);
+  const targetW = Math.max(1, Math.round(w * scale));
+  const targetH = Math.max(1, Math.round(h * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return dataUrl;
+
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+  try {
+    const isPng = dataUrl.startsWith('data:image/png');
+    return isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.92);
+  } catch {
+    return dataUrl;
+  }
+}
+
+async function waitForImgDecoded(img: HTMLImageElement, timeoutMs = 3500): Promise<void> {
+  if (!img.getAttribute('src')) return;
+  if (!img.complete || img.naturalWidth === 0) {
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        img.removeEventListener('load', finish);
+        img.removeEventListener('error', finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      img.addEventListener('load', finish, { once: true });
+      img.addEventListener('error', finish, { once: true });
+    });
+  }
+  if (typeof img.decode === 'function') {
+    try {
+      await Promise.race([
+        img.decode(),
+        new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    } catch {
+      // Ignorar si decode() falla tras haber cargado
+    }
+  }
+}
+
+export interface CaptureStoryPngOptions {
+  pixelRatio?: number;
+  quality?: number;
+  backgroundColor?: string;
+  maxImageDimension?: number;
+}
+
+/**
+ * Captura un contenedor de historia como PNG garantizando que TODAS las fotos de fondo,
+ * avatares y logos (remotos, locales o blob:) estén inlineados en base64, redimensionados
+ * a un tamaño seguro para WebKit/Safari (<foreignObject>) y completamente decodificados
+ * antes de exportar — evitando que la primera exportación salga sin la foto de fondo.
+ */
+export async function captureStoryNodeAsPng(
+  node: HTMLElement,
+  options: CaptureStoryPngOptions = {}
+): Promise<string> {
+  const {
+    pixelRatio = 3,
+    quality = 0.95,
+    backgroundColor = '#0C0A09',
+    maxImageDimension = 1440,
+  } = options;
+
+  // 1. Dejar que Angular pinte cualquier cambio de señal previo
+  await nextAnimationFrames(2);
+
+  const imgRestorers: Array<() => void> = [];
+  const bgRestorers: Array<() => void> = [];
+
+  try {
+    // 2. Inlinear y redimensionar (si es foto gigante de cámara) todos los <img> del nodo
+    const imgs = Array.from(node.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(async (img) => {
+        const rawSrc = img.getAttribute('src') || img.currentSrc || '';
+        if (!rawSrc) return;
+
+        let inlineUrl = rawSrc;
+        if (!rawSrc.startsWith('data:')) {
+          const fetched = await fetchAnyUrlAsInlineDataUrl(rawSrc);
+          if (fetched) inlineUrl = fetched;
+        }
+
+        if (inlineUrl.startsWith('data:image/')) {
+          inlineUrl = await downscaleDataUrlIfOversized(inlineUrl, maxImageDimension);
+        }
+
+        if (inlineUrl !== rawSrc) {
+          const prevSrc = img.getAttribute('src');
+          const prevCrossOrigin = img.getAttribute('crossorigin');
+          img.removeAttribute('crossorigin');
+          img.setAttribute('src', inlineUrl);
+          imgRestorers.push(() => {
+            if (prevCrossOrigin !== null) img.setAttribute('crossorigin', prevCrossOrigin);
+            if (prevSrc !== null) img.setAttribute('src', prevSrc);
+          });
+        }
+
+        await waitForImgDecoded(img);
+      })
+    );
+
+    // 3. Inlinear cualquier CSS background-image: url(...) dentro del nodo (o en el propio nodo)
+    const allEls = [node, ...Array.from(node.querySelectorAll<HTMLElement>('*'))];
+    await Promise.all(
+      allEls.map(async (el) => {
+        const bg = el.style?.backgroundImage || '';
+        const match = bg.match(/url\(["']?([^"')]+)["']?\)/i);
+        if (!match) return;
+        const rawUrl = match[1];
+        if (!rawUrl || rawUrl.startsWith('data:')) return;
+        let inlineUrl = await fetchAnyUrlAsInlineDataUrl(rawUrl);
+        if (!inlineUrl) return;
+        inlineUrl = await downscaleDataUrlIfOversized(inlineUrl, maxImageDimension);
+        const prevBg = el.style.backgroundImage;
+        el.style.backgroundImage = bg.replace(rawUrl, inlineUrl);
+        bgRestorers.push(() => {
+          el.style.backgroundImage = prevBg;
+        });
+      })
+    );
+
+    // 4. Esperar fuentes y pintura de los nuevos data: URLs en el DOM
+    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
+      try {
+        await Promise.race([
+          (document as any).fonts.ready,
+          new Promise<void>((resolve) => setTimeout(resolve, 1000)),
+        ]);
+      } catch {
+        // Ignorar
+      }
+    }
+    await nextAnimationFrames(2);
+
+    const renderOptions = {
+      quality,
+      pixelRatio,
+      cacheBust: false,
+      backgroundColor,
+    };
+
+    // 5. Warm-up universal (soluciona WebKit/Safari, Chrome iOS CriOS, WebViews y primera pintura fría)
+    try {
+      await htmlToImage.toPng(node, renderOptions);
+      await nextAnimationFrames(1);
+    } catch {
+      // Continuar al render definitivo
+    }
+
+    return await htmlToImage.toPng(node, renderOptions);
+  } finally {
+    // Restaurar atributos originales del DOM
+    for (const restore of imgRestorers) {
+      try {
+        restore();
+      } catch { }
+    }
+    for (const restore of bgRestorers) {
+      try {
+        restore();
+      } catch { }
+    }
   }
 }

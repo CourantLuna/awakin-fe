@@ -6,7 +6,7 @@ import { Subscription, firstValueFrom } from 'rxjs';
 import { ChartModule } from 'primeng/chart';
 import { PrimeNGModule } from '../../shared/prime-ng.module';
 import * as htmlToImage from 'html-to-image';
-import { fetchImageAsDataUrl } from '../../core/helpers/image-data-url.helper';
+import { captureStoryNodeAsPng, fetchImageAsDataUrl } from '../../core/helpers/image-data-url.helper';
 
 export interface StoryShareData {
   photoUrl: string;
@@ -35,6 +35,8 @@ import { ShoppingListDrawer } from './components/shopping-list-drawer/shopping-l
 import { RecipeDetailsModal } from './components/recipe-details-modal/recipe-details-modal';
 import { FoodStoryModalComponent, translateMealType } from './components/food-story-modal/food-story-modal.component';
 import { AthleteRecipeBooksModalComponent } from './components/athlete-recipe-books-modal/athlete-recipe-books-modal.component';
+import { SupplementGuideDrawerComponent } from './components/supplement-guide-drawer/supplement-guide-drawer.component';
+import { ResolvedSupplementItem, SupplementService } from '../../core/services/supplement.service';
 import { supabaseClient } from '../../core/services/supabase.service';
 import { buildMacroExchangeHtml, generateMacroExchangePdfBlob } from '../../core/helpers/macro-exchange-pdf.helper';
 import { exportWeeklyMenusPdf, exportWeeklyScheduleTablePdf } from '../../core/helpers/weekly-plan-pdf.helper';
@@ -171,6 +173,7 @@ export interface FoodItem {
     RecipeDetailsModal,
     FoodStoryModalComponent,
     AthleteRecipeBooksModalComponent,
+    SupplementGuideDrawerComponent,
     FormsModule,
     IntakeTopBar,
     IntakeLoaderComponent,
@@ -183,9 +186,51 @@ export class IntakeUserComponent implements OnInit {
   public authService = inject(AuthService);
   public intakeService = inject(IntakeService);
   public streakService = inject(StreakService);
+  public supplementService = inject(SupplementService);
   isLoading = signal(true);
   isRecipeBooksModalOpen = signal(false);
+  isSupplementGuideOpen = signal(false);
   hasAssignedRecipeBooks = signal(false);
+
+  private readonly loadSupplementsGuideEffect = effect(() => {
+    const athId = this.currentAthleteId();
+    if (!athId) return;
+    untracked(() => {
+      void this.supplementService.loadActiveGuide(athId);
+    });
+  });
+
+  private readonly loadSupplementsLogsEffect = effect(() => {
+    const athId = this.currentAthleteId();
+    const date = this.selectedDate();
+    if (!athId || !date) return;
+    const dateKey = formatToDateKey(date);
+    untracked(() => {
+      void this.supplementService.loadDailyLogs(athId, dateKey);
+    });
+  });
+
+  public onToggleSupplement(item: ResolvedSupplementItem): void {
+    if (!this.canLogForSelectedDate()) return;
+    const athId = this.currentAthleteId();
+    if (!athId) return;
+    const dateKey = formatToDateKey(this.selectedDate());
+    void this.supplementService.toggleSupplementTaken(athId, item, dateKey);
+  }
+
+  public getAthleteFullName(): string {
+    const a = this.athleteService.currentAthlete();
+    return [a?.first_name, a?.last_name].filter(Boolean).join(' ').trim() || a?.username || '';
+  }
+
+  public getKinCoachName(): string {
+    const kin = this.athleteKin();
+    if (!kin) return '';
+    if (kin.head_coach_name) return kin.head_coach_name;
+    const firstInst = kin.instructors?.[0];
+    if (!firstInst) return '';
+    return [firstInst.first_name, firstInst.last_name].filter(Boolean).join(' ').trim() || firstInst.username || '';
+  }
 
   private readonly checkAssignedRecipeBooksEffect = effect(() => {
     const athId = this.athleteService.currentAthlete()?.id;
@@ -3156,21 +3201,10 @@ export class IntakeUserComponent implements OnInit {
         })
       );
 
-      const renderOptions = {
+      const dataUrl = await captureStoryNodeAsPng(element, {
         pixelRatio: 2,
         backgroundColor: '#000000',
-        cacheBust: true,
-      };
-
-      // 4. Fix específico para Safari / WebKit en iOS: el primer render calienta el foreignObject
-      const isWebKit = /Safari|iPhone|iPad|iPod/i.test(navigator.userAgent) && !/Chrome|CriOS/i.test(navigator.userAgent);
-      if (isWebKit) {
-        try {
-          await htmlToImage.toPng(element, renderOptions);
-        } catch { }
-      }
-
-      const dataUrl = await htmlToImage.toPng(element, renderOptions);
+      });
       const res = await fetch(dataUrl);
       return await res.blob();
     } catch (err) {

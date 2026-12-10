@@ -17,6 +17,7 @@ import { DialogModule } from 'primeng/dialog';
 import * as htmlToImage from 'html-to-image';
 import { KinInfo } from '../../../../core/services/athlete.service';
 import { KinMemberItem } from '../../../../core/services/kin.service';
+import { captureStoryNodeAsPng } from '../../../../core/helpers/image-data-url.helper';
 
 export type KinRankingMode = 'streak' | 'workouts' | 'level';
 export type KinRankingAspectRatio = '9:16' | '4:5' | '1:1';
@@ -879,22 +880,10 @@ export class KinRankingStoryModalComponent implements OnChanges, OnDestroy {
       await new Promise((r) => setTimeout(r, 60));
 
       const node = this.podiumCaptureArea.nativeElement;
-      const renderOptions = {
-        cacheBust: false,
+      const dataUrl = await captureStoryNodeAsPng(node, {
         pixelRatio: 3,
         backgroundColor: '#0C0A09',
-      };
-
-      const isWebKit =
-        /Safari|iPhone|iPad|iPod/i.test(navigator.userAgent) &&
-        !/Chrome|CriOS/i.test(navigator.userAgent);
-      if (isWebKit) {
-        try {
-          await htmlToImage.toPng(node, renderOptions);
-        } catch { }
-      }
-
-      const dataUrl = await htmlToImage.toPng(node, renderOptions);
+      });
       const blob = await (await fetch(dataUrl)).blob();
       const teamSlug = (this.kin?.team_name || 'kin').toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const filename = `podio-${teamSlug}-${this.activeMode()}.png`;

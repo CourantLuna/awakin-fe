@@ -17,7 +17,7 @@ import { DialogModule } from 'primeng/dialog';
 import * as htmlToImage from 'html-to-image';
 import { AthleteProfile } from '../../../../core/services/athlete.service';
 import { WorkoutLog } from '../../models/workout.models';
-import { fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
+import { captureStoryNodeAsPng, fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
 import { BodyMapGender } from '../body-map/body-map.component';
 import {
   WorkoutMiniBodyMapComponent,
@@ -1008,8 +1008,7 @@ export class MuscleLoadStoryModalComponent implements OnChanges, OnDestroy {
 
     try {
       const node = this.reportCaptureArea.nativeElement;
-      const dataUrl = await htmlToImage.toPng(node, {
-        cacheBust: true,
+      const dataUrl = await captureStoryNodeAsPng(node, {
         pixelRatio: 3,
         backgroundColor: '#0C0A09',
       });

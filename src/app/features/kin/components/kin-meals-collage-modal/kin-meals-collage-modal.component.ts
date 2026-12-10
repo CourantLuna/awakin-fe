@@ -17,7 +17,7 @@ import { DialogModule } from 'primeng/dialog';
 import * as htmlToImage from 'html-to-image';
 import { AthleteProfile, KinInfo } from '../../../../core/services/athlete.service';
 import { KinMealPhotoItem } from '../../../../core/services/kin.service';
-import { fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
+import { captureStoryNodeAsPng, fetchImageAsDataUrl } from '../../../../core/helpers/image-data-url.helper';
 
 export type KinCollageRatio = '9:16' | '16:9' | '4:5' | '1:1';
 export type KinCollageCardStyle = 'transparent' | 'glass' | 'dark';
@@ -1095,8 +1095,7 @@ export class KinMealsCollageModalComponent implements OnChanges, OnDestroy {
       }
 
       const node = this.collageCaptureArea.nativeElement;
-      const dataUrl = await htmlToImage.toPng(node, {
-        cacheBust: true,
+      const dataUrl = await captureStoryNodeAsPng(node, {
         pixelRatio: 3,
         backgroundColor: '#0C0A09',
       });

@@ -19,14 +19,13 @@
       <button type="button" (click)="shareKin()"
         class="h-9 px-3 rounded-full bg-white border border-stone-200 hover:bg-stone-100 text-stone-800 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95">
         <i class="pi text-xs" [ngClass]="copiedLink() ? 'pi-check text-emerald-600' : 'pi-share-alt'"></i>
-        <span>{{ copiedLink() ? 'Enlace copiado' : 'Compartir' }}</span>
+        <span>{{ copiedLink() ? 'Enlace copiado' : '' }}</span>
       </button>
       }
       @if (!isLoggedIn()) {
       <a routerLink="/login"
         class="h-9 px-3.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-xs transition-all">
         <i class="pi pi-sign-in text-[10px]"></i>
-        <span>Entrar</span>
       </a>
       }
     </div>
@@ -39,7 +38,8 @@
   </div>
   } @else if (error() || !kin()) {
   <div class="bg-white rounded-3xl border border-stone-200 p-8 text-center shadow-xs space-y-3 mt-6">
-    <div class="w-14 h-14 mx-auto rounded-2xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400">
+    <div
+      class="w-14 h-14 mx-auto rounded-2xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-400">
       <i class="pi pi-users text-xl"></i>
     </div>
     <h2 class="text-sm font-black text-stone-900 uppercase tracking-wider">Team / Kin no disponible</h2>
@@ -55,8 +55,7 @@
     <div class="h-32 sm:h-40 w-full relative overflow-hidden"
       [style.background]="'linear-gradient(135deg, ' + primaryColor() + ' 0%, ' + secondaryColor() + ' 100%)'">
       @if (kin()!.header_image_url) {
-      <img [src]="kin()!.header_image_url!" [alt]="kin()!.team_name"
-        class="w-full h-full object-cover" />
+      <img [src]="kin()!.header_image_url!" [alt]="kin()!.team_name" class="w-full h-full object-cover" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-black/15 to-transparent"></div>
       }
     </div>
@@ -75,8 +74,8 @@
         }
 
         <div class="flex items-center gap-1.5 pb-1">
-          <span class="w-3.5 h-3.5 rounded-full border border-white shadow-2xs"
-            [style.backgroundColor]="primaryColor()" title="Color primario"></span>
+          <span class="w-3.5 h-3.5 rounded-full border border-white shadow-2xs" [style.backgroundColor]="primaryColor()"
+            title="Color primario"></span>
           <span class="w-3.5 h-3.5 rounded-full border border-white shadow-2xs"
             [style.backgroundColor]="secondaryColor()" title="Color secundario"></span>
         </div>
@@ -156,15 +155,14 @@
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
               <span class="text-xs font-black text-stone-900 truncate">{{ coach.full_name }}</span>
-              <span
-                class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0"
-                [ngClass]="coach.kin_role === 'head_coach'
+              <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0" [ngClass]="coach.kin_role === 'head_coach'
                   ? 'bg-amber-100 text-amber-800 border border-amber-200'
                   : 'bg-sky-50 text-sky-700 border border-sky-200'">
                 {{ roleLabel(coach.kin_role) }}
               </span>
             </div>
-            <p class="text-[10px] text-stone-400 font-semibold truncate">&#64;{{ coach.username }} · Nv. {{ coach.current_level }}</p>
+            <p class="text-[10px] text-stone-400 font-semibold truncate">&#64;{{ coach.username }} · Nv. {{
+              coach.current_level }}</p>
           </div>
         </div>
         <i class="pi pi-chevron-right text-[10px] text-stone-300 shrink-0"></i>
