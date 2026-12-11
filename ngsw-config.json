@@ -36,9 +36,9 @@
         "https://*.supabase.co/storage/v1/object/public/**"
       ],
       "cacheConfig": {
-        "maxSize": 60,
-        "maxAge": "7d",
-        "timeout": "4s",
+        "maxSize": 400,
+        "maxAge": "30d",
+        "timeout": "15s",
         "strategy": "performance"
       }
     },

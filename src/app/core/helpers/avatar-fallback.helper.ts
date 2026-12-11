@@ -1,3 +1,5 @@
+import { environment } from '../../../environments/environment';
+
 let installed = false;
 
 function extractInitials(label: string): string {
@@ -35,8 +37,21 @@ export function installGlobalAvatarFallback(): void {
       if (!(target instanceof HTMLImageElement)) return;
       if (target.dataset['avatarFallbackApplied'] === '1') return;
 
-      const src = (target.currentSrc || target.getAttribute('src') || '').toLowerCase();
-      if (!src || src.startsWith('data:')) return;
+      const rawSrc = (target.currentSrc || target.getAttribute('src') || '').trim();
+      const src = rawSrc.toLowerCase();
+      if (!src || src.startsWith('data:') || src.startsWith('blob:')) return;
+
+      // Si una imagen pública de Supabase Storage falla (p. ej. 504 Gateway Timeout por red/SW),
+      // reintentar una única vez a través del proxy del backend antes de aplicar fallback final.
+      if (
+        src.includes('.supabase.co/storage/v1/object/public/') &&
+        !src.includes('/system/image-proxy') &&
+        target.dataset['proxyRetried'] !== '1'
+      ) {
+        target.dataset['proxyRetried'] = '1';
+        target.src = `${environment.apiUrl}/system/image-proxy?url=${encodeURIComponent(rawSrc)}`;
+        return;
+      }
 
       const looksLikeAvatar =
         src.includes('googleusercontent.com') ||
