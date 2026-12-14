@@ -255,6 +255,12 @@ export interface ActiveSessionSet {
   duration_seconds?: number | null;
   duration_minutes?: number | null;
   metrics?: ExerciseSetMetrics;
+  prev_weight?: number | null;
+  prev_reps?: number | null;
+  prev_weight_unit?: 'lb' | 'kg' | null;
+  prev_duration_seconds?: number | null;
+  _manualWeightEdited?: boolean;
+  _manualRepsEdited?: boolean;
 }
 
 export interface ActiveSessionExercise {

@@ -16,6 +16,7 @@ import { AthleteService } from '../../../../core/services/athlete.service';
 import { ExerciseSummary } from '../../models/exercises.models';
 import {
   ActiveSessionExercise,
+  ActiveSessionSet,
   WORKOUT_SET_TYPE_LABELS,
   WorkoutSetType
 } from '../../models/workout.models';
@@ -143,6 +144,33 @@ export class WorkoutSessionDrawerComponent {
 
   onSetRepsInput(exIdx: number, setIdx: number, val: any): void {
     this.activeSession.updateSetReps(exIdx, setIdx, val);
+  }
+
+  getSetWeightInput(set: ActiveSessionSet): number | null {
+    if (set.weight_used > 0 || set._manualWeightEdited) {
+      return set.weight_used;
+    }
+    return null;
+  }
+
+  getSetRepsInput(set: ActiveSessionSet): number | null {
+    if (!set._manualRepsEdited && !set.is_completed && set.prev_reps != null && set.prev_reps > 0) {
+      return null;
+    }
+    return set.reps_completed;
+  }
+
+  getPreviousSetLabel(set: ActiveSessionSet): string {
+    if (set.prev_weight == null && (set.prev_reps == null || set.prev_reps <= 0)) {
+      return '—';
+    }
+    const w = set.prev_weight != null ? set.prev_weight : 0;
+    const r = set.prev_reps != null && set.prev_reps > 0 ? set.prev_reps : '-';
+    return `${w}×${r}`;
+  }
+
+  applyPreviousSet(exIdx: number, setIdx: number): void {
+    this.activeSession.applyPreviousToSet(exIdx, setIdx);
   }
 
   openTimerEditor(): void {

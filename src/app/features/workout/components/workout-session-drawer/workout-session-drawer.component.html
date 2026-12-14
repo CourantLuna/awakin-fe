@@ -302,13 +302,15 @@
         <div
           class="grid grid-cols-12 gap-1.5 px-2 text-[9px] font-black uppercase tracking-wider text-stone-400 text-center">
           <div class="col-span-2">Serie</div>
-          <div class="col-span-4">Peso ({{ activeSession.volumeUnit() }})</div>
-          <div class="col-span-4">Reps</div>
+          <div class="col-span-3">Anterior</div>
+          <div class="col-span-3">Peso ({{ activeSession.volumeUnit() }})</div>
+          <div class="col-span-2">Reps</div>
           <div class="col-span-2">Hecho</div>
         </div>
 
         @for (set of ex.sets; track set.set_number; let setIdx = $index) {
         @let badge = getCompactSetDisplay(set.set_type, set.set_number);
+        @let prevLabel = getPreviousSetLabel(set);
         <div class="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded-xl border transition-all" [ngClass]="set.is_completed
             ? 'bg-emerald-50/70 border-emerald-200'
             : 'bg-stone-50/70 border-stone-200/70'">
@@ -319,18 +321,32 @@
               {{ badge.text }}
             </button>
           </div>
-          <div class="col-span-4">
+          <div class="col-span-3 flex justify-center">
+            <button type="button"
+              (click)="applyPreviousSet(exIdx, setIdx)"
+              [disabled]="prevLabel === '—'"
+              [title]="prevLabel !== '—' ? 'Toca para copiar último registro' : 'Sin registro anterior'"
+              class="w-full h-8 px-1 rounded-lg text-[11px] font-bold truncate transition-all flex items-center justify-center"
+              [ngClass]="prevLabel !== '—'
+                ? 'text-stone-500 hover:text-stone-900 hover:bg-stone-200/60 cursor-pointer active:scale-95'
+                : 'text-stone-300 cursor-default'">
+              {{ prevLabel }}
+            </button>
+          </div>
+          <div class="col-span-3">
             <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
-              [ngModel]="set.weight_used"
+              [ngModel]="getSetWeightInput(set)"
+              [placeholder]="set.prev_weight != null ? set.prev_weight : '0'"
               (ngModelChange)="onSetWeightInput(exIdx, setIdx, $event)"
               (focus)="onWeightFocus(exIdx, setIdx, $event)" (blur)="onWeightBlur()"
-              class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 placeholder:text-stone-400 placeholder:font-bold outline-hidden" />
           </div>
-          <div class="col-span-4">
+          <div class="col-span-2">
             <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*"
-              [ngModel]="set.reps_completed"
-              (ngModelChange)="onSetRepsInput(exIdx, setIdx, $event)" [placeholder]="set.target_reps"
-              class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              [ngModel]="getSetRepsInput(set)"
+              (ngModelChange)="onSetRepsInput(exIdx, setIdx, $event)"
+              [placeholder]="set.prev_reps != null ? set.prev_reps : set.target_reps"
+              class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 placeholder:text-stone-400 placeholder:font-bold outline-hidden" />
           </div>
           <div class="col-span-2 flex items-center justify-center gap-1">
             <button type="button" (click)="activeSession.toggleSetCompleted(exIdx, setIdx)"

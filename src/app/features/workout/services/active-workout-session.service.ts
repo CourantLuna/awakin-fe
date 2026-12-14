@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, computed, effect } from '@angular/core';
 import { ExerciseApiService } from './exercise-api.service';
-import { WorkoutSupabaseService } from './workout-supabase.service';
+import { ExerciseHistorySet, WorkoutSupabaseService } from './workout-supabase.service';
 import { ExerciseSummary } from '../models/exercises.models';
 import {
   ActiveSessionExercise,
@@ -204,7 +204,7 @@ export class ActiveWorkoutSessionService {
           };
         });
 
-        return {
+        return this.attachLocalPreviousToExercise({
           tempId: ex.id || `ex_${idx}`,
           exercise_api_id: ex.exercise_api_id || null,
           is_custom: ex.is_custom,
@@ -220,10 +220,11 @@ export class ActiveWorkoutSessionService {
           rest_seconds: ex.rest_seconds || 90,
           notes: ex.notes || null,
           sets
-        };
+        });
       });
 
       this.sessionExercises.set(mapped);
+      void this.hydrateMissingExerciseHistory(params.athleteId, mapped);
     } else {
       this.sessionName.set('Entrenamiento Libre');
       this.sessionDescription.set('Sesión personalizada sin plantilla');
@@ -335,12 +336,10 @@ export class ActiveWorkoutSessionService {
         if (i !== exIndex) return ex;
         const sets = ex.sets.map((s, j) => {
           if (j === setIndex) {
-            const next: any = { ...s, weight_used: weight };
-            if (setIndex > 0) next._manualWeightEdited = true;
-            return next;
+            return { ...s, weight_used: weight, _manualWeightEdited: true };
           }
           // Si se edita la Serie 1, propagar dinámicamente a las series siguientes no completadas ni editadas manualmente
-          if (setIndex === 0 && j > 0 && !s.is_completed && !(s as any)._manualWeightEdited) {
+          if (setIndex === 0 && j > 0 && !s.is_completed && !s._manualWeightEdited) {
             return { ...s, weight_used: weight };
           }
           return s;
@@ -359,12 +358,43 @@ export class ActiveWorkoutSessionService {
         if (i !== exIndex) return ex;
         const sets = ex.sets.map((s, j) => {
           if (j === setIndex) {
-            const next: any = { ...s, reps_completed: reps };
-            if (setIndex > 0) next._manualRepsEdited = true;
-            return next;
+            return { ...s, reps_completed: reps, _manualRepsEdited: true };
           }
-          if (setIndex === 0 && j > 0 && !s.is_completed && !(s as any)._manualRepsEdited) {
+          if (setIndex === 0 && j > 0 && !s.is_completed && !s._manualRepsEdited) {
             return { ...s, reps_completed: reps };
+          }
+          return s;
+        });
+        return { ...ex, sets };
+      })
+    );
+  }
+
+  /**
+   * Copia explícitamente los valores de la sesión anterior (placeholder) a la serie actual.
+   */
+  public applyPreviousToSet(exIndex: number, setIndex: number): void {
+    this.sessionExercises.update((list) =>
+      list.map((ex, i) => {
+        if (i !== exIndex) return ex;
+        const target = ex.sets[setIndex];
+        if (!target) return ex;
+        const hasPrevWeight = target.prev_weight !== undefined && target.prev_weight !== null;
+        const hasPrevReps = target.prev_reps !== undefined && target.prev_reps !== null && target.prev_reps > 0;
+        if (!hasPrevWeight && !hasPrevReps) return ex;
+
+        const nextWeight = hasPrevWeight ? Number(target.prev_weight) : target.weight_used;
+        const nextReps = hasPrevReps ? Number(target.prev_reps) : target.reps_completed;
+
+        const sets = ex.sets.map((s, j) => {
+          if (j === setIndex) {
+            return {
+              ...s,
+              weight_used: nextWeight,
+              reps_completed: nextReps,
+              _manualWeightEdited: hasPrevWeight ? true : s._manualWeightEdited,
+              _manualRepsEdited: hasPrevReps ? true : s._manualRepsEdited,
+            };
           }
           return s;
         });
@@ -383,8 +413,22 @@ export class ActiveWorkoutSessionService {
           const nextCompleted = !s.is_completed;
           if (nextCompleted) {
             this.startRestTimer(ex.rest_seconds || 90);
+            const adoptedWeight =
+              !s._manualWeightEdited && s.weight_used === 0 && s.prev_weight != null && s.prev_weight > 0
+                ? s.prev_weight
+                : s.weight_used;
+            const adoptedReps =
+              !s._manualRepsEdited && s.prev_reps != null && s.prev_reps > 0
+                ? s.prev_reps
+                : s.reps_completed;
+            return {
+              ...s,
+              weight_used: adoptedWeight,
+              reps_completed: adoptedReps,
+              is_completed: true,
+            };
           }
-          return { ...s, is_completed: nextCompleted };
+          return { ...s, is_completed: false };
         });
         return { ...ex, sets };
       })
@@ -496,7 +540,7 @@ export class ActiveWorkoutSessionService {
           metrics: {}
         }));
 
-    const ex: ActiveSessionExercise = {
+    const ex: ActiveSessionExercise = this.attachLocalPreviousToExercise({
       tempId: `lib_${summary.id}_${Date.now()}`,
       exercise_api_id: summary.id,
       is_custom: false,
@@ -512,8 +556,11 @@ export class ActiveWorkoutSessionService {
       rest_seconds: isCardio ? 0 : 90,
       notes: null,
       sets
-    };
+    });
     this.addExercise(ex);
+    if (this.athleteId()) {
+      void this.hydrateMissingExerciseHistory(this.athleteId(), [ex]);
+    }
   }
 
   public async replaceExerciseWithLibrary(exIndex: number, summary: ExerciseSummary): Promise<void> {
@@ -583,7 +630,7 @@ export class ActiveWorkoutSessionService {
       }));
     }
 
-    const replaced: ActiveSessionExercise = {
+    const replaced: ActiveSessionExercise = this.attachLocalPreviousToExercise({
       tempId: `rep_${summary.id}_${Date.now()}`,
       exercise_api_id: summary.id,
       is_custom: false,
@@ -599,11 +646,14 @@ export class ActiveWorkoutSessionService {
       rest_seconds: isCardio ? 0 : (oldEx.rest_seconds || 90),
       notes: oldEx.notes || null,
       sets: nextSets
-    };
+    });
 
     this.sessionExercises.update((list) =>
       list.map((item, idx) => (idx === exIndex ? replaced : item))
     );
+    if (this.athleteId()) {
+      void this.hydrateMissingExerciseHistory(this.athleteId(), [replaced]);
+    }
   }
 
   // Control de descanso
@@ -708,5 +758,105 @@ export class ActiveWorkoutSessionService {
     this.isPaused.set(false);
     this.pausedAtMs.set(null);
     localStorage.removeItem(STORAGE_KEY);
+  }
+
+  private convertWeight(val: number, fromUnit: 'lb' | 'kg', toUnit: 'lb' | 'kg'): number {
+    if (!Number.isFinite(val)) return 0;
+    if (fromUnit === toUnit) return Math.round(val * 10) / 10;
+    const converted = fromUnit === 'kg' ? val * 2.20462 : val / 2.20462;
+    return Math.round(converted * 10) / 10;
+  }
+
+  private findLatestSetsInLocalLogs(
+    exerciseApiId?: string | null,
+    exerciseName?: string | null
+  ): ExerciseHistorySet[] | null {
+    const cleanApiId = (exerciseApiId || '').trim();
+    const cleanName = (exerciseName || '').trim().toLowerCase();
+    const logs = this.workoutService.workoutLogs();
+    if (!logs.length || (!cleanApiId && !cleanName)) return null;
+
+    for (const log of logs) {
+      if (!log.exercises?.length) continue;
+      const matched = log.exercises.find((ex) => {
+        if (cleanApiId && ex.exercise_api_id && String(ex.exercise_api_id).trim() === cleanApiId) return true;
+        if (cleanName && (ex.exercise_name || '').trim().toLowerCase() === cleanName) return true;
+        return false;
+      });
+      if (matched?.sets?.length) {
+        return matched.sets
+          .map((s) => ({
+            set_number: Number(s.set_number || 1),
+            set_type: (s.set_type || 'WORKING') as WorkoutSetType,
+            reps_completed: Number(s.reps_completed || 0),
+            weight_used: Number(s.weight_used || 0),
+            weight_unit: (s.weight_unit === 'kg' ? 'kg' : 'lb') as 'lb' | 'kg',
+            is_completed: s.is_completed !== false,
+            rpe: s.rpe ?? null,
+            duration_seconds: (s as any).duration_seconds ?? null,
+            metrics: (s as any).metrics || {},
+          }))
+          .sort((a, b) => a.set_number - b.set_number);
+      }
+    }
+    return null;
+  }
+
+  private applyPreviousSetsToExercise(
+    ex: ActiveSessionExercise,
+    prevSets: ExerciseHistorySet[]
+  ): ActiveSessionExercise {
+    if (!prevSets.length) return ex;
+    const targetUnit = this.volumeUnit();
+    const sets = ex.sets.map((s) => {
+      const prev = prevSets.find((p) => p.set_number === s.set_number);
+      if (!prev) return s;
+      const prevWeight = this.convertWeight(Number(prev.weight_used || 0), prev.weight_unit || 'lb', targetUnit);
+      const prevReps = prev.reps_completed > 0 ? Number(prev.reps_completed) : null;
+      const prevDuration = prev.duration_seconds != null ? Number(prev.duration_seconds) : null;
+      return {
+        ...s,
+        prev_weight: prevWeight,
+        prev_reps: prevReps,
+        prev_weight_unit: targetUnit,
+        prev_duration_seconds: prevDuration,
+      };
+    });
+    return { ...ex, sets };
+  }
+
+  private attachLocalPreviousToExercise(ex: ActiveSessionExercise): ActiveSessionExercise {
+    const localPrev = this.findLatestSetsInLocalLogs(ex.exercise_api_id, ex.exercise_name);
+    return localPrev ? this.applyPreviousSetsToExercise(ex, localPrev) : ex;
+  }
+
+  private async hydrateMissingExerciseHistory(
+    athleteId: string,
+    exercises: ActiveSessionExercise[]
+  ): Promise<void> {
+    if (!athleteId || !exercises.length) return;
+    const missing = exercises.filter((ex) =>
+      !ex.sets.some((s) => s.prev_weight != null || s.prev_reps != null || s.prev_duration_seconds != null)
+    );
+    if (!missing.length) return;
+
+    const historyMap = await this.workoutService.getLatestExerciseSetsMap(
+      athleteId,
+      missing.map((ex) => ({
+        exerciseApiId: ex.exercise_api_id,
+        exerciseName: ex.exercise_name,
+      }))
+    );
+    if (!historyMap.size) return;
+
+    this.sessionExercises.update((list) =>
+      list.map((ex) => {
+        const apiKey = ex.exercise_api_id ? `api:${String(ex.exercise_api_id).trim()}` : '';
+        const nameKey = `name:${String(ex.exercise_name || '').trim().toLowerCase()}`;
+        const prevSets = (apiKey ? historyMap.get(apiKey) : undefined) || historyMap.get(nameKey);
+        if (!prevSets?.length) return ex;
+        return this.applyPreviousSetsToExercise(ex, prevSets);
+      })
+    );
   }
 }

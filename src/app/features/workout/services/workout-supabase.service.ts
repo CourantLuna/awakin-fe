@@ -673,6 +673,118 @@ export class WorkoutSupabaseService {
   }
 
   /**
+   * Obtiene en lote las series del último entrenamiento registrado para cada ejercicio indicado
+   * (priorizando caché local `workoutLogs` y consultando Supabase para los faltantes).
+   */
+  public async getLatestExerciseSetsMap(
+    athleteId: string,
+    items: Array<{ exerciseApiId?: string | null; exerciseName: string }>
+  ): Promise<Map<string, ExerciseHistorySet[]>> {
+    const result = new Map<string, ExerciseHistorySet[]>();
+    if (!athleteId || !items.length) return result;
+
+    const apiIds = Array.from(
+      new Set(items.map((i) => (i.exerciseApiId || '').trim()).filter(Boolean))
+    );
+    const names = Array.from(
+      new Set(items.map((i) => (i.exerciseName || '').trim().toLowerCase()).filter(Boolean))
+    );
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return result;
+    }
+
+    try {
+      const queries: Promise<any[]>[] = [];
+
+      if (apiIds.length > 0) {
+        queries.push(
+          (async () => {
+            const { data } = await this.supabase
+              .from('workout_log_exercises')
+              .select(`
+                exercise_api_id,
+                exercise_name,
+                workout_logs!inner ( athlete_id, workout_date, is_active ),
+                workout_log_sets (*)
+              `)
+              .eq('workout_logs.athlete_id', athleteId)
+              .neq('workout_logs.is_active', false)
+              .in('exercise_api_id', apiIds)
+              .limit(200);
+            return data || [];
+          })()
+        );
+      }
+
+      if (names.length > 0) {
+        // Fallback por nombre para ejercicios custom o sin exercise_api_id
+        queries.push(
+          (async () => {
+            const { data } = await this.supabase
+              .from('workout_log_exercises')
+              .select(`
+                exercise_api_id,
+                exercise_name,
+                workout_logs!inner ( athlete_id, workout_date, is_active ),
+                workout_log_sets (*)
+              `)
+              .eq('workout_logs.athlete_id', athleteId)
+              .neq('workout_logs.is_active', false)
+              .limit(200);
+            return (data || []).filter((r: any) =>
+              names.includes(String(r.exercise_name || '').trim().toLowerCase())
+            );
+          })()
+        );
+      }
+
+      const batches = await Promise.all(queries);
+      const allRows = batches.flat();
+
+      // Ordenar del más reciente al más antiguo
+      allRows.sort((a: any, b: any) => {
+        const logA = Array.isArray(a.workout_logs) ? a.workout_logs[0] : a.workout_logs;
+        const logB = Array.isArray(b.workout_logs) ? b.workout_logs[0] : b.workout_logs;
+        return new Date(logB?.workout_date || 0).getTime() - new Date(logA?.workout_date || 0).getTime();
+      });
+
+      for (const row of allRows) {
+        const rawSets = (row.workout_log_sets || []) as any[];
+        if (!rawSets.length) continue;
+
+        const mappedSets: ExerciseHistorySet[] = rawSets
+          .map((s: any) => ({
+            set_number: Number(s.set_number || 1),
+            set_type: (s.set_type || 'WORKING') as WorkoutSetType,
+            reps_completed: Number(s.reps_completed || 0),
+            weight_used: Number(s.weight_used || 0),
+            weight_unit: (s.weight_unit === 'kg' ? 'kg' : 'lb') as 'lb' | 'kg',
+            is_completed: s.is_completed !== false,
+            rpe: s.rpe ?? null,
+            duration_seconds: s.duration_seconds ?? null,
+            metrics: s.metrics && typeof s.metrics === 'object' ? s.metrics : {},
+          }))
+          .sort((a, b) => a.set_number - b.set_number);
+
+        const apiKey = row.exercise_api_id ? `api:${String(row.exercise_api_id).trim()}` : null;
+        const nameKey = row.exercise_name ? `name:${String(row.exercise_name).trim().toLowerCase()}` : null;
+
+        if (apiKey && !result.has(apiKey)) {
+          result.set(apiKey, mappedSets);
+        }
+        if (nameKey && !result.has(nameKey)) {
+          result.set(nameKey, mappedSets);
+        }
+      }
+    } catch (err) {
+      console.warn('Error cargando historial reciente en lote:', err);
+    }
+
+    return result;
+  }
+
+  /**
    * Guarda una sesión completada en workout_logs + workout_log_exercises + workout_log_sets
    */
   public async saveWorkoutLog(input: SaveWorkoutLogInput): Promise<WorkoutLog> {
