@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { fetchImageAsDataUrl, loadHtmlImage } from './image-data-url.helper';
 import {
   MenuPlan,
   WeeklyTemplate,
@@ -659,10 +660,174 @@ export function formatShoppingListAsText(result: ShoppingListResult): string {
   return lines.join('\n');
 }
 
+export interface ShoppingListPdfBranding {
+  kinName?: string | null;
+  kinLogoUrl?: string | null;
+  intakeIconUrl?: string | null;
+  mealsBannerUrl?: string | null;
+  primaryColor?: string | null;
+  secondaryColor?: string | null;
+  coachNames?: string[];
+  athleteName?: string | null;
+}
+
+type PdfRgb = [number, number, number];
+
+function parseHexRgb(hex: string | null | undefined, fallback: PdfRgb): PdfRgb {
+  if (!hex) return fallback;
+  const clean = hex.trim().replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return fallback;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+function mixRgbWithWhite(rgb: PdfRgb, ratio: number): PdfRgb {
+  return [
+    Math.round(rgb[0] + (255 - rgb[0]) * ratio),
+    Math.round(rgb[1] + (255 - rgb[1]) * ratio),
+    Math.round(rgb[2] + (255 - rgb[2]) * ratio),
+  ];
+}
+
+function darkenRgb(rgb: PdfRgb, ratio: number): PdfRgb {
+  return [
+    Math.round(rgb[0] * (1 - ratio)),
+    Math.round(rgb[1] * (1 - ratio)),
+    Math.round(rgb[2] * (1 - ratio)),
+  ];
+}
+
+async function loadPdfLogoPng(url?: string | null): Promise<{ dataUrl: string; aspectRatio: number } | null> {
+  if (!url) return null;
+  try {
+    let source = url;
+    if (/^https?:\/\//i.test(url)) {
+      const converted = await fetchImageAsDataUrl(url);
+      if (!converted) return null;
+      source = converted;
+    }
+    const img = await loadHtmlImage(source, 5000);
+    if (!img) return null;
+    const w = img.naturalWidth || img.width || 128;
+    const h = img.naturalHeight || img.height || 128;
+    const maxDim = 256;
+    const scale = Math.min(1, maxDim / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * scale));
+    const ch = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, cw, ch);
+    return { dataUrl: canvas.toDataURL('image/png'), aspectRatio: cw / ch };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Genera un PDF A4 limpio, profesional y listo para imprimir con casillas de verificación en vector
+ * Renderiza el fondo del header banner con la imagen "Comidas" del Kin (object-cover)
+ * + capa oscura/gradiente translúcida para garantizar alto contraste del texto overlay.
  */
-export function generateShoppingListPdf(result: ShoppingListResult): jsPDF {
+async function buildBannerBackgroundDataUrl(
+  bannerUrl: string | null | undefined,
+  primary: PdfRgb,
+  secondary: PdfRgb
+): Promise<string | null> {
+  if (typeof document === 'undefined') return null;
+  try {
+    const W = 1200;
+    const H = 310;
+    const R = 28;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // Recorte con esquinas redondeadas
+    ctx.beginPath();
+    ctx.moveTo(R, 0);
+    ctx.lineTo(W - R, 0);
+    ctx.quadraticCurveTo(W, 0, W, R);
+    ctx.lineTo(W, H - R);
+    ctx.quadraticCurveTo(W, H, W - R, H);
+    ctx.lineTo(R, H);
+    ctx.quadraticCurveTo(0, H, 0, H - R);
+    ctx.lineTo(0, R);
+    ctx.quadraticCurveTo(0, 0, R, 0);
+    ctx.closePath();
+    ctx.clip();
+
+    // Base oscura teñida con el color primario del Kin
+    const darkP = darkenRgb(primary, 0.72);
+    const darkS = darkenRgb(secondary, 0.78);
+    const baseGrad = ctx.createLinearGradient(0, 0, W, H);
+    baseGrad.addColorStop(0, `rgb(${darkP[0]}, ${darkP[1]}, ${darkP[2]})`);
+    baseGrad.addColorStop(1, `rgb(${darkS[0]}, ${darkS[1]}, ${darkS[2]})`);
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Imagen de fondo "Comidas" del Kin (si existe) con object-cover
+    if (bannerUrl) {
+      let src = bannerUrl;
+      if (/^https?:\/\//i.test(bannerUrl)) {
+        const converted = await fetchImageAsDataUrl(bannerUrl);
+        if (converted) src = converted;
+      }
+      const img = await loadHtmlImage(src, 6000);
+      if (img && (img.naturalWidth || img.width) > 0) {
+        const iw = img.naturalWidth || img.width;
+        const ih = img.naturalHeight || img.height;
+        const scale = Math.max(W / iw, H / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const dx = (W - dw) / 2;
+        const dy = (H - dh) / 2;
+        ctx.drawImage(img, dx, dy, dw, dh);
+
+        // Scrim oscuro translúcido + tinte sutil del Kin para máximo contraste del texto overlay
+        const overlayGrad = ctx.createLinearGradient(0, 0, W, H);
+        overlayGrad.addColorStop(0, `rgba(${Math.round(darkP[0] * 0.4)}, ${Math.round(darkP[1] * 0.4)}, ${Math.round(darkP[2] * 0.4)}, 0.80)`);
+        overlayGrad.addColorStop(0.55, 'rgba(12, 10, 9, 0.68)');
+        overlayGrad.addColorStop(1, `rgba(${Math.round(darkS[0] * 0.45)}, ${Math.round(darkS[1] * 0.45)}, ${Math.round(darkS[2] * 0.45)}, 0.82)`);
+        ctx.fillStyle = overlayGrad;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+
+    // Franja inferior decorativa con colores primario y secundario del Kin
+    const barH = 10;
+    const barGrad = ctx.createLinearGradient(0, H - barH, W, H - barH);
+    barGrad.addColorStop(0, `rgb(${primary[0]}, ${primary[1]}, ${primary[2]})`);
+    barGrad.addColorStop(1, `rgb(${secondary[0]}, ${secondary[1]}, ${secondary[2]})`);
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, H - barH, W, barH);
+
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Genera un PDF A4 limpio, profesional y con branding del Kin (banner Comidas + overlay, logos, colores y coaches)
+ */
+export async function generateShoppingListPdf(
+  result: ShoppingListResult,
+  branding?: ShoppingListPdfBranding | null
+): Promise<jsPDF> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -674,51 +839,172 @@ export function generateShoppingListPdf(result: ShoppingListResult): jsPDF {
   const margin = 14;
   const usableWidth = pageWidth - margin * 2;
 
+  const primaryRgb = parseHexRgb(branding?.primaryColor, [245, 158, 11]); // #F59E0B fallback
+  const secondaryRgb = parseHexRgb(branding?.secondaryColor, [16, 185, 129]); // #10B981 fallback
+  const softPrimaryTint = mixRgbWithWhite(primaryRgb, 0.88);
+  const darkPrimary = darkenRgb(primaryRgb, 0.25);
+
+  const kinName = (branding?.kinName || '').trim();
+  const displayBrand = kinName ? kinName.toUpperCase() : 'AWAKIN PROTOCOL';
+  const coachList = (branding?.coachNames || []).map((n) => String(n || '').trim()).filter(Boolean);
+  const coachLabel =
+    coachList.length > 1
+      ? `Coaches: ${coachList.join(' · ')}`
+      : coachList.length === 1
+        ? `Coach: ${coachList[0]}`
+        : '';
+
+  // Cargar en paralelo banner de "Comidas" + logo del Kin + icono Intake Active
+  const [bannerBgDataUrl, kinLogoImg, intakeIconImg] = await Promise.all([
+    buildBannerBackgroundDataUrl(branding?.mealsBannerUrl, primaryRgb, secondaryRgb),
+    loadPdfLogoPng(branding?.kinLogoUrl),
+    loadPdfLogoPng(branding?.intakeIconUrl || '/icons/intake-active.png'),
+  ]);
+
   let y = margin;
-  let currentPage = 1;
 
-  // Encabezado
   function drawHeader(isFirstPage: boolean) {
-    // Barra superior de color de marca Awakin Sun
-    doc.setFillColor(245, 158, 11); // #F59E0B
-    doc.rect(margin, y, usableWidth, 2.5, 'F');
-    y += 7;
+    if (isFirstPage) {
+      const bannerH = 44;
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(16);
-    doc.setTextColor(28, 25, 23); // #1C1917
-    doc.text('AWAKIN PROTOCOL', margin, y);
+      if (bannerBgDataUrl) {
+        doc.addImage(bannerBgDataUrl, 'PNG', margin, y, usableWidth, bannerH);
+      } else {
+        const darkP = darkenRgb(primaryRgb, 0.65);
+        doc.setFillColor(darkP[0], darkP[1], darkP[2]);
+        doc.roundedRect(margin, y, usableWidth, bannerH, 4, 4, 'F');
+        doc.setFillColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+        doc.rect(margin, y + bannerH - 1.8, usableWidth, 1.8, 'F');
+      }
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(9);
-    doc.setTextColor(120, 113, 108); // #78716C
-    doc.text(result.dateGenerated, pageWidth - margin, y, { align: 'right' });
-    y += 6;
+      const padX = 5.5;
+      let cursorX = margin + padX;
+      const topRowY = y + 5;
 
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(12);
-    doc.setTextColor(245, 158, 11);
-    const titleText = isFirstPage
-      ? result.title.toUpperCase()
-      : `${result.title.toUpperCase()} (CONTINUACIÓN)`;
-    const splitTitle = doc.splitTextToSize(titleText, usableWidth);
-    doc.text(splitTitle, margin, y);
-    y += splitTitle.length * 4.8 + 2;
+      // Logo del Kin (sin fondo, transparente directo sobre el banner)
+      if (kinLogoImg) {
+        const logoBox = 12;
+        const fitW = kinLogoImg.aspectRatio >= 1 ? logoBox : logoBox * kinLogoImg.aspectRatio;
+        const fitH = kinLogoImg.aspectRatio >= 1 ? logoBox / kinLogoImg.aspectRatio : logoBox;
+        doc.addImage(
+          kinLogoImg.dataUrl,
+          'PNG',
+          cursorX + (logoBox - fitW) / 2,
+          topRowY + (logoBox - fitH) / 2,
+          fitW,
+          fitH
+        );
+        cursorX += logoBox + 2.8;
+      }
 
-    if (isFirstPage && result.subtitle) {
-      doc.setFont('helvetica', 'italic');
+      // Icono Intake Active (del Kin o AWAKIN, sin fondo)
+      if (intakeIconImg) {
+        const iconBox = 10;
+        const iconY = topRowY + 1;
+        const fitW = intakeIconImg.aspectRatio >= 1 ? iconBox : iconBox * intakeIconImg.aspectRatio;
+        const fitH = intakeIconImg.aspectRatio >= 1 ? iconBox / intakeIconImg.aspectRatio : iconBox;
+        doc.addImage(
+          intakeIconImg.dataUrl,
+          'PNG',
+          cursorX + (iconBox - fitW) / 2,
+          iconY + (iconBox - fitH) / 2,
+          fitW,
+          fitH
+        );
+        cursorX += iconBox + 3.2;
+      }
+
+      // Nombre del Kin + subtítulo módulo
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12.5);
+      doc.setTextColor(255, 255, 255);
+      doc.text(displayBrand, cursorX, topRowY + 5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      const lightSec = mixRgbWithWhite(secondaryRgb, 0.55);
+      doc.setTextColor(lightSec[0], lightSec[1], lightSec[2]);
+      const subtitleTag = kinName ? 'AWAKIN INTAKE · LISTA DE COMPRAS' : 'LISTA DE COMPRAS INTELIGENTE';
+      doc.text(subtitleTag, cursorX, topRowY + 9.8);
+
+      // Fecha + total productos a la derecha
+      doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
-      doc.setTextColor(100, 116, 139);
-      const splitSub = doc.splitTextToSize(`Origen: ${result.subtitle}`, usableWidth);
-      doc.text(splitSub, margin, y);
-      y += splitSub.length * 4 + 2;
+      doc.setTextColor(255, 255, 255);
+      doc.text(result.dateGenerated, margin + usableWidth - padX, topRowY + 4.5, { align: 'right' });
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(229, 231, 235);
+      doc.text(
+        `${result.totalUniqueItems} ${result.totalUniqueItems === 1 ? 'producto' : 'productos'}`,
+        margin + usableWidth - padX,
+        topRowY + 9.2,
+        { align: 'right' }
+      );
+
+      // Título principal de la lista de compras (overlay inferior)
+      const titleY = y + 23.5;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(255, 255, 255);
+      const splitTitle = doc.splitTextToSize(result.title.toUpperCase(), usableWidth - padX * 2).slice(0, 2);
+      doc.text(splitTitle, margin + padX, titleY);
+
+      // Pie del banner: Origen a la izquierda y Coach(es) a la derecha
+      const metaY = y + bannerH - 5.2;
+      if (result.subtitle) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.8);
+        doc.setTextColor(229, 231, 235);
+        const maxOriginW = coachLabel ? usableWidth * 0.52 : usableWidth - padX * 2;
+        const originLine = doc.splitTextToSize(`Origen: ${result.subtitle}`, maxOriginW)[0] || '';
+        doc.text(originLine, margin + padX, metaY);
+      }
+
+      if (coachLabel) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.8);
+        const lightPrim = mixRgbWithWhite(primaryRgb, 0.65);
+        doc.setTextColor(lightPrim[0], lightPrim[1], lightPrim[2]);
+        const maxCoachW = usableWidth * 0.44;
+        const coachLine = doc.splitTextToSize(coachLabel, maxCoachW)[0] || '';
+        doc.text(coachLine, margin + usableWidth - padX, metaY, { align: 'right' });
+      }
+
+      y += bannerH + 6.5;
+      return;
     }
 
-    // Línea divisoria suave
+    // Encabezado compacto en páginas de continuación
+    doc.setFillColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+    doc.rect(margin, y, usableWidth * 0.72, 2, 'F');
+    doc.setFillColor(secondaryRgb[0], secondaryRgb[1], secondaryRgb[2]);
+    doc.rect(margin + usableWidth * 0.72, y, usableWidth * 0.28, 2, 'F');
+    y += 6.5;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(28, 25, 23);
+    doc.text(displayBrand, margin, y);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(120, 113, 108);
+    doc.text(result.dateGenerated, pageWidth - margin, y, { align: 'right' });
+    y += 5;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(darkPrimary[0], darkPrimary[1], darkPrimary[2]);
+    const contTitle = doc.splitTextToSize(`${result.title.toUpperCase()} (CONTINUACIÓN)`, usableWidth)[0] || '';
+    doc.text(contTitle, margin, y);
+    y += 4;
+
     doc.setDrawColor(229, 231, 235);
-    doc.setLineWidth(0.4);
+    doc.setLineWidth(0.35);
     doc.line(margin, y, pageWidth - margin, y);
-    y += 6;
+    y += 5.5;
   }
 
   drawHeader(true);
@@ -748,19 +1034,21 @@ export function generateShoppingListPdf(result: ShoppingListResult): jsPDF {
     // Verificar si cabe el encabezado de categoría + al menos 1 ítem
     if (y + 16 > pageHeight - 16) {
       doc.addPage();
-      currentPage++;
       y = margin;
       drawHeader(false);
     }
 
-    // Título de categoría con fondo suave de ancho completo
-    doc.setFillColor(243, 244, 246);
-    doc.roundedRect(margin, y - 3.8, usableWidth, 6, 1.2, 1.2, 'F');
+    // Título de categoría con fondo teñido del color primario del Kin + acento lateral
+    doc.setFillColor(softPrimaryTint[0], softPrimaryTint[1], softPrimaryTint[2]);
+    doc.roundedRect(margin, y - 4, usableWidth, 6.4, 1.4, 1.4, 'F');
+    doc.setFillColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
+    doc.roundedRect(margin, y - 4, 2.2, 6.4, 0.8, 0.8, 'F');
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    doc.setTextColor(31, 41, 55);
-    doc.text(`${cat.toUpperCase()} (${list.length})`, margin + 3.5, y);
-    y += 5.5;
+    doc.setTextColor(darkPrimary[0], darkPrimary[1], darkPrimary[2]);
+    doc.text(`${cat.toUpperCase()} (${list.length})`, margin + 4.5, y);
+    y += 5.8;
 
     // Ítems de la categoría a ancho completo
     for (const it of list) {
@@ -771,31 +1059,31 @@ export function generateShoppingListPdf(result: ShoppingListResult): jsPDF {
 
       if (y + rowHeight > pageHeight - 14) {
         doc.addPage();
-        currentPage++;
         y = margin;
         drawHeader(false);
       }
 
-      // Casilla de verificación cuadrada [ ]
-      doc.setDrawColor(156, 163, 175);
-      doc.setLineWidth(0.35);
+      // Casilla de verificación cuadrada [ ] con borde sutil del Kin
+      const checkBorder = it.checked ? primaryRgb : ([156, 163, 175] as PdfRgb);
+      doc.setDrawColor(checkBorder[0], checkBorder[1], checkBorder[2]);
+      doc.setLineWidth(0.38);
       doc.rect(margin + 1.5, y - 2.8, 3.4, 3.4);
 
       if (it.checked) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(7.5);
-        doc.setTextColor(245, 158, 11);
+        doc.setTextColor(primaryRgb[0], primaryRgb[1], primaryRgb[2]);
         doc.text('✓', margin + 2.2, y);
       }
 
-      // Nombre del producto sin truncar (con salto de línea si es largo)
+      // Nombre del producto sin truncar
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
       doc.setTextColor(17, 24, 39);
       doc.text(nameLines, margin + 7.5, y);
 
       // Cantidad a la derecha alineada en el extremo de la tabla
-      doc.setFont('helvetica', 'normal');
+      doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(75, 85, 99);
       doc.text(it.displayQuantity, margin + usableWidth - 2, y, { align: 'right' });
@@ -811,15 +1099,20 @@ export function generateShoppingListPdf(result: ShoppingListResult): jsPDF {
     y += 3.5;
   }
 
-  // Numeración de páginas en el pie
+  // Numeración de páginas y branding en el pie
   const pageCount = doc.getNumberOfPages();
+  const footerParts = [kinName || 'Awakin Protocol'];
+  if (coachLabel) footerParts.push(coachLabel);
+  footerParts.push('Awakin Intake');
+  const footerBrand = footerParts.join(' · ');
+
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
+    doc.setFontSize(7.3);
     doc.setTextColor(156, 163, 175);
     doc.text(
-      `Página ${i} de ${pageCount} · Awakin Protocol Inteligente`,
+      `Página ${i} de ${pageCount} · ${footerBrand}`,
       pageWidth / 2,
       pageHeight - 7,
       { align: 'center' }

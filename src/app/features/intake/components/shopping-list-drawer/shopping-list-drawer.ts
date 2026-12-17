@@ -1,7 +1,9 @@
-import { Component, input, model, signal, effect, computed, untracked } from '@angular/core';
+import { Component, input, model, signal, effect, computed, untracked, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PrimeNGModule } from '../../../../shared/prime-ng.module';
+import { AthleteService } from '../../../../core/services/athlete.service';
+import { ThemeService } from '../../../../core/services/theme.service';
 import {
   MenuPlan,
   WeeklyTemplate,
@@ -9,6 +11,7 @@ import {
 } from '../../models/intake.models';
 import {
   AggregatedShoppingItem,
+  ShoppingListPdfBranding,
   ShoppingListResult,
   WeeklyPlanSelectionInput,
   generateShoppingListFromWeeklyPlans,
@@ -32,6 +35,9 @@ export interface WeeklyPlanSelection {
   styleUrl: './shopping-list-drawer.css',
 })
 export class ShoppingListDrawer {
+  private readonly athleteService = inject(AthleteService);
+  private readonly themeService = inject(ThemeService);
+
   readonly Math = Math;
   isOpen = model<boolean>(false);
   athleteId = input<string | null>(null);
@@ -274,6 +280,35 @@ export class ShoppingListDrawer {
     }
   }
 
+  private buildPdfBranding(): ShoppingListPdfBranding {
+    const athlete = this.athleteService.currentAthlete();
+    const kin = athlete?.kin || null;
+
+    const coachNamesSet = new Set<string>();
+    if (kin?.head_coach_name) {
+      coachNamesSet.add(String(kin.head_coach_name).trim());
+    }
+    for (const inst of kin?.instructors || []) {
+      const full = [inst.first_name, inst.last_name].filter(Boolean).join(' ').trim();
+      const label = full || (inst.username ? `@${inst.username}` : '');
+      if (label) coachNamesSet.add(label);
+    }
+
+    const athleteFullName =
+      [athlete?.first_name, athlete?.last_name].filter(Boolean).join(' ').trim() || athlete?.username || null;
+
+    return {
+      kinName: kin?.team_name || null,
+      kinLogoUrl: kin?.team_logo_url || null,
+      intakeIconUrl: kin?.intake_icon_url || '/icons/intake-active.png',
+      mealsBannerUrl: kin?.meals_banner_url || kin?.header_image_url || null,
+      primaryColor: kin?.primary_color || this.themeService.kinPrimaryColor() || '#F59E0B',
+      secondaryColor: kin?.secondary_color || this.themeService.kinSecondaryColor() || '#10B981',
+      coachNames: Array.from(coachNamesSet),
+      athleteName: athleteFullName,
+    };
+  }
+
   /**
    * Descarga directa del archivo PDF en el sistema (Desktop / PC / Navegador estándar).
    * En navegadores modernos con soporte de File System Access API (Chrome/Edge en Desktop)
@@ -286,8 +321,10 @@ export class ShoppingListDrawer {
 
     this.isGeneratingPdf.set(true);
     try {
-      const doc = generateShoppingListPdf(res);
-      const fileName = `lista-compras-awakin-${Date.now()}.pdf`;
+      const branding = this.buildPdfBranding();
+      const doc = await generateShoppingListPdf(res, branding);
+      const slug = (branding.kinName || 'awakin').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const fileName = `lista-compras-${slug}-${Date.now()}.pdf`;
       const blob = doc.output('blob');
 
       // 1. En Desktop: Intentar diálogo nativo "Guardar como..." si está disponible (File System Access API)
@@ -350,8 +387,10 @@ export class ShoppingListDrawer {
 
     this.isGeneratingPdf.set(true);
     try {
-      const doc = generateShoppingListPdf(res);
-      const fileName = `lista-compras-awakin-${Date.now()}.pdf`;
+      const branding = this.buildPdfBranding();
+      const doc = await generateShoppingListPdf(res, branding);
+      const slug = (branding.kinName || 'awakin').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const fileName = `lista-compras-${slug}-${Date.now()}.pdf`;
       const blob = doc.output('blob');
       const file = new File([blob], fileName, { type: 'application/pdf' });
 

@@ -190,8 +190,9 @@ export interface HydratedRecipeBook {
                     @for (item of sec.dishes; track item.dishId) {
                       @let d = item.optimized;
                       @let exp = isExpanded(sec.meal_type, item.dishId);
-                      <div class="rounded-2xl border border-stone-200 bg-white overflow-hidden shadow-xs flex flex-col">
-                        <div class="relative h-40 w-full bg-stone-900 overflow-hidden">
+                      @let menuKey = sec.meal_type + ':' + item.dishId;
+                      <div class="rounded-2xl border border-stone-200 bg-white shadow-xs flex flex-col relative">
+                        <div class="relative h-40 w-full bg-stone-900 rounded-t-2xl overflow-hidden">
                           @if (item.coverImageUrl) {
                             <img [src]="item.coverImageUrl | recipeImg: item.dishId" [alt]="d.name" class="w-full h-full object-cover" />
                           } @else {
@@ -199,7 +200,7 @@ export interface HydratedRecipeBook {
                           }
                           <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/25"></div>
 
-                          <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                          <div class="absolute top-2.5 left-2.5 right-11 flex items-center justify-between gap-2">
                             <span class="px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] font-black">
                               {{ Math.round(d.totalCalories) }} kcal
                             </span>
@@ -220,9 +221,47 @@ export interface HydratedRecipeBook {
                           </div>
                         </div>
 
+                        <!-- Botón overlay 3 puntos (más acciones: Registrar como comida / Lista de compras) -->
+                        <div class="absolute top-2 right-2 z-30">
+                          <button
+                            type="button"
+                            (click)="toggleCardMenu(menuKey, $event)"
+                            title="Más acciones"
+                            class="w-7 h-7 rounded-full bg-black/55 hover:bg-black/80 border border-white/25 backdrop-blur-md text-white flex items-center justify-center cursor-pointer transition-all active:scale-95 shadow-sm"
+                          >
+                            <i class="pi pi-ellipsis-v text-[11px]"></i>
+                          </button>
+
+                          @if (openCardMenuKey() === menuKey) {
+                            <div class="fixed inset-0 z-40" (click)="openCardMenuKey.set(null)"></div>
+                            <div
+                              class="absolute right-0 top-9 z-50 w-52 bg-white rounded-2xl shadow-2xl border border-stone-200 py-1.5 overflow-hidden"
+                              (click)="$event.stopPropagation()"
+                            >
+                              <button
+                                type="button"
+                                (click)="onRegisterRecipeAsMeal(d, $event)"
+                                class="w-full px-3.5 py-2.5 text-left text-xs font-black text-kin-primary hover:bg-amber-50/80 flex items-center gap-2.5 cursor-pointer transition-colors"
+                              >
+                                <i class="pi pi-camera text-xs"></i>
+                                <span>Registrar como comida</span>
+                              </button>
+                              <button
+                                type="button"
+                                (click)="onOpenRecipeShoppingList(d, $event)"
+                                class="w-full px-3.5 py-2.5 text-left text-xs font-bold text-stone-700 hover:bg-stone-50 flex items-center gap-2.5 cursor-pointer transition-colors border-t border-stone-100"
+                              >
+                                <i class="pi pi-shopping-cart text-xs text-emerald-600"></i>
+                                <span>Lista de compras</span>
+                              </button>
+                            </div>
+                          }
+                        </div>
+
                         <div
                           (click)="toggleExpand(sec.meal_type, item.dishId)"
                           class="px-3 py-2 bg-stone-50/80 border-t border-stone-100 flex items-center justify-between cursor-pointer select-none text-[11px] hover:bg-stone-100/70"
+                          [class.rounded-b-2xl]="!exp"
                         >
                           <span class="flex items-center gap-1.5 font-bold text-stone-700">
                             <i class="pi pi-chevron-down text-[9px] text-stone-400 transition-transform" [class.rotate-180]="exp"></i>
@@ -294,12 +333,15 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
   @Input() visible = false;
   @Input() athlete: AthleteProfile | null = null;
   @Output() visibleChange = new EventEmitter<boolean>();
+  @Output() openShoppingList = new EventEmitter<DishItem>();
+  @Output() registerAsMeal = new EventEmitter<DishItem>();
 
   loading = signal(false);
   books = signal<HydratedRecipeBook[]>([]);
   selectedBookId = signal<string | null>(null);
   activeMealType = signal<string>('DESAYUNO');
   expandedMap = signal<Record<string, boolean>>({});
+  openCardMenuKey = signal<string | null>(null);
 
   selectedBook = computed(() => {
     const id = this.selectedBookId();
@@ -320,8 +362,26 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
   }
 
   close(): void {
+    this.openCardMenuKey.set(null);
     this.visible = false;
     this.visibleChange.emit(false);
+  }
+
+  toggleCardMenu(key: string, event: Event): void {
+    event.stopPropagation();
+    this.openCardMenuKey.update((curr) => (curr === key ? null : key));
+  }
+
+  onOpenRecipeShoppingList(dish: DishItem, event: Event): void {
+    event.stopPropagation();
+    this.openCardMenuKey.set(null);
+    this.openShoppingList.emit(dish);
+  }
+
+  onRegisterRecipeAsMeal(dish: DishItem, event: Event): void {
+    event.stopPropagation();
+    this.openCardMenuKey.set(null);
+    this.registerAsMeal.emit(dish);
   }
 
   selectBook(id: string): void {
@@ -538,6 +598,7 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
               const ing = di.intake_ingredients || {};
               return {
                 id: di.id || ing.id || `ing_${idx}`,
+                ingredient_id: di.ingredient_id || ing.id,
                 name: ing.name || 'Ingrediente',
                 quantity: Number(di.quantity || 0) * servings,
                 unit: ing.unit || 'g',

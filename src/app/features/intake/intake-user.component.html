@@ -1488,7 +1488,11 @@
   </div>
   }
 
-  <app-athlete-recipe-books-modal [(visible)]="isRecipeBooksModalOpen" [athlete]="athleteService.currentAthlete()" />
+  <app-athlete-recipe-books-modal
+    [(visible)]="isRecipeBooksModalOpen"
+    [athlete]="athleteService.currentAthlete()"
+    (openShoppingList)="openShoppingListFromRecipeBook($event)"
+    (registerAsMeal)="openRegisterMealFromRecipeBook($event)" />
 
   <app-supplement-guide-drawer
     [(visible)]="isSupplementGuideOpen"
