@@ -16,6 +16,7 @@ import { RecipeImageCacheService, RecipeImagePipe } from '../../../../core/servi
 import {
   applyOptimizationToDish,
   formatQuantity,
+  getGramsForQuantity,
   OptimizationTargets,
 } from '../../../../core/helpers/nutrition-optimizer';
 import { DishIngredient, DishItem } from '../../models/intake.models';
@@ -252,7 +253,7 @@ export interface HydratedRecipeBook {
                               @for (ing of (d.ingredients || []); track ing.id || $index) {
                                 <div class="flex items-center justify-between gap-2 text-[11px] py-1 px-2 rounded-lg bg-white border border-stone-200/70">
                                   <span class="font-bold text-stone-800 truncate">{{ ing.name }}</span>
-                                  <span class="font-black text-stone-900 shrink-0">{{ fmtQty(ing.quantity, ing.unit, ing.mode) }}</span>
+                                  <span class="font-black text-stone-900 shrink-0">{{ fmtIngQty(ing) }}</span>
                                 </div>
                               }
                             </div>
@@ -344,6 +345,33 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
     return formatQuantity(qty, unit, mode);
   }
 
+  fmtIngQty(ing: DishIngredient): string {
+    const qty = Number(ing.quantity || 0);
+    const mode = ing.mode === 'portions' ? 'portions' : 'g';
+    const base = formatQuantity(qty, ing.unit || 'g', mode);
+    if (mode === 'portions') {
+      const grams = Math.round(
+        getGramsForQuantity(
+          {
+            id: ing.id || '',
+            name: ing.name,
+            protein: Number(ing.protein || 0),
+            carbs: Number(ing.carbs || 0),
+            fats: Number(ing.fats || 0),
+            calories: Number(ing.calories || 0),
+            unit: ing.unit,
+            serving_size: Number(ing.serving_size || 100),
+            unit_weight_grams: ing.unit_weight_grams ? Number(ing.unit_weight_grams) : undefined,
+          },
+          qty,
+          mode
+        )
+      );
+      return grams > 0 ? `${base} (${grams}g)` : base;
+    }
+    return base;
+  }
+
   private readonly recipeImageCache = inject(RecipeImageCacheService);
 
   getBookCoverRows(book: HydratedRecipeBook): string[][] {
@@ -398,9 +426,9 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
     return {
       summary: { protein: p, carbs: c, fat: f },
       targets: {
-        protein: { min: Math.max(0, Math.round(p * 0.9)), max: Math.max(1, Math.round(p * 1.1)) },
-        carbs: { min: Math.max(0, Math.round(c * 0.9)), max: Math.max(1, Math.round(c * 1.1)) },
-        fat: { min: Math.max(0, Math.round(f * 0.9)), max: Math.max(1, Math.round(f * 1.1)) },
+        protein: { min: p, max: p },
+        carbs: { min: c, max: c },
+        fat: { min: f, max: f },
       },
     };
   }
@@ -519,7 +547,7 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
                 fats: Number(ing.fats || 0),
                 serving_size: Number(ing.serving_size || 100),
                 unit_weight_grams: ing.unit_weight_grams ? Number(ing.unit_weight_grams) : undefined,
-                mode: 'g',
+                mode: di.mode === 'portions' ? 'portions' : 'g',
               };
             });
 

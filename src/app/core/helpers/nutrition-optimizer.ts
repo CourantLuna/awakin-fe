@@ -285,6 +285,79 @@ const getItemInitialGrams = (req: RecipeIngredientItem): number => {
   return grams;
 };
 
+type CulinaryElasticityRole = 'structural' | 'neutral' | 'lever' | 'standard';
+
+const normalizeTextForRole = (raw?: string): string =>
+  String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+/**
+ * Clasifica el rol culinario de un ingrediente para definir cuánto puede desviarse
+ * del factor de escala global (S) de la receta sin romper su viabilidad culinaria.
+ * - structural: tortillas, pan, wraps, masas, bases -> muy pegado a S (nunca 5g de tortilla)
+ * - neutral: especias, sal, vegetales de muy bajas kcal -> escala de forma natural con S
+ * - lever: ajustadores puros/flexibles (claras, whey, aceite, pechuga, arroz, avena, etc.) -> margen moderado
+ * - standard: huevos enteros, bacon, quesos, frutas, etc. -> margen equilibrado
+ */
+const classifyCulinaryRole = (name: string | undefined, category: MacroSourceCategory): CulinaryElasticityRole => {
+  if (category === 'neutral') return 'neutral';
+  const n = normalizeTextForRole(name);
+
+  if (
+    /\b(tortilla|wrap|pan\b|panes|pita|arepa|bagel|masa|tostada|galleta|crepe|pancake|waffle|croissant|brioche|bolillo|taco|pizza|base\b|hoja de arroz|panqueque|english muffin|muffin)\b/.test(
+      n
+    )
+  ) {
+    return 'structural';
+  }
+
+  if (
+    /\b(clara|claras|whey|proteina|isolate|aislado|caseina|aceite|mantequilla|ghee|aguacate|palta|nuez|nueces|almendra|mani|cacahuate|pechuga|pavo|atun|arroz|avena|pasta|fideo|papa|patata|camote|boniato|batata|yuca|quinoa|quinua|miel|azucar|yogurt griego|yogur griego|skyr)\b/.test(
+      n
+    )
+  ) {
+    return 'lever';
+  }
+
+  return 'standard';
+};
+
+const getRoleBoundsAroundScale = (
+  role: CulinaryElasticityRole,
+  globalScale: number
+): { min: number; max: number; propPenalty: number } => {
+  switch (role) {
+    case 'structural':
+      return {
+        min: Math.max(0.55, globalScale * 0.75),
+        max: Math.min(2.5, globalScale * 1.3),
+        propPenalty: 18,
+      };
+    case 'neutral':
+      return {
+        min: Math.max(0.5, globalScale * 0.85),
+        max: Math.min(2.5, globalScale * 1.2),
+        propPenalty: 25,
+      };
+    case 'lever':
+      return {
+        min: Math.max(0.45, globalScale * 0.55),
+        max: Math.min(3.0, globalScale * 1.65),
+        propPenalty: 4,
+      };
+    case 'standard':
+    default:
+      return {
+        min: Math.max(0.5, globalScale * 0.65),
+        max: Math.min(2.75, globalScale * 1.45),
+        propPenalty: 9,
+      };
+  }
+};
+
 export const optimizeRecipeMacros = (
   ingredients: RecipeIngredientItem[],
   targets: OptimizationTargets
@@ -299,7 +372,11 @@ export const optimizeRecipeMacros = (
     pPerG: number;
     cPerG: number;
     fPerG: number;
+    baseP: number;
+    baseC: number;
+    baseF: number;
     category: MacroSourceCategory;
+    role: CulinaryElasticityRole;
   }
 
   const items: ProcessedItem[] = ingredients
@@ -309,227 +386,244 @@ export const optimizeRecipeMacros = (
       const initialGrams = getItemInitialGrams(req);
       const macros100g = getItemMacrosPer100g(req);
       const category = getPrimaryMacroSource(macros100g.protein, macros100g.carbs, macros100g.fat);
+      const pPerG = macros100g.protein / 100;
+      const cPerG = macros100g.carbs / 100;
+      const fPerG = macros100g.fat / 100;
+      const role = classifyCulinaryRole(req.ingredient?.name, category);
 
       return {
         req,
         key,
         initialGrams,
         macros100g,
-        pPerG: macros100g.protein / 100,
-        cPerG: macros100g.carbs / 100,
-        fPerG: macros100g.fat / 100,
+        pPerG,
+        cPerG,
+        fPerG,
+        baseP: initialGrams * pPerG,
+        baseC: initialGrams * cPerG,
+        baseF: initialGrams * fPerG,
         category,
+        role,
       };
     });
 
   if (items.length === 0) return {};
 
-  const baseContributions = {
-    protein: { p: 0, c: 0, f: 0, count: 0 },
-    carbs:   { p: 0, c: 0, f: 0, count: 0 },
-    fat:     { p: 0, c: 0, f: 0, count: 0 },
-    neutral: { p: 0, c: 0, f: 0, count: 0 }
-  };
+  const minP = Math.max(0, Number(targets.protein?.min) || 0);
+  const maxP = Math.max(minP, Number(targets.protein?.max) || minP);
+  const minC = Math.max(0, Number(targets.carbs?.min) || 0);
+  const maxC = Math.max(minC, Number(targets.carbs?.max) || minC);
+  const minF = Math.max(0, Number(targets.fat?.min) || 0);
+  const maxF = Math.max(minF, Number(targets.fat?.max) || minF);
 
-  items.forEach((it) => {
-    baseContributions[it.category].p += it.initialGrams * it.pPerG;
-    baseContributions[it.category].c += it.initialGrams * it.cPerG;
-    baseContributions[it.category].f += it.initialGrams * it.fPerG;
-    baseContributions[it.category].count++;
-  });
+  const targetP = (minP + maxP) / 2;
+  const targetC = (minC + maxC) / 2;
+  const targetF = (minF + maxF) / 2;
 
-  const hasP = baseContributions.protein.count > 0;
-  const hasC = baseContributions.carbs.count > 0;
-  const hasF = baseContributions.fat.count > 0;
+  // Totales de la receta original
+  let baseTotalP = 0;
+  let baseTotalC = 0;
+  let baseTotalF = 0;
+  for (const it of items) {
+    baseTotalP += it.baseP;
+    baseTotalC += it.baseC;
+    baseTotalF += it.baseF;
+  }
 
-  const targetP = (targets.protein.min + targets.protein.max) / 2;
-  const targetC = (targets.carbs.min + targets.carbs.max) / 2;
-  const targetF = (targets.fat.min + targets.fat.max) / 2;
+  // Si la receta original ya cumple exactamente el rango objetivo, no distorsionar nada
+  const origFits =
+    baseTotalP >= minP &&
+    baseTotalP <= maxP &&
+    baseTotalC >= minC &&
+    baseTotalC <= maxC &&
+    baseTotalF >= minF &&
+    baseTotalF <= maxF;
 
-  let FP = 1.0;
-  let FC = 1.0;
-  let FF = 1.0;
+  let itemFactors: number[];
 
-  // Fase 1: Solución Matricial 3x3 (Cramer)
-  const det3 = (m: number[][]) => (
-    m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
-    m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
-    m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
-  );
-
-  const M = [
-    [baseContributions.protein.p, baseContributions.carbs.p, baseContributions.fat.p],
-    [baseContributions.protein.c, baseContributions.carbs.c, baseContributions.fat.c],
-    [baseContributions.protein.f, baseContributions.carbs.f, baseContributions.fat.f]
-  ];
-  const b = [
-    targetP - baseContributions.neutral.p,
-    targetC - baseContributions.neutral.c,
-    targetF - baseContributions.neutral.f
-  ];
-
-  const D = det3(M);
-  if (hasP && hasC && hasF && Math.abs(D) > 1e-4) {
-    const M0 = [
-      [b[0], M[0][1], M[0][2]],
-      [b[1], M[1][1], M[1][2]],
-      [b[2], M[2][1], M[2][2]]
-    ];
-    const M1 = [
-      [M[0][0], b[0], M[0][2]],
-      [M[1][0], b[1], M[1][2]],
-      [M[2][0], b[2], M[2][2]]
-    ];
-    const M2 = [
-      [M[0][0], M[0][1], b[0]],
-      [M[1][0], M[1][1], b[1]],
-      [M[2][0], M[2][1], b[2]]
-    ];
-    const solP = det3(M0) / D;
-    const solC = det3(M1) / D;
-    const solF = det3(M2) / D;
-    if (solP > 0.05 && solC > 0.05 && solF > 0.05) {
-      FP = Math.min(5.0, Math.max(0.15, solP));
-      FC = Math.min(5.0, Math.max(0.15, solC));
-      FF = Math.min(5.0, Math.max(0.15, solF));
-    }
+  if (origFits) {
+    itemFactors = items.map(() => 1.0);
   } else {
-    // Fallbacks para 2 o 1 grupo
-    if (hasP && hasF && !hasC) {
-      const denom = (baseContributions.protein.p * baseContributions.fat.f) - (baseContributions.protein.f * baseContributions.fat.p);
-      if (Math.abs(denom) > 1e-4) {
-        const sP = (b[0] * baseContributions.fat.f - b[2] * baseContributions.fat.p) / denom;
-        const sF = (baseContributions.protein.p * b[2] - baseContributions.protein.f * b[0]) / denom;
-        if (sP > 0.05) FP = Math.min(5.0, Math.max(0.15, sP));
-        if (sF > 0.05) FF = Math.min(5.0, Math.max(0.15, sF));
+    const baseTotalKcal = baseTotalP * 4 + baseTotalC * 4 + baseTotalF * 9;
+    const targetKcal = targetP * 4 + targetC * 4 + targetF * 9;
+    const minKcal = minP * 4 + minC * 4 + minF * 9;
+    const maxKcal = maxP * 4 + maxC * 4 + maxF * 9;
+
+    // Paso 1: Dominancia energética por CALORÍAS (C*4 vs G*9), no por gramos
+    const carbKcal0 = baseTotalC * 4;
+    const fatKcal0 = baseTotalF * 9;
+    const dominantEnergy: 'carbs' | 'fat' = carbKcal0 >= fatKcal0 ? 'carbs' : 'fat';
+    const secondaryEnergy: 'carbs' | 'fat' = dominantEnergy === 'carbs' ? 'fat' : 'carbs';
+
+    // Paso 2: Ancla de Escala Global inteligente (basada en calorías para evitar explosiones en recetas bajas en proteína)
+    const kcalScale = baseTotalKcal > 1 ? targetKcal / baseTotalKcal : 1.0;
+    const globalScale = Math.min(2.5, Math.max(0.45, kcalScale));
+
+    // Límites culinarios alrededor de S (protege estructurales como tortillas/pan y evita ingredientes en 0g/5g)
+    const bounds = items.map((it) => getRoleBoundsAroundScale(it.role, globalScale));
+    const itemMeta = items.map((it) => {
+      const baseKcal = it.baseP * 4 + it.baseC * 4 + it.baseF * 9;
+      const pPurity = baseKcal > 0.1 ? (it.baseP * 4) / baseKcal : 0;
+      const flexWeight = it.role === 'lever' ? 1.35 : it.role === 'structural' ? 0.55 : it.role === 'neutral' ? 0.2 : 1.0;
+      return { baseKcal, pPurity, flexWeight };
+    });
+
+    // Todos los ingredientes parten en proporción 100% fiel a la receta original (escala S)
+    itemFactors = items.map(() => globalScale);
+
+    const calcTotals = () => {
+      let p = 0;
+      let c = 0;
+      let f = 0;
+      for (let i = 0; i < items.length; i++) {
+        p += itemFactors[i] * items[i].baseP;
+        c += itemFactors[i] * items[i].baseC;
+        f += itemFactors[i] * items[i].baseF;
       }
-    } else if (hasP && hasC && !hasF) {
-      const denom = (baseContributions.protein.p * baseContributions.carbs.c) - (baseContributions.protein.c * baseContributions.carbs.p);
-      if (Math.abs(denom) > 1e-4) {
-        const sP = (b[0] * baseContributions.carbs.c - b[1] * baseContributions.carbs.p) / denom;
-        const sC = (baseContributions.protein.p * b[1] - baseContributions.protein.c * b[0]) / denom;
-        if (sP > 0.05) FP = Math.min(5.0, Math.max(0.15, sP));
-        if (sC > 0.05) FC = Math.min(5.0, Math.max(0.15, sC));
+      return { p, c, f, kcal: p * 4 + c * 4 + f * 9 };
+    };
+
+    const adjustEnergyGroup = (group: 'carbs' | 'fat', deltaKcal: number): number => {
+      if (Math.abs(deltaKcal) < 3) return deltaKcal;
+      const groupIndices: number[] = [];
+      let totalWeightedKcal = 0;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].category === group && itemMeta[i].baseKcal > 0.5) {
+          const canMove = deltaKcal > 0 ? itemFactors[i] < bounds[i].max - 1e-4 : itemFactors[i] > bounds[i].min + 1e-4;
+          if (canMove) {
+            groupIndices.push(i);
+            totalWeightedKcal += itemMeta[i].baseKcal * itemMeta[i].flexWeight;
+          }
+        }
       }
-    } else if (hasP && !hasC && !hasF && baseContributions.protein.p > 0) {
-      FP = Math.min(5.0, Math.max(0.15, b[0] / baseContributions.protein.p));
+      if (!groupIndices.length || totalWeightedKcal <= 0.1) return deltaKcal;
+
+      let appliedKcal = 0;
+      for (const i of groupIndices) {
+        const share = (itemMeta[i].baseKcal * itemMeta[i].flexWeight) / totalWeightedKcal;
+        const targetItemDeltaKcal = deltaKcal * share;
+        const deltaFactor = targetItemDeltaKcal / itemMeta[i].baseKcal;
+        const prev = itemFactors[i];
+        const next = Math.min(bounds[i].max, Math.max(bounds[i].min, prev + deltaFactor));
+        itemFactors[i] = next;
+        appliedKcal += (next - prev) * itemMeta[i].baseKcal;
+      }
+      return deltaKcal - appliedKcal;
+    };
+
+    // Paso 3: Bucle iterativo (4 pasadas) — Proteína primero -> Energía dominante -> Energía secundaria
+    // Absorbe automáticamente el efecto dominó de ingredientes mixtos (huevos, bacon, avena, tortilla)
+    for (let pass = 0; pass < 4; pass++) {
+      // 3a. Ajustar proteína priorizando fuentes magras (claras, pechuga, whey, atún)
+      const tBeforeP = calcTotals();
+      const desiredP = tBeforeP.p < minP ? minP : tBeforeP.p > maxP ? maxP : pass === 0 ? targetP : tBeforeP.p;
+      const deltaP = desiredP - tBeforeP.p;
+
+      if (Math.abs(deltaP) > 0.3) {
+        const pIndices: number[] = [];
+        let totalPWeight = 0;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].baseP > 0.2 && (items[i].category === 'protein' || itemMeta[i].pPurity >= 0.3)) {
+            const canMove = deltaP > 0 ? itemFactors[i] < bounds[i].max - 1e-4 : itemFactors[i] > bounds[i].min + 1e-4;
+            if (canMove) {
+              pIndices.push(i);
+              // Prioridad fuerte a fuentes proteicas magras (alta pureza proteica)
+              totalPWeight += items[i].baseP * (0.4 + itemMeta[i].pPurity * 1.6) * itemMeta[i].flexWeight;
+            }
+          }
+        }
+        if (pIndices.length && totalPWeight > 0.05) {
+          for (const i of pIndices) {
+            const w = items[i].baseP * (0.4 + itemMeta[i].pPurity * 1.6) * itemMeta[i].flexWeight;
+            const shareDeltaP = deltaP * (w / totalPWeight);
+            const deltaFactor = shareDeltaP / items[i].baseP;
+            itemFactors[i] = Math.min(bounds[i].max, Math.max(bounds[i].min, itemFactors[i] + deltaFactor));
+          }
+        }
+      }
+
+      // 3b. Si sobra o falta energía respecto a la meta calórica, ajustar proporcionalmente el grupo dominante primero
+      const tAfterP = calcTotals();
+      let deltaKcal = 0;
+      if (tAfterP.kcal > maxKcal) deltaKcal = maxKcal - tAfterP.kcal;
+      else if (tAfterP.kcal < minKcal) deltaKcal = minKcal - tAfterP.kcal;
+      else deltaKcal = (targetKcal - tAfterP.kcal) * 0.5;
+
+      if (Math.abs(deltaKcal) > 5) {
+        const remAfterDom = adjustEnergyGroup(dominantEnergy, deltaKcal);
+        // Si el grupo dominante llegó a su límite culinario, repartir el remanente al grupo energético secundario
+        if (Math.abs(remAfterDom) > 10) {
+          adjustEnergyGroup(secondaryEnergy, remAfterDom);
+        }
+      }
+    }
+
+    // Paso 4: Refinamiento fino regularizado (absorbe desviaciones residuales de P/C/G respetando límites culinarios)
+    const wP = 2.0;
+    const wC = 1.1;
+    const wF = 2.0;
+    let lr = 0.05;
+    for (let iter = 0; iter < 180; iter++) {
+      const t = calcTotals();
+      const errP = t.p < minP ? t.p - minP : t.p > maxP ? t.p - maxP : 0;
+      const errC = t.c < minC ? t.c - minC : t.c > maxC ? t.c - maxC : 0;
+      const errF = t.f < minF ? t.f - minF : t.f > maxF ? t.f - maxF : 0;
+
+      if (Math.abs(errP) < 0.1 && Math.abs(errC) < 0.1 && Math.abs(errF) < 0.1) {
+        break;
+      }
+
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const b = bounds[i];
+        const macroGrad = wP * errP * it.baseP + wC * errC * it.baseC + wF * errF * it.baseF;
+        const denom = it.baseP * it.baseP + it.baseC * it.baseC + it.baseF * it.baseF + 8;
+        const propGrad = b.propPenalty * (itemFactors[i] - globalScale);
+        itemFactors[i] -= lr * (macroGrad / denom + 0.012 * propGrad);
+        itemFactors[i] = Math.min(b.max, Math.max(b.min, itemFactors[i]));
+      }
+      lr *= 0.995;
+    }
+
+    // Paso 5: Cierre calórico inteligente (Opción 2 — Smart Gap Split + Proporción natural del plato)
+    // Si un macro (C o G) está corto y el otro ya está cubierto/pasado, destina 75% al macro con déficit
+    // y 25% al otro; si ambos van en la misma dirección, reparte según la proporción energética natural
+    // de la receta original (con piso del 20% para evitar cantidades absurdas), siempre dentro de límites culinarios.
+    const tFinal = calcTotals();
+    const finalDeltaKcal = targetKcal - tFinal.kcal;
+    if (Math.abs(finalDeltaKcal) > 6) {
+      const carbGapKcal = (targetC - tFinal.c) * 4;
+      const fatGapKcal = (targetF - tFinal.f) * 9;
+      const totalNonProtKcal0 = carbKcal0 + fatKcal0;
+      const naturalCarbShare =
+        totalNonProtKcal0 > 1 ? Math.min(0.8, Math.max(0.2, carbKcal0 / totalNonProtKcal0)) : 0.5;
+
+      let carbShare = naturalCarbShare;
+      if (finalDeltaKcal > 0) {
+        if (fatGapKcal > 5 && carbGapKcal <= 0) carbShare = 0.25;
+        else if (carbGapKcal > 5 && fatGapKcal <= 0) carbShare = 0.75;
+      } else {
+        if (carbGapKcal < -5 && fatGapKcal >= 0) carbShare = 0.75;
+        else if (fatGapKcal < -5 && carbGapKcal >= 0) carbShare = 0.25;
+      }
+
+      const remC = adjustEnergyGroup('carbs', finalDeltaKcal * carbShare);
+      const remF = adjustEnergyGroup('fat', finalDeltaKcal * (1 - carbShare));
+
+      if (Math.abs(remC) > 6) {
+        adjustEnergyGroup('fat', remC);
+      }
+      if (Math.abs(remF) > 6) {
+        adjustEnergyGroup('carbs', remF);
+      }
     }
   }
 
-  // Fase 2: Descenso de Gradiente Proyectado
-  let lr = 0.04;
-  const iterations = 1500;
-
-  for (let iter = 0; iter < iterations; iter++) {
-    const currP = (hasP ? FP * baseContributions.protein.p : 0) + 
-                  (hasC ? FC * baseContributions.carbs.p : 0) + 
-                  (hasF ? FF * baseContributions.fat.p : 0) + 
-                  baseContributions.neutral.p;
-
-    const currC = (hasP ? FP * baseContributions.protein.c : 0) + 
-                  (hasC ? FC * baseContributions.carbs.c : 0) + 
-                  (hasF ? FF * baseContributions.fat.c : 0) + 
-                  baseContributions.neutral.c;
-
-    const currF = (hasP ? FP * baseContributions.protein.f : 0) + 
-                  (hasC ? FC * baseContributions.carbs.f : 0) + 
-                  (hasF ? FF * baseContributions.fat.f : 0) + 
-                  baseContributions.neutral.f;
-
-    let errP = 0;
-    if (currP < targets.protein.min) errP = currP - targets.protein.min;
-    else if (currP > targets.protein.max) errP = currP - targets.protein.max;
-
-    let errC = 0;
-    if (currC < targets.carbs.min) errC = currC - targets.carbs.min;
-    else if (currC > targets.carbs.max) errC = currC - targets.carbs.max;
-
-    let errF = 0;
-    if (currF < targets.fat.min) errF = currF - targets.fat.min;
-    else if (currF > targets.fat.max) errF = currF - targets.fat.max;
-
-    if (errP === 0 && errC === 0 && errF === 0) {
-      break;
-    }
-
-    if (hasP) {
-      const gradP = 20 * errP * (baseContributions.protein.p / 100) + 
-                    10 * errC * (baseContributions.protein.c / 100) + 
-                    10 * errF * (baseContributions.protein.f / 100);
-      FP -= lr * gradP;
-      if (FP < 0.15) FP = 0.15;
-      if (FP > 5.0) FP = 5.0;
-    }
-
-    if (hasC) {
-      const gradC = 10 * errP * (baseContributions.carbs.p / 100) + 
-                    20 * errC * (baseContributions.carbs.c / 100) + 
-                    10 * errF * (baseContributions.carbs.f / 100);
-      FC -= lr * gradC;
-      if (FC < 0.15) FC = 0.15;
-      if (FC > 5.0) FC = 5.0;
-    }
-
-    if (hasF) {
-      const gradF = 10 * errP * (baseContributions.fat.p / 100) + 
-                    10 * errC * (baseContributions.fat.c / 100) + 
-                    20 * errF * (baseContributions.fat.f / 100);
-      FF -= lr * gradF;
-      if (FF < 0.15) FF = 0.15;
-      if (FF > 5.0) FF = 5.0;
-    }
-
-    lr *= 0.998;
-  }
-
-  // Fase 2.5: Refinamiento por ingrediente cuando el ajuste grupal no logra encajar en [min, max]
-  const itemFactors = items.map((it) => {
-    if (it.category === 'protein') return FP;
-    if (it.category === 'carbs') return FC;
-    if (it.category === 'fat') return FF;
-    return 1.0;
-  });
-
-  const itemBases = items.map((it) => ({
-    p: it.initialGrams * it.pPerG,
-    c: it.initialGrams * it.cPerG,
-    f: it.initialGrams * it.fPerG,
-  }));
-
-  for (let iter = 0; iter < 900; iter++) {
-    let currP = 0;
-    let currC = 0;
-    let currF = 0;
-    for (let i = 0; i < items.length; i++) {
-      currP += itemFactors[i] * itemBases[i].p;
-      currC += itemFactors[i] * itemBases[i].c;
-      currF += itemFactors[i] * itemBases[i].f;
-    }
-
-    const errP = currP < targets.protein.min ? currP - targets.protein.min : currP > targets.protein.max ? currP - targets.protein.max : 0;
-    const errC = currC < targets.carbs.min ? currC - targets.carbs.min : currC > targets.carbs.max ? currC - targets.carbs.max : 0;
-    const errF = currF < targets.fat.min ? currF - targets.fat.min : currF > targets.fat.max ? currF - targets.fat.max : 0;
-
-    if (Math.abs(errP) < 0.05 && Math.abs(errC) < 0.05 && Math.abs(errF) < 0.05) {
-      break;
-    }
-
-    for (let i = 0; i < items.length; i++) {
-      const bItem = itemBases[i];
-      const grad = errP * bItem.p + errC * bItem.c + errF * bItem.f;
-      const denom = bItem.p * bItem.p + bItem.c * bItem.c + bItem.f * bItem.f + 1;
-      itemFactors[i] -= 0.15 * (grad / denom);
-      if (itemFactors[i] < 0.15) itemFactors[i] = 0.15;
-      if (itemFactors[i] > 5.0) itemFactors[i] = 5.0;
-    }
-  }
-
-  // Fase 3: Conversión final con garantía de cantidad > 0
+  // Fase 4: Conversión final con garantía de cantidad culinaria viable
   const finalQuantities: Record<string, number> = {};
 
   items.forEach((it, idx) => {
     const factor = itemFactors[idx];
-
     const scaledGrams = it.initialGrams * factor;
 
     if (it.req.mode === 'portions') {
@@ -542,9 +636,9 @@ export const optimizeRecipeMacros = (
         portionGrams = totalW > 0 ? totalW / portions : 100;
       }
 
-      let portionsVal = portionGrams > 0 ? (scaledGrams / portionGrams) : scaledGrams;
+      let portionsVal = portionGrams > 0 ? scaledGrams / portionGrams : scaledGrams;
       portionsVal = Math.round(portionsVal * 10) / 10;
-      if (portionsVal < 0.1) portionsVal = 0.1;
+      if (portionsVal < 0.25) portionsVal = 0.25;
       finalQuantities[it.key] = portionsVal;
     } else {
       let gramsVal = Math.round(scaledGrams);
