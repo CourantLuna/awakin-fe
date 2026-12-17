@@ -9,7 +9,7 @@
   <ng-template #header>
     <div>
       <h2 class="text-lg font-black text-stone-900 uppercase tracking-widest">Plan Nutricional</h2>
-      <p class="text-xs text-stone-500 font-medium">Diseña tus planes semanales</p>
+      <p class="text-xs text-stone-500 font-medium">Consulta tus planes semanales</p>
     </div>
     <div class="flex gap-2">
       <button (click)="openActivePlanShoppingList()"
@@ -27,16 +27,8 @@
     <div class="flex items-center justify-between mb-4">
       <h3 class="text-xs font-bold text-stone-800 uppercase tracking-widest">
         Mis Planes Semanales
-        <span class="text-stone-400 font-medium lowercase ml-1">({{ weeklyTemplates().length }}/{{ maxTemplates()
-          }})</span>
+        <span class="text-stone-400 font-medium lowercase ml-1">({{ weeklyTemplates().length }})</span>
       </h3>
-
-      @if (isInstructor()) {
-      <button (click)="addNewTemplate()" [disabled]="!canAddMore()"
-        class="flex items-center gap-1 text-[10px] font-bold text-awakin-sun bg-awakin-sun/10 px-2.5 py-1.5 rounded-lg hover:bg-awakin-sun/20 transition-colors active:scale-95 disabled:opacity-50 disabled:active:scale-100 disabled:pointer-events-none">
-        <i class="pi pi-plus"></i> CREAR NUEVO
-      </button>
-      }
     </div>
 
     @if (openDropdownKey() !== null) {
@@ -50,13 +42,9 @@
         <i class="pi pi-calendar-plus text-2xl"></i>
       </div>
       <h4 class="text-sm font-black text-stone-800 uppercase tracking-wider mb-1">Sin planes asignados</h4>
-      <p class="text-xs text-stone-500 max-w-sm mx-auto mb-4 font-medium leading-relaxed">
-        No tienes planes nutricionales asignados aún. Pulsa el botón para crear tu primer plan semanal.
+      <p class="text-xs text-stone-500 max-w-sm mx-auto font-medium leading-relaxed">
+        No tienes planes nutricionales asignados aún. Cuando tu coach te asigne un plan semanal, aparecerá aquí.
       </p>
-      <button (click)="addNewTemplate()"
-        class="inline-flex items-center gap-2 text-xs font-bold text-white bg-awakin-sun px-4 py-2.5 rounded-xl shadow-lg shadow-awakin-sun/20 hover:bg-[#E68800] active:scale-95 transition-all">
-        <i class="pi pi-plus"></i> CREAR NUEVO PLAN
-      </button>
     </div>
     }
 
