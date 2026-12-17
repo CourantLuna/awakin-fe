@@ -1308,6 +1308,7 @@ export class IntakeUserComponent implements OnInit {
     });
     if (this.selectedAdherence() === '100') {
       this.syncNotesWithSelectedFoods();
+      this.syncPlanIngredientsToManual();
     }
   }
 
@@ -1316,6 +1317,7 @@ export class IntakeUserComponent implements OnInit {
     this.selectedFoodItemsForLog.set([...foods]);
     if (this.selectedAdherence() === '100') {
       this.syncNotesWithSelectedFoods();
+      this.syncPlanIngredientsToManual();
     }
   }
 
@@ -1323,6 +1325,8 @@ export class IntakeUserComponent implements OnInit {
     this.selectedFoodItemsForLog.set([]);
     if (this.selectedAdherence() === '100') {
       this.notesText.set('');
+      this.manualIngredientRows.set([]);
+      this.planIngredientsCustomized.set(false);
     }
   }
 
@@ -1336,6 +1340,7 @@ export class IntakeUserComponent implements OnInit {
     const foodsToSelect = unloggedFoods.length > 0 ? unloggedFoods : this.getFoodsForMeal(type);
     this.selectedFoodItemsForLog.set(foodsToSelect);
     this.syncNotesWithSelectedFoods();
+    this.syncPlanIngredientsToManual();
   }
 
   private syncNotesWithSelectedFoods() {
@@ -1480,6 +1485,175 @@ export class IntakeUserComponent implements OnInit {
     };
   });
 
+  planIngredientsCustomized = signal<boolean>(false);
+  sendToWhatsappGroup = signal<boolean>(true);
+  aiEstimationLoadedForReview = signal<boolean>(false);
+  openFoodMenuId = signal<string | null>(null);
+  isCopyFromLoggedMode = signal<boolean>(false);
+  registerTargetDate = signal<string>('');
+
+  readonly allowedRegisterDateOptions = computed<Array<{ value: string; label: string }>>(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const opts: Array<{ value: string; label: string }> = [];
+    for (let i = 0; i <= 7; i++) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const ymd = this.formatDateYMD(d);
+      const shortDate = `${d.getDate()} ${months[d.getMonth()]}`;
+      const label = i === 0 ? `Hoy (${shortDate})` : i === 1 ? `Ayer (${shortDate})` : shortDate;
+      opts.push({ value: ymd, label });
+    }
+    return opts;
+  });
+
+  toggleFoodMenu(foodId: string, event: Event): void {
+    event.stopPropagation();
+    this.openFoodMenuId.update((curr) => (curr === foodId ? null : foodId));
+  }
+
+  openCopyFoodToRegisterModal(food: FoodItem, event?: Event): void {
+    event?.stopPropagation();
+    this.openFoodMenuId.set(null);
+
+    const rec = this.registeredRecords()[food.id];
+    const catalog = this.catalogIngredients();
+    const savedIngs = Array.isArray(rec?.ingredientes) ? rec.ingredientes : [];
+    const copiedRows: ManualIngredientRow[] = [];
+
+    for (let i = 0; i < savedIngs.length; i++) {
+      const si = savedIngs[i];
+      const name = String(si?.nombre || si?.name || '').trim();
+      if (!name) continue;
+      const matched = catalog.find(
+        (c) => (si.ingredient_id && c.id === si.ingredient_id) || c.name.toLowerCase() === name.toLowerCase()
+      );
+      const qtyOrig = Number(si.cantidad_original ?? si.cantidad_g ?? 100) || 1;
+      const gramsSaved = Number(si.cantidad_g ?? 100) || 100;
+      const unitOrig = String(si.unidad_original || 'g');
+      const mode: 'g' | 'portions' = si.modo === 'portions' ? 'portions' : 'g';
+
+      const ingObj: CatalogIngredient = matched || {
+        id: `saved_${i}_${Date.now()}`,
+        name,
+        unit: unitOrig,
+        serving_size: mode === 'g' ? gramsSaved : 1,
+        calories: Number(si.kcals || 0),
+        protein: Number(si.proteinas_g || 0),
+        carbs: Number(si.carbohidratos_g || 0),
+        fats: Number(si.grasas_g || 0),
+        unit_weight_grams: mode === 'portions' && qtyOrig > 0 ? Math.round((gramsSaved / qtyOrig) * 10) / 10 : gramsSaved,
+      };
+
+      copiedRows.push({
+        rowId: `copy_${Date.now()}_${i}`,
+        ingredientId: ingObj.id,
+        ingredient: ingObj,
+        quantity: qtyOrig,
+        mode,
+      });
+    }
+
+    if (copiedRows.length === 0 && food.dishItem?.ingredients?.length) {
+      const activeDish =
+        food.dishItem.isOptimizerActive && food.dishItem.optimizerTargets
+          ? applyOptimizationToDish(food.dishItem)
+          : food.dishItem;
+      (activeDish.ingredients || []).forEach((di: any, idx: number) => {
+        const raw = di.rawIngredientObj || {};
+        const ingId = String(di.ingredient_id || raw.id || di.id || '');
+        const matched = catalog.find(
+          (c) => (ingId && c.id === ingId) || c.name.toLowerCase() === String(di.name || '').toLowerCase()
+        );
+        const ingObj: CatalogIngredient = matched || {
+          id: ingId || `copy_dish_${idx}_${Date.now()}`,
+          name: di.name || raw.name || 'Ingrediente',
+          unit: di.unit || raw.unit || 'g',
+          serving_size: Number(di.serving_size ?? raw.serving_size ?? 100),
+          calories: Number(di.calories ?? raw.calories ?? 0),
+          protein: Number(di.protein ?? raw.protein ?? 0),
+          carbs: Number(di.carbs ?? raw.carbs ?? 0),
+          fats: Number(di.fats ?? raw.fats ?? 0),
+          unit_weight_grams: di.unit_weight_grams ?? raw.unit_weight_grams,
+        };
+        const mode: 'g' | 'portions' =
+          di.mode === 'portions' || !this.isGramOrMlUnit(ingObj.unit) ? 'portions' : 'g';
+        copiedRows.push({
+          rowId: `copy_dish_${Date.now()}_${idx}`,
+          ingredientId: ingObj.id,
+          ingredient: ingObj,
+          quantity: Number(di.quantity) || (mode === 'g' ? 100 : 1),
+          mode,
+        });
+      });
+    }
+
+    if (copiedRows.length === 0) {
+      const fallbackIng: CatalogIngredient = {
+        id: `copy_food_${Date.now()}`,
+        name: rec?.plato_estimado || food.name || 'Plato copiado',
+        unit: 'porción',
+        serving_size: 1,
+        calories: Math.round(Number(rec?.calorias ?? food.kcal) || 0),
+        protein: Math.round((Number(rec?.proteinas ?? food.protein) || 0) * 10) / 10,
+        carbs: Math.round((Number(rec?.carbohidratos ?? food.carbs) || 0) * 10) / 10,
+        fats: Math.round((Number(rec?.grasas ?? food.fat) || 0) * 10) / 10,
+        unit_weight_grams: 100,
+      };
+      copiedRows.push({
+        rowId: `copy_food_${Date.now()}_0`,
+        ingredientId: fallbackIng.id,
+        ingredient: fallbackIng,
+        quantity: 1,
+        mode: 'portions',
+      });
+    }
+
+    const mealType = (rec?.tipo_comida?.toUpperCase() as MealType) || food.mealType || 'LUNCH';
+    const dishName = String(rec?.plato_estimado || food.name || '').trim();
+
+    this.registerError.set(null);
+    this.resetPhotoEstimationState();
+    this.isCopyFromLoggedMode.set(true);
+    this.registerTargetDate.set(this.formatDateYMD(new Date()));
+    this.selectedMealType.set(mealType);
+    this.selectedAdherence.set('FREE');
+    this.customCalcMode.set('INGREDIENTS');
+    this.selectedFoodItemsForLog.set([]);
+    this.targetFoodItem.set(null);
+    this.selectedDishFor100.set(null);
+    this.notesText.set(dishName);
+    this.manualIngredientRows.set(copiedRows);
+    this.selectedCatalogIngredientId.set(null);
+    this.planIngredientsCustomized.set(false);
+    this.aiEstimationLoadedForReview.set(false);
+    this.sendToWhatsappGroup.set(true);
+    this.existingMealPhotoUrl.set(null);
+    this.uploadedPhotoUrl.set(null);
+    this.selectedFile.set(null);
+    this.showPlannedFoodsOverlay.set(false);
+    this.showManualIngredientsOverlay.set(false);
+    this.isRegisterModalOpen.set(true);
+  }
+
+  openPlanIngredientsEditor() {
+    this.showPlannedFoodsOverlay.set(false);
+    if (this.manualIngredientRows().length === 0 && this.selectedFoodItemsForLog().length > 0) {
+      this.syncPlanIngredientsToManual();
+    }
+    this.showManualIngredientsOverlay.set(!this.showManualIngredientsOverlay());
+  }
+
+  syncPlanIngredientsToManual() {
+    this.planIngredientsCustomized.set(false);
+    if (this.selectedFoodItemsForLog().length === 0) {
+      this.manualIngredientRows.set([]);
+      return;
+    }
+    this.loadManualIngredientsFromPlan();
+  }
+
   selectCustomCalcMode(mode: 'AI' | 'INGREDIENTS') {
     this.customCalcMode.set(mode);
     if (mode === 'INGREDIENTS') {
@@ -1508,6 +1682,7 @@ export class IntakeUserComponent implements OnInit {
     };
     this.manualIngredientRows.update((rows) => [...rows, newRow]);
     this.selectedCatalogIngredientId.set(null);
+    if (this.selectedAdherence() === '100') this.planIngredientsCustomized.set(true);
   }
 
   updateManualRowQuantity(rowId: string, rawVal: number | string | null) {
@@ -1515,6 +1690,7 @@ export class IntakeUserComponent implements OnInit {
     this.manualIngredientRows.update((rows) =>
       rows.map((r) => (r.rowId === rowId ? { ...r, quantity: parsed } : r))
     );
+    if (this.selectedAdherence() === '100') this.planIngredientsCustomized.set(true);
   }
 
   updateManualRowMode(rowId: string, newMode: 'g' | 'portions') {
@@ -1533,10 +1709,12 @@ export class IntakeUserComponent implements OnInit {
         }
       })
     );
+    if (this.selectedAdherence() === '100') this.planIngredientsCustomized.set(true);
   }
 
   removeManualIngredientRow(rowId: string) {
     this.manualIngredientRows.update((rows) => rows.filter((r) => r.rowId !== rowId));
+    if (this.selectedAdherence() === '100') this.planIngredientsCustomized.set(true);
   }
 
   loadManualIngredientsFromPlan() {
@@ -1611,7 +1789,92 @@ export class IntakeUserComponent implements OnInit {
 
     if (newRows.length > 0) {
       this.manualIngredientRows.set(newRows);
+      if (this.selectedAdherence() === '100') {
+        this.planIngredientsCustomized.set(false);
+      }
     }
+  }
+
+  /**
+   * Convierte la estimación devuelta por la IA en filas editables (manualIngredientRows)
+   * y precarga el nombre del platillo en notesText para que el atleta pueda editar
+   * nombre, ingredientes y cantidades antes de guardar y enviar por WhatsApp.
+   */
+  private populateEditableIngredientsFromAiEstimation(
+    estimation: FoodPhotoEstimationResult,
+    mealType: MealType
+  ): void {
+    const dishName = (estimation.dishName || '').trim();
+    if (dishName) {
+      this.notesText.set(dishName);
+    }
+
+    const catalog = this.catalogIngredients();
+    const rawIngs = Array.isArray(estimation.ingredients) ? estimation.ingredients : [];
+    const rows: ManualIngredientRow[] = [];
+
+    for (const ing of rawIngs) {
+      const name = String(ing?.nombre || '').trim();
+      if (!name) continue;
+      const normName = normalizeSearchText(name);
+      const matched = catalog.find((c) => normalizeSearchText(c.name) === normName);
+
+      const grams = Math.max(1, Number(ing?.cantidad_g || ing?.cantidad_original || 100));
+      const kcal = Math.max(0, Number(ing?.kcals || 0));
+      const prot = Math.max(0, Number(ing?.proteinas_g || 0));
+      const carbs = Math.max(0, Number(ing?.carbohidratos_g || 0));
+      const fats = Math.max(0, Number(ing?.grasas_g || 0));
+
+      const ingObj: CatalogIngredient = matched || {
+        id: `ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name,
+        unit: 'g',
+        serving_size: grams,
+        calories: kcal,
+        protein: prot,
+        carbs: carbs,
+        fats: fats,
+        unit_weight_grams: grams,
+      };
+
+      const isGram = this.isGramOrMlUnit(ingObj.unit);
+      const qty = isGram
+        ? Math.round(grams)
+        : Math.max(0.25, Number(ing?.cantidad_original || 1));
+
+      rows.push({
+        rowId: `airow_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        ingredientId: ingObj.id,
+        ingredient: ingObj,
+        quantity: qty,
+        mode: isGram ? 'g' : 'portions',
+      });
+    }
+
+    // Fallback: si la IA devolvió macros globales pero sin desglose de ingredientes
+    if (rows.length === 0) {
+      const fallbackName = dishName || this.mealDefinitions[mealType]?.title || 'Plato estimado';
+      const fallbackIng: CatalogIngredient = {
+        id: `ai_dish_${Date.now()}`,
+        name: fallbackName,
+        unit: 'porción',
+        serving_size: 1,
+        calories: Math.round(Number(estimation.kcal) || 0),
+        protein: Math.round((Number(estimation.protein) || 0) * 10) / 10,
+        carbs: Math.round((Number(estimation.carbs) || 0) * 10) / 10,
+        fats: Math.round((Number(estimation.fat) || 0) * 10) / 10,
+        unit_weight_grams: 100,
+      };
+      rows.push({
+        rowId: `airow_${Date.now()}_0`,
+        ingredientId: fallbackIng.id,
+        ingredient: fallbackIng,
+        quantity: 1,
+        mode: 'portions',
+      });
+    }
+
+    this.manualIngredientRows.set(rows);
   }
 
   getManualRowSummary(rowId: string) {
@@ -2046,6 +2309,7 @@ export class IntakeUserComponent implements OnInit {
         this.selectedDishFor100.set(foodsToSelect[0] || null);
       }
       this.syncNotesWithSelectedFoods();
+      this.syncPlanIngredientsToManual();
     }
   }
 
@@ -2124,6 +2388,10 @@ export class IntakeUserComponent implements OnInit {
     this.showManualIngredientsOverlay.set(false);
     this.manualIngredientRows.set([]);
     this.selectedCatalogIngredientId.set(null);
+    this.sendToWhatsappGroup.set(true);
+    this.aiEstimationLoadedForReview.set(false);
+    this.isCopyFromLoggedMode.set(false);
+    this.registerTargetDate.set(this.formatDateYMD(this.selectedDate()));
     const isGeneralFreeRegister = !mealType && !food;
     const chosenType = food ? food.mealType : (mealType || 'LUNCH');
     this.selectedMealType.set(chosenType);
@@ -2170,6 +2438,7 @@ export class IntakeUserComponent implements OnInit {
     this.selectedFile.set(null);
     this.selectedAdherence.set('100');
     this.showPlannedFoodsOverlay.set(false);
+    this.syncPlanIngredientsToManual();
     this.isRegisterModalOpen.set(true);
   }
 
@@ -2297,22 +2566,64 @@ export class IntakeUserComponent implements OnInit {
 
   // Enviar reporte y registrar comida en Supabase Storage (Intake_Food_Report) y registros_nutricionales_pruebas
   async submitRegisterFood() {
-    if (!this.canLogForSelectedDate() || !this.isRegisterFormValid() || this.isSubmittingFood()) return;
+    const canLogTarget = this.isCopyFromLoggedMode()
+      ? this.allowedRegisterDateOptions().some((o) => o.value === this.registerTargetDate())
+      : this.canLogForSelectedDate();
+    if (!canLogTarget || !this.isRegisterFormValid() || this.isSubmittingFood()) return;
 
     this.registerError.set(null);
     this.isSubmittingFood.set(true);
     try {
-      const curDateStr = this.formatDateYMD(this.selectedDate());
+      const curDateStr = this.registerTargetDate() || this.formatDateYMD(this.selectedDate());
+      const [ty, tm, td] = curDateStr.split('-').map(Number);
+      const targetDateObj = ty && tm && td ? new Date(ty, tm - 1, td) : this.selectedDate();
       const athlete = this.athleteService.currentAthlete();
       const email = athlete?.email || this.authService.currentSession()?.avatar?.email || 'heydi0811@gmail.com';
       const athleteName = athlete?.first_name
         ? `${athlete.first_name} ${athlete.last_name || ''}`.trim()
         : (athlete?.username || 'Atleta');
       const athleteId = this.currentAthleteId() || 'ath';
+      const chosenMealTypeForAi = this.selectedMealType();
+      const file = this.selectedFile();
+
+      // 0. Si el usuario eligió "Calcular con IA" y aún no ha revisado/editado la estimación:
+      // Analizar primero SIN subir a Storage ni enviar a WhatsApp, cargando todo editable en Ingredientes.
+      if (
+        this.requiresCustomNutrition() &&
+        this.customCalcMode() === 'AI' &&
+        !this.resolvedCustomNutrition()?.isValid
+      ) {
+        const existingPhoto = this.existingMealPhotoUrl();
+        this.isAnalyzingPhoto.set(true);
+        this.photoAnalysisError.set(null);
+        try {
+          const estimation = await firstValueFrom(
+            this.intakeService.analyzeFoodPhoto({
+              file: file,
+              imageUrl: file ? null : existingPhoto,
+              mealType: chosenMealTypeForAi,
+              notes: this.notesText(),
+            })
+          );
+          this.photoEstimationResult.set(estimation);
+          this.populateEditableIngredientsFromAiEstimation(estimation, chosenMealTypeForAi);
+          this.aiEstimationLoadedForReview.set(true);
+          this.customCalcMode.set('INGREDIENTS');
+          this.showPlannedFoodsOverlay.set(false);
+          this.showManualIngredientsOverlay.set(true);
+        } catch (aiErr: any) {
+          const detail = this.formatPhotoAnalysisError(aiErr);
+          this.photoAnalysisError.set(detail);
+          this.registerError.set(detail);
+        } finally {
+          this.isAnalyzingPhoto.set(false);
+          this.isSubmittingFood.set(false);
+        }
+        return;
+      }
 
       // 1. Subir imagen al bucket Intake_Food_Report de Supabase
       let photoUrl = this.uploadedPhotoUrl() || '';
-      const file = this.selectedFile();
       if (file) {
         try {
           photoUrl = await this.intakeService.uploadFoodReportImage(file, athleteId);
@@ -2338,13 +2649,27 @@ export class IntakeUserComponent implements OnInit {
       const adherence = this.selectedAdherence();
       let resolvedCustom = this.resolvedCustomNutrition();
 
-      if (this.requiresCustomNutrition() && this.customCalcMode() === 'INGREDIENTS') {
+      const isPlanEditedWithIngredients =
+        adherence === '100' &&
+        this.planIngredientsCustomized() &&
+        this.manualIngredientsTotals().hasValidItems;
+
+      if (
+        (this.requiresCustomNutrition() && this.customCalcMode() === 'INGREDIENTS') ||
+        isPlanEditedWithIngredients
+      ) {
         const totals = this.manualIngredientsTotals();
         const validDetails = this.manualIngredientDetails().filter((d) => d.row.quantity > 0);
         const joinedNames = validDetails.map((d) => d.row.ingredient.name).join(' + ');
         resolvedCustom = {
           mode: 'INGREDIENTS',
-          dishName: this.notesText()?.trim() || joinedNames || this.mealDefinitions[chosenMealType]?.title || 'Plato',
+          dishName:
+            (isPlanEditedWithIngredients
+              ? selectedItems.map((f) => f.name).join(' + ')
+              : this.notesText()?.trim()) ||
+            joinedNames ||
+            this.mealDefinitions[chosenMealType]?.title ||
+            'Plato',
           kcal: totals.kcal,
           protein: totals.protein,
           carbs: totals.carbs,
@@ -2353,44 +2678,10 @@ export class IntakeUserComponent implements OnInit {
           isValid: totals.hasValidItems,
         };
         this.resolvedCustomNutrition.set(resolvedCustom);
-      } else if (this.requiresCustomNutrition() && !resolvedCustom?.isValid) {
-        this.isAnalyzingPhoto.set(true);
-        this.photoAnalysisError.set(null);
-        try {
-          const estimation = await firstValueFrom(
-            this.intakeService.analyzeFoodPhoto({
-              file: file,
-              imageUrl: file ? null : photoUrl,
-              mealType: chosenMealType,
-              notes: this.notesText(),
-            })
-          );
-          this.photoEstimationResult.set(estimation);
-          resolvedCustom = {
-            mode: 'AI',
-            dishName: estimation.dishName || this.mealDefinitions[chosenMealType]?.title || 'Plato',
-            kcal: Math.round(Number(estimation.kcal) || 0),
-            protein: Math.round((Number(estimation.protein) || 0) * 10) / 10,
-            carbs: Math.round((Number(estimation.carbs) || 0) * 10) / 10,
-            fat: Math.round((Number(estimation.fat) || 0) * 10) / 10,
-            ingredients: estimation.ingredients || [],
-            isValid: true,
-          };
-          this.resolvedCustomNutrition.set(resolvedCustom);
-        } catch (aiErr: any) {
-          const detail = this.formatPhotoAnalysisError(aiErr);
-          this.photoAnalysisError.set(detail);
-          this.registerError.set(detail);
-          this.isAnalyzingPhoto.set(false);
-          this.isSubmittingFood.set(false);
-          return;
-        } finally {
-          this.isAnalyzingPhoto.set(false);
-        }
       }
 
       if (adherence !== 'FREE' && selectedItems.length > 0) {
-        const isAdaptation = adherence === 'ADAPTATION' && !!resolvedCustom;
+        const isAdaptation = (adherence === 'ADAPTATION' || isPlanEditedWithIngredients) && !!resolvedCustom;
         const adaptedSplits = isAdaptation
           ? this.splitNutritionForSelectedItems(selectedItems, resolvedCustom!)
           : null;
@@ -2440,7 +2731,10 @@ export class IntakeUserComponent implements OnInit {
                 di.mode
               );
 
+              const rawId = String(ingObj.id || '');
+              const isSynthetic = !rawId || rawId.startsWith('plan_') || rawId.startsWith('dish_ing_');
               return {
+                ingredient_id: isSynthetic ? null : rawId,
                 nombre: ingObj.name,
                 cantidad_display: displayQty,
                 cantidad_original: Number(di.quantity || 0),
@@ -2553,7 +2847,7 @@ export class IntakeUserComponent implements OnInit {
             }))
             : undefined;
 
-        const storyDateFormatted = this.getStoryDateFormatted(this.selectedDate());
+        const storyDateFormatted = this.getStoryDateFormatted(targetDateObj);
         const storyMealTitle = translateMealType(this.mealDefinitions[chosenMealType]?.title || chosenMealType);
 
         // 5. Disparar envío automático a WhatsApp con foto + overlay Anillo de Macros
@@ -2569,6 +2863,7 @@ export class IntakeUserComponent implements OnInit {
           carbs: totalC,
           fat: totalG,
           athleteName,
+          sendToWhatsappGroup: this.sendToWhatsappGroup(),
         });
 
         // 6. Abrir automáticamente la vista de Historia para compartir
@@ -2677,7 +2972,7 @@ export class IntakeUserComponent implements OnInit {
 
         this.loadNutritionHistory();
 
-        const customStoryDateFormatted = this.getStoryDateFormatted(this.selectedDate());
+        const customStoryDateFormatted = this.getStoryDateFormatted(targetDateObj);
         const customStoryMealTitle = translateMealType(
           this.mealDefinitions[chosenMealType]?.title || chosenMealType
         );
@@ -2695,6 +2990,7 @@ export class IntakeUserComponent implements OnInit {
           carbs: carbs,
           fat: fat,
           athleteName,
+          sendToWhatsappGroup: this.sendToWhatsappGroup(),
         });
 
         this.openStoryShareModal({

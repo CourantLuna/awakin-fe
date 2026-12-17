@@ -410,6 +410,7 @@ export class KinService {
     protein?: number;
     carbs?: number;
     fat?: number;
+    send_to_group?: boolean;
   }): Observable<{ status: string; media_url: string; caption: string }> {
     return this.http.post<{ status: string; media_url: string; caption: string }>(
       `${this.baseUrl}/meals/notify-whatsapp`,

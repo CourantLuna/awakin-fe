@@ -459,6 +459,7 @@ export class FoodStoryAutoPublisherComponent {
           protein: payload.protein,
           carbs: payload.carbs,
           fat: payload.fat,
+          send_to_group: payload.sendToWhatsappGroup !== false,
         })
       );
     } catch (err) {

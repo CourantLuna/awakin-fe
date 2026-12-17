@@ -449,16 +449,36 @@
                 </div>
 
                 @if (food.isLogged) {
-                @if (canEditLoggedFood(food)) {
-                <button type="button" (click)="openEditFoodRecord(food, $event)" title="Editar macros o ingredientes"
-                  class="w-6 h-6 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-kin-primary flex items-center justify-center transition-all cursor-pointer">
-                  <i class="pi pi-pencil text-[10px]"></i>
-                </button>
-                }
-                <button type="button" (click)="openStoryForFood(food, $event)" title="Compartir Historia"
-                  class="w-6 h-6 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-kin-primary flex items-center justify-center transition-all cursor-pointer">
-                  <i class="pi pi-share-alt text-[10px]"></i>
-                </button>
+                <div class="relative">
+                  <button type="button" (click)="toggleFoodMenu(food.id, $event)" title="Más opciones"
+                    class="w-7 h-7 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 hover:text-stone-900 flex items-center justify-center transition-all cursor-pointer">
+                    <i class="pi pi-ellipsis-v text-[11px]"></i>
+                  </button>
+
+                  @if (openFoodMenuId() === food.id) {
+                  <div class="fixed inset-0 z-40" (click)="openFoodMenuId.set(null)"></div>
+                  <div
+                    class="absolute right-0 top-8 z-50 w-48 bg-white rounded-2xl shadow-xl border border-stone-200/90 py-1.5 overflow-hidden">
+                    <button type="button" (click)="openCopyFoodToRegisterModal(food, $event)"
+                      class="w-full px-3.5 py-2 text-left text-xs font-black text-kin-primary hover:bg-amber-50/70 flex items-center gap-2 cursor-pointer transition-colors">
+                      <i class="pi pi-copy text-xs"></i>
+                      <span>Repetir en otro día</span>
+                    </button>
+                    @if (canEditLoggedFood(food)) {
+                    <button type="button" (click)="openFoodMenuId.set(null); openEditFoodRecord(food, $event)"
+                      class="w-full px-3.5 py-2 text-left text-xs font-bold text-stone-700 hover:bg-stone-50 flex items-center gap-2 cursor-pointer transition-colors">
+                      <i class="pi pi-pencil text-xs text-stone-500"></i>
+                      <span>Editar registro</span>
+                    </button>
+                    }
+                    <button type="button" (click)="openFoodMenuId.set(null); openStoryForFood(food, $event)"
+                      class="w-full px-3.5 py-2 text-left text-xs font-bold text-stone-700 hover:bg-stone-50 flex items-center gap-2 cursor-pointer transition-colors">
+                      <i class="pi pi-share-alt text-xs text-stone-500"></i>
+                      <span>Compartir historia</span>
+                    </button>
+                  </div>
+                  }
+                </div>
                 }
 
                 <button type="button" (click)="handleFoodCheckClick(food, $event)" [disabled]="!canLogForSelectedDate()"
@@ -694,10 +714,21 @@
           <span class="text-xs font-black uppercase tracking-wider text-stone-900">Registrar {{ selectedMealLabel()
             }}</span>
         </div>
-        <button type="button" (click)="isRegisterModalOpen.set(false)"
-          class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer transition-colors">
-          <i class="pi pi-times text-xs"></i>
-        </button>
+        <div class="flex items-center gap-2">
+          @if (isCopyFromLoggedMode()) {
+          <select [ngModel]="registerTargetDate()" (ngModelChange)="registerTargetDate.set($event)"
+            aria-label="Fecha para registrar"
+            class="bg-amber-50 border border-amber-200 text-amber-900 rounded-full px-2.5 py-1 text-[10px] font-black outline-none cursor-pointer">
+            @for (d of allowedRegisterDateOptions(); track d.value) {
+            <option [value]="d.value">{{ d.label }}</option>
+            }
+          </select>
+          }
+          <button type="button" (click)="isRegisterModalOpen.set(false)"
+            class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer transition-colors">
+            <i class="pi pi-times text-xs"></i>
+          </button>
+        </div>
       </div>
 
       <!-- Canvas principal espacioso con imagen en proporción natural + overlays -->
@@ -827,7 +858,7 @@
           }
 
           <!-- Panel Overlay compacto para Ingreso Manual de Ingredientes (intake_ingredients) -->
-          @if (showManualIngredientsOverlay() && requiresCustomNutrition() && customCalcMode() === 'INGREDIENTS') {
+          @if (showManualIngredientsOverlay() && (selectedAdherence() === '100' || (requiresCustomNutrition() && customCalcMode() === 'INGREDIENTS'))) {
           <div
             class="absolute inset-x-3 top-14 bottom-28 z-30 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-200 shadow-xl p-3 flex flex-col gap-2.5 overflow-hidden">
             <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-100 shrink-0">
@@ -835,6 +866,11 @@
                 <span class="text-[10px] font-black uppercase tracking-wider text-stone-700 block truncate">
                   Ingredientes ({{ manualIngredientRows().length }})
                 </span>
+                @if (aiEstimationLoadedForReview()) {
+                <span class="text-[9px] font-bold text-emerald-700 block truncate">
+                  ✨ Estimado con IA · Edita nombre, cantidades o ingredientes antes de registrar
+                </span>
+                }
               </div>
               <div class="flex items-center gap-2 shrink-0">
                 @if (getFoodsForMeal(selectedMealType()).length > 0) {
@@ -973,14 +1009,31 @@
             <!-- Macros & Selector IA / Ingredientes Manuales -->
             <div class="flex flex-col items-center gap-1.5">
               @if (selectedAdherence() === '100' && selectedFoodsTotals().count > 0) {
-              @let totals = selectedFoodsTotals();
-              <div
-                class="px-3.5 py-1 rounded-full font-black bg-white/90 backdrop-blur-md border border-stone-200/90 text-[10px]  flex items-center gap-2 shadow-md">
-                <span class="text-kin-primary">{{ totals.kcal }} kcal</span>
-                <span class="text-stone-800">|</span>
-                <span>{{ totals.protein }}P</span>
-                <span>{{ totals.carbs }}C</span>
-                <span>{{ totals.fat }}G</span>
+              @let planTotals = planIngredientsCustomized() && manualIngredientsTotals().hasValidItems ? manualIngredientsTotals() : selectedFoodsTotals();
+              <div class="flex items-center gap-1.5 flex-wrap justify-center">
+                <button type="button" (click)="openPlanIngredientsEditor()"
+                  class="px-3 py-1 rounded-full font-black bg-white/95 backdrop-blur-md border text-[10px] flex items-center gap-1.5 shadow-md cursor-pointer transition-all hover:bg-white"
+                  [ngClass]="showManualIngredientsOverlay() || planIngredientsCustomized()
+                    ? 'border-kin-primary text-kin-primary'
+                    : 'border-stone-200/90 text-stone-700'">
+                  <i class="pi pi-list text-[9px]"></i>
+                  <span>Ingredientes</span>
+                  @if (manualIngredientRows().length > 0) {
+                  <span class="px-1.5 py-0.2 rounded-full text-[9px]"
+                    [ngClass]="showManualIngredientsOverlay() || planIngredientsCustomized() ? 'bg-kin-primary text-white' : 'bg-stone-200 text-stone-700'">
+                    {{ manualIngredientRows().length }}
+                  </span>
+                  }
+                </button>
+                <button type="button" (click)="openPlanIngredientsEditor()"
+                  class="px-3.5 py-1 rounded-full font-black bg-white/90 backdrop-blur-md border border-stone-200/90 text-[10px] flex items-center gap-2 shadow-md cursor-pointer hover:bg-white">
+                  <span class="text-kin-primary">{{ planTotals.kcal }} kcal</span>
+                  <span class="text-stone-800">|</span>
+                  <span>{{ planTotals.protein }}P</span>
+                  <span>{{ planTotals.carbs }}C</span>
+                  <span>{{ planTotals.fat }}G</span>
+                  <i class="pi pi-pencil text-[9px] text-kin-primary/80"></i>
+                </button>
               </div>
               } @else {
               <!-- Selector compacto: Calcular con IA (default) vs Ingredientes manuales -->
@@ -1061,10 +1114,10 @@
               </button>
             </div>
 
-            <!-- Notas Overlay -->
+            <!-- Notas / Nombre del Platillo Overlay -->
             <input type="text" [ngModel]="notesText()" (ngModelChange)="notesText.set($event)"
-              placeholder="Notas o ingredientes (opcional)..."
-              class="w-full bg-white/12 backdrop-blur-md border border-stone-200/90 focus:border-kin-primary rounded-xl px-3.5 py-2.5 text-xs text-stone-900 placeholder:text-stone-400 outline-none shadow-md" />
+              [placeholder]="aiEstimationLoadedForReview() ? 'Nombre del platillo (editable)...' : 'Notas o ingredientes (opcional)...'"
+              class="w-full bg-white/90 backdrop-blur-md border border-stone-200/90 focus:border-kin-primary rounded-xl px-3.5 py-2.5 text-xs font-semibold text-stone-900 placeholder:text-stone-400 outline-none shadow-md" />
           </div>
         </div>
       </div>
@@ -1081,6 +1134,26 @@
         </div>
         }
 
+        <!-- Opción: Enviar al grupo público de WhatsApp del team o solo al chat privado del coach -->
+        <label
+          class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-stone-50 border border-stone-200/80 cursor-pointer select-none">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <input type="checkbox" [checked]="sendToWhatsappGroup()"
+              (change)="sendToWhatsappGroup.set($any($event.target).checked)"
+              class="w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0" />
+            <div class="min-w-0">
+              <span class="text-[11px] font-bold text-stone-800 block leading-tight truncate">
+                Enviar reporte al grupo de WhatsApp
+              </span>
+              <span class="text-[9px] font-medium text-stone-400 block leading-tight mt-0.5 truncate">
+                {{ sendToWhatsappGroup() ? 'Se compartirá en el grupo del equipo' : 'Privado: solo se enviará al chat del coach' }}
+              </span>
+            </div>
+          </div>
+          <i class="pi pi-whatsapp text-sm shrink-0"
+            [ngClass]="sendToWhatsappGroup() ? 'text-emerald-600' : 'text-stone-400'"></i>
+        </label>
+
         <button type="button" (click)="submitRegisterFood()"
           [disabled]="!isRegisterFormValid() || isSubmittingFood() || isAnalyzingPhoto()"
           class="w-full py-3.5 px-4 rounded-2xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
@@ -1089,10 +1162,13 @@
             : 'bg-stone-100 text-stone-400 border border-stone-200 cursor-not-allowed'">
           @if (isAnalyzingPhoto()) {
           <i class="pi pi-spin pi-spinner text-xs"></i>
-          <span>Calculando macros con IA...</span>
+          <span>Analizando plato con IA...</span>
           } @else if (isSubmittingFood()) {
           <i class="pi pi-spin pi-spinner text-xs"></i>
           <span>Guardando registro...</span>
+          } @else if (requiresCustomNutrition() && customCalcMode() === 'AI' && !photoEstimationResult()) {
+          <i class="pi pi-sparkles text-xs"></i>
+          <span>Analizar con IA y revisar</span>
           } @else {
           <i class="pi pi-check text-xs font-bold"></i>
           <span>Registrar {{ selectedMealLabel() }}</span>

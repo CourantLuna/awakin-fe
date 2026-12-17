@@ -76,6 +76,7 @@ export interface FoodWhatsappStoryPayload {
   carbs: number;
   fat: number;
   athleteName?: string;
+  sendToWhatsappGroup?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
