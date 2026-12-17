@@ -72,6 +72,11 @@
         <i class="pi pi-user-edit text-stone-500"></i>
         <span>Editar Perfil</span>
       </button>
+      <button (click)="isHelpManualsOpen.set(true); isMenuOpen.set(false)"
+        class="w-full flex items-center gap-2 px-3 py-2 text-xs font-black text-kin-primary hover:bg-amber-50/80 rounded-xl transition-all cursor-pointer">
+        <i class="pi pi-book text-kin-primary"></i>
+        <span>Guías y Manuales</span>
+      </button>
       <button (click)="openSettingsModal(); isMenuOpen.set(false)"
         class="w-full flex items-center gap-2 px-3 py-2 text-xs font-bold text-stone-800 hover:bg-stone-100 rounded-xl transition-all cursor-pointer">
         <i class="pi pi-cog text-stone-500"></i>
@@ -2512,3 +2517,5 @@
   </div>
 </div>
 }
+
+<app-help-manuals-modal [(visible)]="isHelpManualsOpen" />

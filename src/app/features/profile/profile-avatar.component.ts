@@ -43,6 +43,7 @@ import { WorkoutStoryModalComponent } from '../workout/components/workout-story-
 import { FoodStoryModalComponent, StoryShareData, translateMealType } from '../intake/components/food-story-modal/food-story-modal.component';
 import { KinMealsCollageModalComponent } from '../kin/components/kin-meals-collage-modal/kin-meals-collage-modal.component';
 import { KinMealPhotoItem } from '../../core/services/kin.service';
+import { HelpManualsModalComponent } from '../../shared/components/help-manuals-modal/help-manuals-modal.component';
 
 export type ProfileFeedTab = 'posts' | 'meals' | 'workouts' | 'progress';
 
@@ -60,7 +61,8 @@ export type ProfileFeedTab = 'posts' | 'meals' | 'workouts' | 'progress';
     WorkoutStoryModalComponent,
     FoodStoryModalComponent,
     KinMealsCollageModalComponent,
-    ProgressStoryPreviewComponent
+    ProgressStoryPreviewComponent,
+    HelpManualsModalComponent
   ],
   templateUrl: './profile-avatar.component.html',
   styleUrl: './profile-avatar.component.css',
@@ -204,6 +206,7 @@ export class ProfileAvatarComponent implements OnInit, OnDestroy {
   isSettingsModalOpen = signal<boolean>(false);
   isSwitcherOpen = signal<boolean>(false);
   isMenuOpen = signal<boolean>(false);
+  isHelpManualsOpen = signal<boolean>(false);
   selectedMeal = signal<NutritionMealRecord | null>(null);
   selectedPost = signal<AthleteFeedPost | null>(null);
 
