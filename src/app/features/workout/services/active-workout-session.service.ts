@@ -1,4 +1,5 @@
 import { Injectable, inject, signal, computed, effect } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { ExerciseApiService } from './exercise-api.service';
 import { ExerciseHistorySet, WorkoutSupabaseService } from './workout-supabase.service';
 import { ExerciseSummary } from '../models/exercises.models';
@@ -131,8 +132,12 @@ export class ActiveWorkoutSessionService {
 
   public formattedElapsed = computed(() => {
     const sec = this.elapsedSeconds();
-    const mins = Math.floor(sec / 60);
+    const hrs = Math.floor(sec / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
     const rem = sec % 60;
+    if (hrs > 0) {
+      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   });
 
@@ -225,6 +230,7 @@ export class ActiveWorkoutSessionService {
 
       this.sessionExercises.set(mapped);
       void this.hydrateMissingExerciseHistory(params.athleteId, mapped);
+      void this.hydrateMissingExerciseDetails(mapped);
     } else {
       this.sessionName.set('Entrenamiento Libre');
       this.sessionDescription.set('Sesión personalizada sin plantilla');
@@ -303,20 +309,30 @@ export class ActiveWorkoutSessionService {
     return saved;
   }
 
-  public togglePause(): void {
+  public pauseTimer(): void {
+    if (this.isPaused()) return;
+    this.pausedAtMs.set(Date.now());
+    this.isPaused.set(true);
+  }
+
+  public resumeTimer(): void {
+    if (!this.isPaused()) return;
     const now = Date.now();
+    const pausedSince = this.pausedAtMs();
+    if (pausedSince != null) {
+      const pausedDelta = Math.max(0, now - pausedSince);
+      this.startedAtMs.update((s) => s + pausedDelta);
+    }
+    this.pausedAtMs.set(null);
+    this.isPaused.set(false);
+    this.updateTimers();
+  }
+
+  public togglePause(): void {
     if (!this.isPaused()) {
-      this.pausedAtMs.set(now);
-      this.isPaused.set(true);
+      this.pauseTimer();
     } else {
-      const pausedSince = this.pausedAtMs();
-      if (pausedSince != null) {
-        const pausedDelta = Math.max(0, now - pausedSince);
-        this.startedAtMs.update((s) => s + pausedDelta);
-      }
-      this.pausedAtMs.set(null);
-      this.isPaused.set(false);
-      this.updateTimers();
+      this.resumeTimer();
     }
   }
 
@@ -735,6 +751,9 @@ export class ActiveWorkoutSessionService {
       this.restTotal.set(parsed.restTotalSeconds || 90);
       this.volumeUnit.set(parsed.volumeUnit || 'lb');
       this.sessionExercises.set(parsed.exercises || []);
+      if (parsed.exercises?.length) {
+        void this.hydrateMissingExerciseDetails(parsed.exercises);
+      }
 
       this.hasActiveSession.set(true);
       this.isDrawerOpen.set(false); // Al recargar app, aparece minimizada encima del navbar bottom
@@ -828,6 +847,84 @@ export class ActiveWorkoutSessionService {
   private attachLocalPreviousToExercise(ex: ActiveSessionExercise): ActiveSessionExercise {
     const localPrev = this.findLatestSetsInLocalLogs(ex.exercise_api_id, ex.exercise_name);
     return localPrev ? this.applyPreviousSetsToExercise(ex, localPrev) : ex;
+  }
+
+  public async hydrateMissingExerciseDetails(
+    exercises?: ActiveSessionExercise[]
+  ): Promise<void> {
+    const list = exercises || this.sessionExercises();
+    if (!list.length) return;
+
+    const apiIds = Array.from(
+      new Set(
+        list
+          .filter(
+            (ex) =>
+              !ex.is_custom &&
+              !!ex.exercise_api_id &&
+              (!ex.image_url || !ex.gif_url || !ex.instruction_steps || ex.instruction_steps.length === 0)
+          )
+          .map((ex) => String(ex.exercise_api_id).trim())
+          .filter(Boolean)
+      )
+    );
+
+    if (!apiIds.length) return;
+
+    const detailMap = new Map<string, any>();
+    await Promise.all(
+      apiIds.map(async (id) => {
+        try {
+          const res = await firstValueFrom(this.exerciseApi.getExerciseDetail(id));
+          if (res?.data) {
+            detailMap.set(id, res.data);
+          }
+        } catch {
+          // Ignorar fallo individual de red/offline
+        }
+      })
+    );
+
+    if (!detailMap.size) return;
+
+    this.sessionExercises.update((current) =>
+      current.map((ex) => {
+        const id = ex.exercise_api_id ? String(ex.exercise_api_id).trim() : '';
+        if (!id || !detailMap.has(id)) return ex;
+        const d = detailMap.get(id);
+        const nextImage = ex.image_url || (d.image ? this.exerciseApi.getMediaUrl(d.image) : undefined);
+        const nextGif = ex.gif_url || (d.gif_url ? this.exerciseApi.getMediaUrl(d.gif_url) : undefined);
+        const nextSteps =
+          ex.instruction_steps && ex.instruction_steps.length > 0
+            ? ex.instruction_steps
+            : d.instruction_steps?.length
+              ? d.instruction_steps
+              : d.instruction
+                ? [d.instruction]
+                : [];
+        const nextSecondary =
+          ex.secondary_muscles && ex.secondary_muscles.length > 0
+            ? ex.secondary_muscles
+            : d.secondary_muscles || [];
+
+        return {
+          ...ex,
+          exercise_name:
+            ex.exercise_name && !ex.exercise_name.startsWith('Ejercicio ')
+              ? ex.exercise_name
+              : d.name || ex.exercise_name,
+          target_muscle:
+            ex.target_muscle && ex.target_muscle !== 'general'
+              ? ex.target_muscle
+              : d.target || ex.target_muscle,
+          equipment: ex.equipment || d.equipment || 'body weight',
+          secondary_muscles: nextSecondary,
+          image_url: nextImage,
+          gif_url: nextGif,
+          instruction_steps: nextSteps,
+        };
+      })
+    );
   }
 
   private async hydrateMissingExerciseHistory(

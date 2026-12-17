@@ -75,8 +75,136 @@ export class WorkoutSessionDrawerComponent {
   readonly setTypes: WorkoutSetType[] = ['WARMUP', 'WORKING', 'DROPSET', 'FAILURE', 'AMRAP', 'SUPERSET'];
 
   // Modales auxiliares dentro de la sesión
-  inspectedExercise = signal<ActiveSessionExercise | null>(null);
-  inspectedExerciseTab = signal<'instructions' | 'history'>('instructions');
+  inspectedExerciseTempId = signal<string | null>(null);
+  private inspectedExerciseFallback = signal<ActiveSessionExercise | null>(null);
+  inspectedExerciseIndex = computed<number>(() => {
+    const tempId = this.inspectedExerciseTempId();
+    if (!tempId) return -1;
+    return this.activeSession.sessionExercises().findIndex((e) => e.tempId === tempId);
+  });
+  inspectedExercise = computed<ActiveSessionExercise | null>(() => {
+    const tempId = this.inspectedExerciseTempId();
+    if (!tempId) return null;
+    const live = this.activeSession.sessionExercises().find((e) => e.tempId === tempId);
+    return live || this.inspectedExerciseFallback();
+  });
+  inspectedExerciseTab = signal<'log' | 'instructions' | 'history'>('log');
+  activeMediaIndex = signal<number>(0);
+  isDarkMode = this.themeService.isDarkMode;
+
+  isLightMediaOverlay = computed<boolean>(() => {
+    if (this.isDarkMode()) return false;
+    const list = this.inspectedMediaList();
+    if (!list.length) return true;
+    const active = list[this.activeMediaIndex()] || list[0];
+    return active?.type !== 'youtube';
+  });
+
+  inspectedMediaList = computed<Array<{ url: string; rawUrl: string; type: 'youtube' | 'video' | 'image'; isLibrary: boolean }>>(() => {
+    const ex = this.inspectedExercise();
+    if (!ex) return [];
+    const items: Array<{ url: string; rawUrl: string; type: 'youtube' | 'video' | 'image'; isLibrary: boolean }> = [];
+    const seen = new Set<string>();
+
+    for (const mUrl of ex.media_urls || []) {
+      const trimmed = (mUrl || '').trim();
+      if (!trimmed || seen.has(trimmed)) continue;
+      seen.add(trimmed);
+      if (isYouTubeUrl(trimmed)) {
+        items.push({ url: trimmed, rawUrl: trimmed, type: 'youtube', isLibrary: false });
+      } else {
+        const resolved = this.getMediaUrl(trimmed);
+        items.push({
+          url: resolved,
+          rawUrl: trimmed,
+          type: this.isVideoMediaUrl(resolved) ? 'video' : 'image',
+          isLibrary: false,
+        });
+      }
+    }
+
+    const libMedia = ex.gif_url || ex.image_url;
+    if (libMedia && !seen.has(libMedia)) {
+      const resolved = this.getMediaUrl(libMedia);
+      if (resolved && !seen.has(resolved)) {
+        seen.add(resolved);
+        items.push({
+          url: resolved,
+          rawUrl: libMedia,
+          type: this.isVideoMediaUrl(resolved) ? 'video' : 'image',
+          isLibrary: true,
+        });
+      }
+    }
+
+    return items;
+  });
+
+  openExerciseDetail(ex: ActiveSessionExercise): void {
+    this.inspectedExerciseFallback.set(ex);
+    this.inspectedExerciseTempId.set(ex.tempId);
+    this.inspectedExerciseTab.set('log');
+    this.activeMediaIndex.set(0);
+    if (
+      !ex.is_custom &&
+      ex.exercise_api_id &&
+      (!ex.image_url || !ex.gif_url || !ex.instruction_steps || ex.instruction_steps.length === 0)
+    ) {
+      void this.activeSession.hydrateMissingExerciseDetails([ex]);
+    }
+  }
+
+  closeExerciseDetail(): void {
+    this.inspectedExerciseTempId.set(null);
+    this.inspectedExerciseFallback.set(null);
+    this.inspectedExerciseTab.set('log');
+    this.activeMediaIndex.set(0);
+  }
+
+  navigateInspectedExercise(delta: -1 | 1): void {
+    const list = this.activeSession.sessionExercises();
+    const curIdx = this.inspectedExerciseIndex();
+    const nextIdx = curIdx + delta;
+    if (nextIdx < 0 || nextIdx >= list.length) return;
+    const nextEx = list[nextIdx];
+    this.inspectedExerciseFallback.set(nextEx);
+    this.inspectedExerciseTempId.set(nextEx.tempId);
+    this.activeMediaIndex.set(0);
+    if (typeof document !== 'undefined') {
+      const carousel = document.getElementById('awakin-exercise-media-carousel');
+      if (carousel) carousel.scrollTo({ left: 0, behavior: 'auto' });
+    }
+    if (
+      !nextEx.is_custom &&
+      nextEx.exercise_api_id &&
+      (!nextEx.image_url || !nextEx.gif_url || !nextEx.instruction_steps || nextEx.instruction_steps.length === 0)
+    ) {
+      void this.activeSession.hydrateMissingExerciseDetails([nextEx]);
+    }
+  }
+
+  getExerciseCompletedSetsCount(ex: ActiveSessionExercise): number {
+    return (ex.sets || []).filter((s) => s.is_completed).length;
+  }
+
+  onMediaCarouselScroll(event: Event): void {
+    const el = event.target as HTMLElement | null;
+    if (!el || !el.clientWidth) return;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    if (idx !== this.activeMediaIndex()) {
+      this.activeMediaIndex.set(idx);
+    }
+  }
+
+  scrollToMediaSlide(index: number): void {
+    this.activeMediaIndex.set(index);
+    const container = typeof document !== 'undefined'
+      ? document.getElementById('awakin-exercise-media-carousel')
+      : null;
+    if (!container) return;
+    container.scrollTo({ left: index * container.clientWidth, behavior: 'smooth' });
+  }
+
   showAllSessionMuscles = signal<boolean>(false);
   isMuscleCardCollapsed = signal<boolean>(false);
   isCustomModalOpen = signal<boolean>(false);
@@ -90,10 +218,10 @@ export class WorkoutSessionDrawerComponent {
   activeWeightTarget = signal<{ exIdx: number; setIdx: number } | null>(null);
   private weightBlurTimer: any = null;
 
-  // Editor de tiempo de sesión (pausar / ajustar cronómetro tipo Hevy)
+  // Editor de tiempo de sesión (Horas : Minutos, sin AM/PM)
   isTimerEditorOpen = signal<boolean>(false);
+  timerEditHours = signal<number>(0);
   timerEditMinutes = signal<number>(0);
-  timerEditSeconds = signal<number>(0);
 
   activeWeightExercise = computed(() => {
     const t = this.activeWeightTarget();
@@ -173,23 +301,27 @@ export class WorkoutSessionDrawerComponent {
     this.activeSession.applyPreviousToSet(exIdx, setIdx);
   }
 
+  formatDurationLabel(totalMinutes: number): string {
+    const m = Math.max(1, Math.round(Number(totalMinutes) || 0));
+    const hrs = Math.floor(m / 60);
+    const rem = m % 60;
+    if (hrs > 0) {
+      return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
+    }
+    return `${rem} min`;
+  }
+
   openTimerEditor(): void {
-    const sec = this.activeSession.elapsedSeconds();
-    this.timerEditMinutes.set(Math.floor(sec / 60));
-    this.timerEditSeconds.set(sec % 60);
+    const totalMins = Math.floor(this.activeSession.elapsedSeconds() / 60);
+    this.timerEditHours.set(Math.floor(totalMins / 60));
+    this.timerEditMinutes.set(totalMins % 60);
     this.isTimerEditorOpen.set(true);
   }
 
-  adjustTimerDraft(deltaSeconds: number): void {
-    const current = Math.max(0, (Number(this.timerEditMinutes()) || 0) * 60 + (Number(this.timerEditSeconds()) || 0) + deltaSeconds);
-    this.timerEditMinutes.set(Math.floor(current / 60));
-    this.timerEditSeconds.set(current % 60);
-  }
-
   applyTimerEdit(): void {
-    const mins = Math.max(0, Math.round(Number(this.timerEditMinutes()) || 0));
-    const secs = Math.max(0, Math.min(59, Math.round(Number(this.timerEditSeconds()) || 0)));
-    this.activeSession.setElapsedSeconds(mins * 60 + secs);
+    const hrs = Math.max(0, Math.min(23, Math.round(Number(this.timerEditHours()) || 0)));
+    const mins = Math.max(0, Math.min(59, Math.round(Number(this.timerEditMinutes()) || 0)));
+    this.activeSession.setElapsedSeconds((hrs * 60 + mins) * 60);
     this.isTimerEditorOpen.set(false);
   }
 
@@ -300,7 +432,9 @@ export class WorkoutSessionDrawerComponent {
 
   isVideoMediaUrl(url?: string | null): boolean {
     if (!url) return false;
-    return /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url) || url.includes('video');
+    // Imágenes/GIFs nunca deben renderizarse en <video>, aunque vivan en una carpeta /videos/ (ej: videos/0001.gif)
+    if (/\.(gif|png|jpe?g|webp|avif|svg)(\?.*)?$/i.test(url)) return false;
+    return /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(url);
   }
 
   getMediaUrl(path?: string | null): string {
@@ -315,6 +449,7 @@ export class WorkoutSessionDrawerComponent {
       return this.getMediaUrl(ex.media_urls[0]);
     }
     if (ex.image_url) return this.getMediaUrl(ex.image_url);
+    if (ex.gif_url) return this.getMediaUrl(ex.gif_url);
     return null;
   }
 
@@ -358,14 +493,25 @@ export class WorkoutSessionDrawerComponent {
   isCancelConfirmOpen = signal<boolean>(false);
 
   // Paso de finalización (Guardar Log)
+  readonly workoutLocationOptions: string[] = [
+    'Gimnasio',
+    'Casa',
+    'Aire libre / Parque',
+    'Box / Estudio',
+    'Hotel / Viaje',
+    'Otro',
+  ];
   isFinishStepOpen = signal<boolean>(false);
   finishDurationMinutes = signal<number>(45);
-  finishLocation = signal<string>('');
+  finishDurationHours = signal<number>(0);
+  finishDurationMins = signal<number>(45);
+  finishLocation = signal<string>('Gimnasio');
   finishNotes = signal<string>('');
   finishPhotoFile = signal<File | null>(null);
   finishPhotoPreview = signal<string | null>(null);
   isSavingLog = signal<boolean>(false);
   saveError = signal<string | null>(null);
+  private wasRunningBeforeFinish = false;
 
   minimize(): void {
     this.activeSession.minimizeDrawer();
@@ -450,10 +596,34 @@ export class WorkoutSessionDrawerComponent {
 
   // Finalizar sesión y guardar en workout_logs
   openFinishStep(): void {
+    this.wasRunningBeforeFinish = !this.activeSession.isPaused();
+    this.activeSession.pauseTimer();
+
     const mins = Math.max(1, Math.round(this.activeSession.elapsedSeconds() / 60));
     this.finishDurationMinutes.set(mins);
+    this.finishDurationHours.set(Math.floor(mins / 60));
+    this.finishDurationMins.set(mins % 60);
+    if (!this.finishLocation()) {
+      this.finishLocation.set('Gimnasio');
+    }
     this.saveError.set(null);
     this.isFinishStepOpen.set(true);
+  }
+
+  closeFinishStep(): void {
+    this.isFinishStepOpen.set(false);
+    if (this.wasRunningBeforeFinish && this.activeSession.hasActiveSession()) {
+      this.activeSession.resumeTimer();
+    }
+    this.wasRunningBeforeFinish = false;
+  }
+
+  onFinishDurationPartsChange(hours: any, mins: any): void {
+    const h = Math.max(0, Math.min(23, Math.round(Number(hours) || 0)));
+    const m = Math.max(0, Math.min(59, Math.round(Number(mins) || 0)));
+    this.finishDurationHours.set(h);
+    this.finishDurationMins.set(m);
+    this.finishDurationMinutes.set(Math.max(1, h * 60 + m));
   }
 
   onPhotoSelected(event: Event): void {
@@ -485,8 +655,9 @@ export class WorkoutSessionDrawerComponent {
         photoFile: this.finishPhotoFile()
       });
 
+      this.wasRunningBeforeFinish = false;
       this.isFinishStepOpen.set(false);
-      this.finishLocation.set('');
+      this.finishLocation.set('Gimnasio');
       this.finishNotes.set('');
       this.finishPhotoFile.set(null);
       this.finishPhotoPreview.set(null);

@@ -14,8 +14,7 @@
           <i class="pi pi-chevron-down text-xs"></i>
         </button>
 
-        <button type="button" (click)="openTimerEditor()"
-          title="Toca para editar el tiempo de sesión"
+        <button type="button" (click)="openTimerEditor()" title="Toca para editar el tiempo de sesión"
           class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-100/90 hover:bg-stone-200/80 border border-stone-200 shadow-2xs cursor-pointer transition-all active:scale-95">
           <span class="w-2 h-2 rounded-full"
             [ngClass]="activeSession.isPaused() ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'"></span>
@@ -24,7 +23,7 @@
             {{ activeSession.formattedElapsed() }}
           </span>
           @if (activeSession.isPaused()) {
-            <span class="text-[9px] font-black uppercase tracking-wider text-amber-600">Pausa</span>
+          <span class="text-[9px] font-black uppercase tracking-wider text-amber-600">Pausa</span>
           }
         </button>
 
@@ -166,7 +165,8 @@
           @if (allSessionMuscles.length > 3) {
           <button type="button" (click)="showAllSessionMuscles.set(!showAllSessionMuscles())"
             class="w-full py-2 px-3 rounded-xl border border-stone-200/90 bg-stone-50 hover:bg-stone-100 text-xs font-black text-stone-600 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-            <span>{{ showAllSessionMuscles() ? 'Ver menos' : 'Ver más (' + (allSessionMuscles.length - 3) + ' más)' }}</span>
+            <span>{{ showAllSessionMuscles() ? 'Ver menos' : 'Ver más (' + (allSessionMuscles.length - 3) + ' más)'
+              }}</span>
             <i class="pi text-[10px]" [ngClass]="showAllSessionMuscles() ? 'pi-chevron-up' : 'pi-chevron-down'"></i>
           </button>
           }
@@ -214,7 +214,7 @@
       <!-- Cabecera del ejercicio -->
       <div class="flex items-start gap-3">
         @let thumb = getExerciseThumb(ex);
-        <button type="button" (click)="inspectedExercise.set(ex)"
+        <button type="button" (click)="openExerciseDetail(ex)"
           class="w-16 h-16 rounded-2xl bg-stone-100 border border-stone-200 overflow-hidden shrink-0 flex items-center justify-center relative group cursor-pointer">
           @if (thumb) {
           @if (isVideoMediaUrl(thumb)) {
@@ -233,7 +233,7 @@
 
         <div class="flex-1 min-w-0">
           <div class="flex items-start justify-between gap-2">
-            <h3 (click)="inspectedExercise.set(ex)"
+            <h3 (click)="openExerciseDetail(ex)"
               class="text-sm font-black text-stone-900 uppercase tracking-tight leading-snug hover:text-awakin-sun transition-colors cursor-pointer">
               {{ exIdx + 1 }}. {{ ex.exercise_name }}
             </h3>
@@ -322,9 +322,7 @@
             </button>
           </div>
           <div class="col-span-3 flex justify-center">
-            <button type="button"
-              (click)="applyPreviousSet(exIdx, setIdx)"
-              [disabled]="prevLabel === '—'"
+            <button type="button" (click)="applyPreviousSet(exIdx, setIdx)" [disabled]="prevLabel === '—'"
               [title]="prevLabel !== '—' ? 'Toca para copiar último registro' : 'Sin registro anterior'"
               class="w-full h-8 px-1 rounded-lg text-[11px] font-bold truncate transition-all flex items-center justify-center"
               [ngClass]="prevLabel !== '—'
@@ -335,16 +333,14 @@
           </div>
           <div class="col-span-3">
             <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
-              [ngModel]="getSetWeightInput(set)"
-              [placeholder]="set.prev_weight != null ? set.prev_weight : '0'"
-              (ngModelChange)="onSetWeightInput(exIdx, setIdx, $event)"
-              (focus)="onWeightFocus(exIdx, setIdx, $event)" (blur)="onWeightBlur()"
+              [ngModel]="getSetWeightInput(set)" [placeholder]="set.prev_weight != null ? set.prev_weight : '0'"
+              (ngModelChange)="onSetWeightInput(exIdx, setIdx, $event)" (focus)="onWeightFocus(exIdx, setIdx, $event)"
+              (blur)="onWeightBlur()"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 placeholder:text-stone-400 placeholder:font-bold outline-hidden" />
           </div>
           <div class="col-span-2">
             <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*"
-              [ngModel]="getSetRepsInput(set)"
-              (ngModelChange)="onSetRepsInput(exIdx, setIdx, $event)"
+              [ngModel]="getSetRepsInput(set)" (ngModelChange)="onSetRepsInput(exIdx, setIdx, $event)"
               [placeholder]="set.prev_reps != null ? set.prev_reps : set.target_reps"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 placeholder:text-stone-400 placeholder:font-bold outline-hidden" />
           </div>
@@ -418,18 +414,18 @@
             </button>
           </div>
           <div class="col-span-3">
-            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
-              (ngModelChange)="activeSession.touchExercises()" placeholder="20"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+              [(ngModel)]="set.duration_minutes" (ngModelChange)="activeSession.touchExercises()" placeholder="20"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-3">
-            <input type="number" appNumericOnly="decimal" step="0.5" min="0" max="30" inputmode="decimal" [(ngModel)]="set.metrics!.incline"
-              (ngModelChange)="activeSession.touchExercises()" placeholder="12"
+            <input type="number" appNumericOnly="decimal" step="0.5" min="0" max="30" inputmode="decimal"
+              [(ngModel)]="set.metrics!.incline" (ngModelChange)="activeSession.touchExercises()" placeholder="12"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2">
-            <input type="number" appNumericOnly="decimal" step="0.5" min="0" inputmode="decimal" [(ngModel)]="set.metrics!.speed"
-              (ngModelChange)="activeSession.touchExercises()" placeholder="4.5"
+            <input type="number" appNumericOnly="decimal" step="0.5" min="0" inputmode="decimal"
+              [(ngModel)]="set.metrics!.speed" (ngModelChange)="activeSession.touchExercises()" placeholder="4.5"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2 flex items-center justify-center gap-1">
@@ -466,8 +462,8 @@
             </button>
           </div>
           <div class="col-span-3">
-            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
-              (ngModelChange)="activeSession.touchExercises()" placeholder="15"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+              [(ngModel)]="set.duration_minutes" (ngModelChange)="activeSession.touchExercises()" placeholder="15"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2">
@@ -514,13 +510,13 @@
             </button>
           </div>
           <div class="col-span-3">
-            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
-              (ngModelChange)="activeSession.touchExercises()" placeholder="20"
+            <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+              [(ngModel)]="set.duration_minutes" (ngModelChange)="activeSession.touchExercises()" placeholder="20"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-3">
-            <input type="number" appNumericOnly="decimal" step="0.1" min="0" inputmode="decimal" [(ngModel)]="set.metrics!.distance"
-              (ngModelChange)="activeSession.touchExercises()" placeholder="3.0"
+            <input type="number" appNumericOnly="decimal" step="0.1" min="0" inputmode="decimal"
+              [(ngModel)]="set.metrics!.distance" (ngModelChange)="activeSession.touchExercises()" placeholder="3.0"
               class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
           </div>
           <div class="col-span-2">
@@ -592,172 +588,588 @@
 </p-drawer>
 
 <!-- PICKER DE BIBLIOTECA CON BODY MAP MULTI-FILTRO (AÑADIR O REEMPLAZAR) -->
-<app-exercise-gallery-drawer [(isOpen)]="isBodyMapPickerOpen"
-  [selectionMode]="replacingExerciseIndex() === null"
-  [singleSelectMode]="replacingExerciseIndex() !== null"
-  [initialTargetMuscle]="replaceTargetMuscle()"
-  [replaceExerciseName]="replaceExerciseName()"
-  (exercisePicked)="onExerciseReplaced($event)"
+<app-exercise-gallery-drawer [(isOpen)]="isBodyMapPickerOpen" [selectionMode]="replacingExerciseIndex() === null"
+  [singleSelectMode]="replacingExerciseIndex() !== null" [initialTargetMuscle]="replaceTargetMuscle()"
+  [replaceExerciseName]="replaceExerciseName()" (exercisePicked)="onExerciseReplaced($event)"
   (exercisesPicked)="onBodyMapExercisesPicked($event)" />
 
 <app-set-type-sheet [(visible)]="setSheetVisible" [currentType]="setSheetTarget()?.setType || 'WORKING'"
   [setNumber]="setSheetTarget()?.setNumber || 1" [canDelete]="setSheetTarget()?.canDelete || false"
   (typeSelected)="onSetTypeSelected($event)" (deleteSet)="onSetDeletedFromSheet()" />
 
-<!-- MODAL: INSTRUCCIONES Y GIF DEL EJERCICIO -->
-<p-dialog [visible]="!!inspectedExercise()" (visibleChange)="$event ? null : inspectedExercise.set(null)" [modal]="true"
-  [draggable]="false" [resizable]="false" [closable]="false" [showHeader]="false" [dismissableMask]="true"
-  appendTo="body" [style]="{ width: '92vw', maxWidth: '480px', borderRadius: '24px' }"
-  styleClass="overflow-hidden shadow-2xl border border-stone-200 [&_.p-dialog-content]:!p-0">
-  @if (inspectedExercise(); as ex) {
-  <div class="bg-white flex flex-col max-h-[85vh]">
-    <div class="px-5 py-4 border-b border-stone-100 bg-stone-50/80 flex items-center justify-between">
-      <div class="min-w-0 pr-2">
-        <span class="text-[9px] font-black uppercase tracking-wider text-awakin-sun">{{
-          translateEquipmentName(ex.equipment) }}</span>
-        <h3 class="text-sm font-black text-stone-900 uppercase truncate">{{ ex.exercise_name }}</h3>
+<!-- MODAL FULLSCREEN 9:16: DETALLE, CARRUSEL MULTIMEDIA, OVERLAY MÚSCULOS Y DOCK DE TABS -->
+@if (inspectedExercise(); as ex) {
+@let mediaList = inspectedMediaList();
+@let lightOverlay = isLightMediaOverlay();
+@let exIdx = inspectedExerciseIndex();
+@let totalExercises = activeSession.sessionExercises().length;
+@let completedInEx = getExerciseCompletedSetsCount(ex);
+<div class="fixed inset-0 z-[1150] h-[100dvh] w-screen bg-white dark:bg-stone-950 overflow-y-auto overscroll-contain">
+
+  <!-- HEADER FIJO SUPERIOR (SIEMPRE LIBRE PARA CERRAR O CAMBIAR EJERCICIO) + TIMER DE DESCANSO DEBAJO -->
+  <div class="fixed top-0 inset-x-0 z-30 max-w-lg mx-auto pointer-events-none">
+    <div
+      class="px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 flex items-start justify-between gap-2.5 transition-colors"
+      [ngClass]="lightOverlay
+        ? 'bg-gradient-to-b from-white/95 via-white/85 to-transparent'
+        : 'bg-gradient-to-b from-black/85 via-black/55 to-transparent'">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span
+            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border backdrop-blur-md text-[10px] font-black uppercase tracking-wider"
+            [ngClass]="lightOverlay ? 'bg-amber-50/95 border-amber-200 text-amber-800' : 'bg-awakin-sun/20 border-awakin-sun/40 text-amber-300'">
+            {{ translateEquipmentName(ex.equipment) }}
+          </span>
+          @if (ex.rest_seconds) {
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border backdrop-blur-md text-[10px] font-bold"
+            [ngClass]="lightOverlay ? 'bg-stone-100/95 border-stone-200 text-stone-600' : 'bg-black/55 border-white/15 text-white/90'">
+            <i class="pi pi-clock text-[9px]"></i> {{ ex.rest_seconds }}s
+          </span>
+          }
+        </div>
+        <h3
+          class="mt-1 text-sm sm:text-base font-black uppercase leading-tight line-clamp-2"
+          [ngClass]="lightOverlay ? 'text-stone-900' : 'text-white drop-shadow-md'">
+          {{ ex.exercise_name }}
+        </h3>
       </div>
-      <button type="button" (click)="inspectedExercise.set(null); inspectedExerciseTab.set('instructions')"
-        class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer">
-        <i class="pi pi-times text-xs"></i>
-      </button>
+
+      <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">
+        <!-- Controles Atrás / Adelante de ejercicios de la rutina -->
+        @if (totalExercises > 1 && exIdx >= 0) {
+        <div class="flex items-center rounded-full border backdrop-blur-md p-0.5 shadow-xs"
+          [ngClass]="lightOverlay ? 'bg-white/95 border-stone-200 text-stone-700' : 'bg-black/60 border-white/20 text-white'">
+          <button type="button" (click)="navigateInspectedExercise(-1)" [disabled]="exIdx <= 0"
+            title="Ejercicio anterior"
+            class="w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-30 disabled:cursor-default active:scale-95"
+            [ngClass]="lightOverlay ? 'hover:bg-stone-100' : 'hover:bg-white/15'">
+            <i class="pi pi-chevron-left text-xs font-black"></i>
+          </button>
+          <span class="px-1.5 text-[10px] font-black font-mono tabular-nums select-none">
+            {{ exIdx + 1 }}/{{ totalExercises }}
+          </span>
+          <button type="button" (click)="navigateInspectedExercise(1)" [disabled]="exIdx >= totalExercises - 1"
+            title="Siguiente ejercicio"
+            class="w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer disabled:opacity-30 disabled:cursor-default active:scale-95"
+            [ngClass]="lightOverlay ? 'hover:bg-stone-100' : 'hover:bg-white/15'">
+            <i class="pi pi-chevron-right text-xs font-black"></i>
+          </button>
+        </div>
+        }
+
+        <button type="button" (click)="closeExerciseDetail()"
+          class="w-9 h-9 rounded-full border backdrop-blur-md flex items-center justify-center shrink-0 cursor-pointer transition-all active:scale-95 shadow-xs"
+          [ngClass]="lightOverlay ? 'bg-white/95 hover:bg-stone-100 border-stone-200 text-stone-700' : 'bg-black/60 hover:bg-black/80 border-white/20 text-white'">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+      </div>
     </div>
 
-    <!-- Tabs: Instrucciones | Historial -->
-    <div class="px-4 pt-3 pb-2 border-b border-stone-100 flex items-center gap-2 bg-white shrink-0">
-      <button type="button" (click)="inspectedExerciseTab.set('instructions')"
-        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-        [ngClass]="inspectedExerciseTab() === 'instructions' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
-        <i class="pi pi-info-circle text-xs"></i>
-        <span>Instrucciones</span>
-      </button>
-      <button type="button" (click)="inspectedExerciseTab.set('history')"
-        class="flex-1 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-        [ngClass]="inspectedExerciseTab() === 'history' ? 'bg-stone-900 text-white shadow-2xs' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
-        <i class="pi pi-chart-line text-xs"></i>
-        <span>Historial</span>
-      </button>
-    </div>
+    <!-- TEMPORIZADOR DE DESCANSO DEBAJO DEL HEADER (NUNCA TAPA EL BOTÓN CERRAR NI EL TÍTULO) -->
+    @if (activeSession.restRemaining() > 0) {
+    <div class="px-3 pb-1 pointer-events-auto">
+      <div
+        class="bg-stone-900/95 backdrop-blur-md text-white rounded-2xl px-3 py-2.5 shadow-xl border border-stone-700/80 flex items-center justify-between gap-2 animate-fade-in">
+        <div class="flex items-center gap-2.5">
+          <div
+            class="w-8 h-8 rounded-xl bg-awakin-sun/20 border border-awakin-sun/40 flex items-center justify-center text-awakin-sun shrink-0">
+            <i class="pi pi-stopwatch text-sm"></i>
+          </div>
+          <div>
+            <span class="text-[8px] font-black uppercase tracking-wider text-stone-400 block leading-none">Descanso</span>
+            <span class="text-base font-black font-mono text-awakin-sun leading-tight">{{ activeSession.formattedRest() }}</span>
+          </div>
+        </div>
 
-    <div class="p-4 overflow-y-auto space-y-4">
-      @if (inspectedExerciseTab() === 'history') {
-        <app-exercise-history-panel
-          [exerciseApiId]="ex.is_custom ? null : (ex.exercise_api_id || null)"
-          [exerciseName]="ex.exercise_name"
-          [preferredUnit]="activeSession.volumeUnit()" />
+        <div class="flex items-center gap-1.5">
+          <button type="button" (click)="activeSession.adjustRest(-15)"
+            class="px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[11px] font-bold cursor-pointer">
+            -15s
+          </button>
+          <button type="button" (click)="activeSession.adjustRest(15)"
+            class="px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[11px] font-bold cursor-pointer">
+            +15s
+          </button>
+          <button type="button" (click)="activeSession.skipRest()"
+            class="px-2.5 py-1 rounded-lg bg-awakin-sun text-white text-[11px] font-black cursor-pointer">
+            Saltar
+          </button>
+        </div>
+      </div>
+    </div>
+    }
+  </div>
+
+  <div class="w-full max-w-lg mx-auto min-h-[100dvh] flex flex-col bg-white dark:bg-stone-950">
+
+    <!-- HERO 9:16 MULTIMEDIA -->
+    <div class="relative w-full h-[88dvh] mb-7 shrink-0 bg-white dark:bg-stone-950 overflow-hidden select-none">
+
+      <!-- CARRUSEL HORIZONTAL DESLIZABLE -->
+      @if (mediaList.length > 0) {
+      <div id="awakin-exercise-media-carousel" (scroll)="onMediaCarouselScroll($event)"
+        class="flex w-full h-full overflow-x-auto snap-x snap-mandatory scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        @for (item of mediaList; track item.rawUrl; let i = $index) {
+        <div class="w-full h-full shrink-0 snap-center relative flex items-center justify-center bg-white dark:bg-stone-950">
+          @if (item.type === 'youtube') {
+          <a [href]="item.url" target="_blank" rel="noopener noreferrer"
+            class="relative block w-full h-full group overflow-hidden bg-stone-950">
+            <img [src]="getYouTubeThumbnailUrl(item.url)" [alt]="ex.exercise_name"
+              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <div
+              class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2.5">
+              <span
+                class="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-2xl group-hover:scale-110 transition-transform">
+                <i class="pi pi-play text-xl ml-1"></i>
+              </span>
+              <span
+                class="px-4 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
+                <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i
+                  class="pi pi-external-link text-[9px]"></i>
+              </span>
+            </div>
+          </a>
+          } @else if (item.type === 'video') {
+          <video [src]="item.url" autoplay loop muted playsinline
+            class="w-full h-full object-contain bg-white dark:bg-stone-950"></video>
+          } @else {
+          <img [src]="item.url" [alt]="ex.exercise_name"
+            class="w-full h-full object-contain bg-white dark:bg-stone-950" />
+          }
+        </div>
+        }
+      </div>
       } @else {
-      @let customMedia = ex.media_urls || [];
-      @if (customMedia.length > 1) {
-      <div class="w-full h-72 sm:h-80 rounded-2xl shadow-2xl overflow-hidden grid grid-cols-2 ">
-        @for (mUrl of customMedia.slice(0, 2); track mUrl) {
-        @if (isYouTubeUrl(mUrl)) {
-        <a [href]="mUrl" target="_blank" rel="noopener noreferrer"
-          class="relative block w-full h-full group overflow-hidden bg-stone-950">
-          <img [src]="getYouTubeThumbnailUrl(mUrl)" [alt]="ex.exercise_name"
-            class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-          <div class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
-            <span class="w-12 h-12 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-              <i class="pi pi-play text-base ml-0.5"></i>
-            </span>
-            <span class="px-3 py-1 rounded-full bg-black/75 border border-white/15 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5">
-              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i class="pi pi-external-link text-[9px]"></i>
-            </span>
-          </div>
-        </a>
-        } @else if (isVideoMediaUrl(getMediaUrl(mUrl))) {
-        <video [src]="getMediaUrl(mUrl)" autoplay loop muted playsinline class="w-full h-full object-cover"></video>
-        } @else {
-        <img [src]="getMediaUrl(mUrl)" [alt]="ex.exercise_name" class="w-full h-full object-cover" />
-        }
-        }
-      </div>
-      } @else if (customMedia.length === 1) {
       <div
-        class="w-full h-72 sm:h-80 rounded-2xl bg-stone-950 border border-stone-200 overflow-hidden flex items-center justify-center">
-        @if (isYouTubeUrl(customMedia[0])) {
-        <a [href]="customMedia[0]" target="_blank" rel="noopener noreferrer"
-          class="relative block w-full h-full group overflow-hidden bg-stone-950">
-          <img [src]="getYouTubeThumbnailUrl(customMedia[0])" [alt]="ex.exercise_name"
-            class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-          <div class="absolute inset-0 bg-black/35 group-hover:bg-black/45 transition-colors flex flex-col items-center justify-center gap-2">
-            <span class="w-14 h-14 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-              <i class="pi pi-play text-lg ml-0.5"></i>
-            </span>
-            <span class="px-3.5 py-1.5 rounded-full bg-black/75 border border-white/15 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
-              <i class="pi pi-youtube text-red-500 text-xs"></i> Ver en YouTube <i class="pi pi-external-link text-[9px]"></i>
-            </span>
-          </div>
-        </a>
-        } @else if (isVideoMediaUrl(getMediaUrl(customMedia[0]))) {
-        <video [src]="getMediaUrl(customMedia[0])" autoplay loop muted playsinline
-          class="w-full h-full object-cover"></video>
-        } @else {
-        <img [src]="getMediaUrl(customMedia[0])" [alt]="ex.exercise_name" class="w-full h-full object-cover" />
-        }
-      </div>
-      } @else if (ex.gif_url || ex.image_url) {
-      <div
-        class="w-full h-64 rounded-2xl bg-stone-50 border border-stone-200 overflow-hidden flex items-center justify-center">
-        <img [src]="ex.gif_url || ex.image_url" [alt]="ex.exercise_name" class="w-full h-full object-contain" />
+        class="w-full h-full flex flex-col items-center justify-center gap-3 text-stone-500 bg-white dark:bg-gradient-to-b dark:from-stone-900 dark:to-stone-950 px-6 text-center">
+        <div class="w-16 h-16 rounded-3xl bg-stone-100 dark:bg-white/5 border border-stone-200 dark:border-white/10 flex items-center justify-center">
+          <i class="pi pi-bolt text-awakin-sun text-2xl"></i>
+        </div>
+        <p class="text-xs font-bold text-stone-500 dark:text-stone-400">Sin multimedia disponible para este ejercicio</p>
       </div>
       }
 
-      <div class="grid grid-cols-2 gap-2 bg-stone-50 p-3 rounded-2xl border border-stone-200/70 text-xs">
-        <div>
-          <span class="text-[9px] font-black uppercase text-stone-400 block">Músculo Objetivo</span>
-          <span class="font-bold text-stone-900 capitalize">{{ translateMuscleName(ex.target_muscle) }}</span>
+      <!-- OVERLAY INFERIOR SOBRE LA IMAGEN/VIDEO: INDICADOR CARRUSEL + MÚSCULO OBJETIVO Y SECUNDARIOS -->
+      <div
+        class="absolute bottom-0 inset-x-0 z-20 px-4 pt-12 pb-8 pointer-events-none space-y-3"
+        [ngClass]="lightOverlay ? 'bg-gradient-to-t from-white/95 via-white/80 to-transparent' : 'bg-gradient-to-t from-black/90 via-black/60 to-transparent'">
+        <!-- Dots del carrusel si hay más de 1 media -->
+        @if (mediaList.length > 1) {
+        <div class="flex items-center justify-center gap-1.5 pointer-events-auto">
+          @for (item of mediaList; track item.rawUrl; let i = $index) {
+          <button type="button" (click)="scrollToMediaSlide(i)" [attr.aria-label]="'Ver multimedia ' + (i + 1)"
+            class="h-2 rounded-full transition-all duration-200 cursor-pointer"
+            [ngClass]="activeMediaIndex() === i ? 'w-6 bg-awakin-sun shadow-sm' : (lightOverlay ? 'w-2 bg-stone-300 hover:bg-stone-400' : 'w-2 bg-white/45 hover:bg-white/75')">
+          </button>
+          }
         </div>
-        <div>
-          <span class="text-[9px] font-black uppercase text-stone-400 block">Secundarios</span>
-          <span class="font-semibold text-stone-600 capitalize">
-            @for (sec of ex.secondary_muscles; track sec; let isLast = $last) {
-            {{ translateMuscleName(sec) }}{{ isLast ? '' : ', ' }}
-            } @empty {
-            --
+        }
+
+        <!-- Músculo objetivo y secundarios en overlay -->
+        <div class="flex flex-wrap items-end justify-between gap-2.5">
+          <div class="space-y-1">
+            <span class="text-[9px] font-black uppercase tracking-widest block"
+              [ngClass]="lightOverlay ? 'text-stone-400' : 'text-white/65'">Músculo Objetivo</span>
+            <span
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-awakin-sun text-stone-950 text-xs font-black capitalize shadow-md">
+              <i class="pi pi-bullseye text-[10px]"></i>
+              {{ translateMuscleName(ex.target_muscle) }}
+            </span>
+          </div>
+
+          @if (ex.secondary_muscles && ex.secondary_muscles.length > 0) {
+          <div class="space-y-1 max-w-[60%]">
+            <span class="text-[9px] font-black uppercase tracking-widest block"
+              [ngClass]="lightOverlay ? 'text-stone-400' : 'text-white/65'">Secundarios</span>
+            <div class="flex flex-wrap gap-1">
+              @for (sec of ex.secondary_muscles; track sec) {
+              <span
+                class="px-2.5 py-1 rounded-full border backdrop-blur-md text-[11px] font-bold capitalize"
+                [ngClass]="lightOverlay ? 'bg-stone-100 border-stone-200 text-stone-800' : 'bg-white/15 border-white/20 text-white'">
+                {{ translateMuscleName(sec) }}
+              </span>
+              }
+            </div>
+          </div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- DOCK INFERIOR: TABS VISIBLES ABAJO + CONTENIDO AL DESLIZAR -->
+    <div
+      class="relative z-10 -mt-5 rounded-t-[28px] bg-white flex-1 min-h-[24dvh] shadow-[0_-8px_28px_rgba(0,0,0,0.10)] dark:shadow-[0_-12px_36px_rgba(0,0,0,0.45)] border-t border-stone-200/70 dark:border-stone-800 flex flex-col">
+      <!-- Barra de tabs (queda debajo del header fijo al hacer scroll) -->
+      <div
+        class="sticky z-20 bg-white/95 backdrop-blur-md rounded-t-[28px] border-b border-stone-100 px-3.5 pt-2.5 pb-3 transition-[top]"
+        [ngClass]="activeSession.restRemaining() > 0 ? 'top-[132px]' : 'top-[72px]'">
+        <div class="w-10 h-1 rounded-full bg-stone-300 mx-auto mb-2.5"></div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" (click)="inspectedExerciseTab.set('log')"
+            class="py-2.5 px-2 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
+            [ngClass]="inspectedExerciseTab() === 'log' ? 'bg-stone-900 text-white shadow-sm' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+            <i class="pi pi-check-square text-xs"></i>
+            <span>Registro</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[9px] font-black leading-none"
+              [ngClass]="inspectedExerciseTab() === 'log'
+                ? (completedInEx === ex.sets.length && ex.sets.length > 0 ? 'bg-emerald-500 text-white' : 'bg-white/20 text-white')
+                : (completedInEx === ex.sets.length && ex.sets.length > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-stone-200 text-stone-600')">
+              {{ completedInEx }}/{{ ex.sets.length }}
+            </span>
+          </button>
+          <button type="button" (click)="inspectedExerciseTab.set('instructions')"
+            class="py-2.5 px-2 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
+            [ngClass]="inspectedExerciseTab() === 'instructions' ? 'bg-stone-900 text-white shadow-sm' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+            <i class="pi pi-info-circle text-xs"></i>
+            <span class="truncate">Instrucc.</span>
+          </button>
+          <button type="button" (click)="inspectedExerciseTab.set('history')"
+            class="py-2.5 px-2 rounded-xl text-[10px] sm:text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-all cursor-pointer"
+            [ngClass]="inspectedExerciseTab() === 'history' ? 'bg-stone-900 text-white shadow-sm' : 'bg-stone-100 text-stone-500 hover:bg-stone-200'">
+            <i class="pi pi-chart-line text-xs"></i>
+            <span>Historial</span>
+          </button>
+        </div>
+        <div class="mt-2 flex items-center justify-center gap-1 text-[10px] font-bold text-stone-400">
+          <i class="pi pi-chevron-up text-[9px]"></i>
+          <span>
+            @if (inspectedExerciseTab() === 'log') {
+              Desliza para registrar series
+            } @else if (inspectedExerciseTab() === 'instructions') {
+              Desliza para ver instrucciones
+            } @else {
+              Desliza para ver historial
             }
           </span>
         </div>
       </div>
 
-      @if ((customMedia.length > 0 && (ex.gif_url || ex.image_url)) || (ex.instruction_steps &&
-      ex.instruction_steps.length > 0)) {
-      <div class="space-y-2.5">
-        <h4 class="text-xs font-black uppercase tracking-wider text-stone-700 flex items-center gap-1.5">
-          <i class="pi pi-info-circle text-awakin-sun"></i>
-          <span>Instrucciones de Ejecución</span>
-        </h4>
-        @if (customMedia.length > 0 && (ex.gif_url || ex.image_url)) {
-        <div class="rounded-2xl bg-stone-50 border border-stone-200/80 p-2.5 space-y-1.5">
-          <span class="text-[9px] font-black uppercase tracking-wider text-stone-400 block px-1">
-            Referencia técnica (Biblioteca)
-          </span>
-          <div
-            class="w-full h-48 rounded-xl bg-white border border-stone-200/70 overflow-hidden flex items-center justify-center">
-            <img [src]="ex.gif_url || ex.image_url" [alt]="ex.exercise_name"
-              class="w-full h-full object-contain p-1.5" />
+      <!-- Contenido desplegable del tab activo -->
+      <div class="p-4 sm:p-5 pb-28 space-y-4">
+        @if (inspectedExerciseTab() === 'log' && exIdx >= 0) {
+          <!-- Notas del coach si existen -->
+          @if (ex.notes) {
+          <div class="w-full px-3.5 py-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 text-xs text-amber-900 flex items-start gap-2">
+            <i class="pi pi-info-circle text-awakin-sun text-sm shrink-0 mt-0.5"></i>
+            <span class="font-medium leading-relaxed">{{ ex.notes }}</span>
           </div>
+          }
+
+          <!-- Tabla de series idéntica a la sesión activa -->
+          @let exMode = ex.tracking_type || 'WEIGHT_REPS';
+          <div class="space-y-1.5">
+            @if (exMode === 'WEIGHT_REPS') {
+            <div
+              class="grid grid-cols-12 gap-1.5 px-2 text-[9px] font-black uppercase tracking-wider text-stone-400 text-center">
+              <div class="col-span-2">Serie</div>
+              <div class="col-span-3">Anterior</div>
+              <div class="col-span-3">Peso ({{ activeSession.volumeUnit() }})</div>
+              <div class="col-span-2">Reps</div>
+              <div class="col-span-2">Hecho</div>
+            </div>
+
+            @for (set of ex.sets; track set.set_number; let setIdx = $index) {
+            @let badge = getCompactSetDisplay(set.set_type, set.set_number);
+            @let prevLabel = getPreviousSetLabel(set);
+            <div class="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded-xl border transition-all" [ngClass]="set.is_completed
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : 'bg-stone-50/70 border-stone-200/70'">
+              <div class="col-span-2 flex justify-center">
+                <button type="button" (click)="openSetTypeSheet(exIdx, setIdx)" [title]="badge.title"
+                  class="w-9 h-8 rounded-lg bg-white border border-stone-200 hover:border-awakin-sun flex items-center justify-center text-xs font-black cursor-pointer transition-all active:scale-95"
+                  [ngClass]="badge.colorClass">
+                  {{ badge.text }}
+                </button>
+              </div>
+              <div class="col-span-3 flex justify-center">
+                <button type="button" (click)="applyPreviousSet(exIdx, setIdx)" [disabled]="prevLabel === '—'"
+                  [title]="prevLabel !== '—' ? 'Toca para copiar último registro' : 'Sin registro anterior'"
+                  class="w-full h-8 px-1 rounded-lg text-[11px] font-bold truncate transition-all flex items-center justify-center"
+                  [ngClass]="prevLabel !== '—'
+                    ? 'text-stone-500 hover:text-stone-900 hover:bg-stone-200/60 cursor-pointer active:scale-95'
+                    : 'text-stone-300 cursor-default'">
+                  {{ prevLabel }}
+                </button>
+              </div>
+              <div class="col-span-3">
+                <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+                  [ngModel]="getSetWeightInput(set)" [placeholder]="set.prev_weight != null ? set.prev_weight : '0'"
+                  (ngModelChange)="onSetWeightInput(exIdx, setIdx, $event)" (focus)="onWeightFocus(exIdx, setIdx, $event)"
+                  (blur)="onWeightBlur()"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 placeholder:text-stone-400 placeholder:font-bold outline-hidden" />
+              </div>
+              <div class="col-span-2">
+                <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*"
+                  [ngModel]="getSetRepsInput(set)" (ngModelChange)="onSetRepsInput(exIdx, setIdx, $event)"
+                  [placeholder]="set.prev_reps != null ? set.prev_reps : set.target_reps"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 placeholder:text-stone-400 placeholder:font-bold outline-hidden" />
+              </div>
+              <div class="col-span-2 flex items-center justify-center gap-1">
+                <button type="button" (click)="activeSession.toggleSetCompleted(exIdx, setIdx)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                  [ngClass]="set.is_completed
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'bg-white border border-stone-300 text-stone-400 hover:border-awakin-sun hover:text-awakin-sun'">
+                  <i class="pi pi-check text-xs font-black"></i>
+                </button>
+              </div>
+            </div>
+            }
+            } @else if (exMode === 'DURATION') {
+            <div
+              class="grid grid-cols-12 gap-1.5 px-2 text-[9px] font-black uppercase tracking-wider text-stone-400 text-center">
+              <div class="col-span-2">Serie</div>
+              <div class="col-span-8">Tiempo (seg)</div>
+              <div class="col-span-2">Hecho</div>
+            </div>
+            @for (set of ex.sets; track set.set_number; let setIdx = $index) {
+            @let badge = getCompactSetDisplay(set.set_type, set.set_number);
+            <div class="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded-xl border transition-all" [ngClass]="set.is_completed
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : 'bg-stone-50/70 border-stone-200/70'">
+              <div class="col-span-2 flex justify-center">
+                <button type="button" (click)="openSetTypeSheet(exIdx, setIdx)" [title]="badge.title"
+                  class="w-9 h-8 rounded-lg bg-white border border-stone-200 hover:border-awakin-sun flex items-center justify-center text-xs font-black cursor-pointer transition-all active:scale-95"
+                  [ngClass]="badge.colorClass">
+                  {{ badge.text }}
+                </button>
+              </div>
+              <div class="col-span-8">
+                <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" [(ngModel)]="set.duration_seconds"
+                  (ngModelChange)="activeSession.touchExercises()" placeholder="45"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-2 flex items-center justify-center gap-1">
+                <button type="button" (click)="activeSession.toggleSetCompleted(exIdx, setIdx)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                  [ngClass]="set.is_completed
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'bg-white border border-stone-300 text-stone-400 hover:border-awakin-sun hover:text-awakin-sun'">
+                  <i class="pi pi-check text-xs font-black"></i>
+                </button>
+              </div>
+            </div>
+            }
+            } @else if (exMode === 'TREADMILL') {
+            <div
+              class="grid grid-cols-12 gap-1.5 px-2 text-[9px] font-black uppercase tracking-wider text-stone-400 text-center">
+              <div class="col-span-2">Bloq.</div>
+              <div class="col-span-3">Min</div>
+              <div class="col-span-3">Incl.</div>
+              <div class="col-span-2">Vel.</div>
+              <div class="col-span-2">Hecho</div>
+            </div>
+            @for (set of ex.sets; track set.set_number; let setIdx = $index) {
+            @let badge = getCompactSetDisplay(set.set_type, set.set_number);
+            <div class="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded-xl border transition-all" [ngClass]="set.is_completed
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : 'bg-stone-50/70 border-stone-200/70'">
+              <div class="col-span-2 flex justify-center">
+                <button type="button" (click)="openSetTypeSheet(exIdx, setIdx)" [title]="badge.title"
+                  class="w-9 h-8 rounded-lg bg-white border border-stone-200 hover:border-awakin-sun flex items-center justify-center text-xs font-black cursor-pointer transition-all active:scale-95"
+                  [ngClass]="badge.colorClass">
+                  {{ badge.text }}
+                </button>
+              </div>
+              <div class="col-span-3">
+                <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+                  [(ngModel)]="set.duration_minutes" (ngModelChange)="activeSession.touchExercises()" placeholder="20"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-3">
+                <input type="number" appNumericOnly="decimal" step="0.5" min="0" max="30" inputmode="decimal"
+                  [(ngModel)]="set.metrics!.incline" (ngModelChange)="activeSession.touchExercises()" placeholder="12"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-2">
+                <input type="number" appNumericOnly="decimal" step="0.5" min="0" inputmode="decimal"
+                  [(ngModel)]="set.metrics!.speed" (ngModelChange)="activeSession.touchExercises()" placeholder="4.5"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-2 flex items-center justify-center gap-1">
+                <button type="button" (click)="activeSession.toggleSetCompleted(exIdx, setIdx)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                  [ngClass]="set.is_completed
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'bg-white border border-stone-300 text-stone-400 hover:border-awakin-sun hover:text-awakin-sun'">
+                  <i class="pi pi-check text-xs font-black"></i>
+                </button>
+              </div>
+            </div>
+            }
+            } @else if (exMode === 'STAIRMASTER') {
+            <div
+              class="grid grid-cols-12 gap-1.5 px-2 text-[9px] font-black uppercase tracking-wider text-stone-400 text-center">
+              <div class="col-span-2">Bloq.</div>
+              <div class="col-span-3">Min</div>
+              <div class="col-span-2">Niv.</div>
+              <div class="col-span-3">Pisos</div>
+              <div class="col-span-2">Hecho</div>
+            </div>
+            @for (set of ex.sets; track set.set_number; let setIdx = $index) {
+            @let badge = getCompactSetDisplay(set.set_type, set.set_number);
+            <div class="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded-xl border transition-all" [ngClass]="set.is_completed
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : 'bg-stone-50/70 border-stone-200/70'">
+              <div class="col-span-2 flex justify-center">
+                <button type="button" (click)="openSetTypeSheet(exIdx, setIdx)" [title]="badge.title"
+                  class="w-9 h-8 rounded-lg bg-white border border-stone-200 hover:border-awakin-sun flex items-center justify-center text-xs font-black cursor-pointer transition-all active:scale-95"
+                  [ngClass]="badge.colorClass">
+                  {{ badge.text }}
+                </button>
+              </div>
+              <div class="col-span-3">
+                <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+                  [(ngModel)]="set.duration_minutes" (ngModelChange)="activeSession.touchExercises()" placeholder="15"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-2">
+                <input type="number" appNumericOnly="integer" min="1" inputmode="numeric" [(ngModel)]="set.metrics!.level"
+                  (ngModelChange)="activeSession.touchExercises()" placeholder="6"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-3">
+                <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" [(ngModel)]="set.metrics!.floors"
+                  (ngModelChange)="activeSession.touchExercises()" placeholder="40"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-2 flex items-center justify-center gap-1">
+                <button type="button" (click)="activeSession.toggleSetCompleted(exIdx, setIdx)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                  [ngClass]="set.is_completed
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'bg-white border border-stone-300 text-stone-400 hover:border-awakin-sun hover:text-awakin-sun'">
+                  <i class="pi pi-check text-xs font-black"></i>
+                </button>
+              </div>
+            </div>
+            }
+            } @else {
+            <div
+              class="grid grid-cols-12 gap-1.5 px-2 text-[9px] font-black uppercase tracking-wider text-stone-400 text-center">
+              <div class="col-span-2">Bloq.</div>
+              <div class="col-span-3">Min</div>
+              <div class="col-span-3">Dist (km)</div>
+              <div class="col-span-2">Niv.</div>
+              <div class="col-span-2">Hecho</div>
+            </div>
+            @for (set of ex.sets; track set.set_number; let setIdx = $index) {
+            @let badge = getCompactSetDisplay(set.set_type, set.set_number);
+            <div class="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded-xl border transition-all" [ngClass]="set.is_completed
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : 'bg-stone-50/70 border-stone-200/70'">
+              <div class="col-span-2 flex justify-center">
+                <button type="button" (click)="openSetTypeSheet(exIdx, setIdx)" [title]="badge.title"
+                  class="w-9 h-8 rounded-lg bg-white border border-stone-200 hover:border-awakin-sun flex items-center justify-center text-xs font-black cursor-pointer transition-all active:scale-95"
+                  [ngClass]="badge.colorClass">
+                  {{ badge.text }}
+                </button>
+              </div>
+              <div class="col-span-3">
+                <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal"
+                  [(ngModel)]="set.duration_minutes" (ngModelChange)="activeSession.touchExercises()" placeholder="20"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-3">
+                <input type="number" appNumericOnly="decimal" step="0.1" min="0" inputmode="decimal"
+                  [(ngModel)]="set.metrics!.distance" (ngModelChange)="activeSession.touchExercises()" placeholder="3.0"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-2">
+                <input type="number" appNumericOnly="integer" min="1" inputmode="numeric" [(ngModel)]="set.metrics!.level"
+                  (ngModelChange)="activeSession.touchExercises()" placeholder="5"
+                  class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+              </div>
+              <div class="col-span-2 flex items-center justify-center gap-1">
+                <button type="button" (click)="activeSession.toggleSetCompleted(exIdx, setIdx)"
+                  class="w-8 h-8 rounded-lg flex items-center justify-center transition-all cursor-pointer active:scale-95"
+                  [ngClass]="set.is_completed
+                    ? 'bg-emerald-500 text-white shadow-xs'
+                    : 'bg-white border border-stone-300 text-stone-400 hover:border-awakin-sun hover:text-awakin-sun'">
+                  <i class="pi pi-check text-xs font-black"></i>
+                </button>
+              </div>
+            </div>
+            }
+            }
+          </div>
+
+          <!-- Añadir / Quitar serie -->
+          <div class="flex items-center justify-between pt-1">
+            <button type="button" (click)="activeSession.addSet(exIdx)"
+              class="text-xs font-black text-awakin-sun hover:underline flex items-center gap-1 cursor-pointer">
+              <i class="pi pi-plus text-[10px]"></i> Añadir serie
+            </button>
+            @if (ex.sets.length > 1) {
+            <button type="button" (click)="activeSession.removeSet(exIdx, ex.sets.length - 1)"
+              class="text-xs font-bold text-stone-400 hover:text-rose-600 cursor-pointer">
+              Quitar última
+            </button>
+            }
+          </div>
+
+          <!-- Navegación rápida al siguiente ejercicio -->
+          @if (totalExercises > 1) {
+          <div class="pt-3 border-t border-stone-100 flex items-center gap-2">
+            @if (exIdx > 0) {
+            <button type="button" (click)="navigateInspectedExercise(-1)"
+              class="px-3.5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all active:scale-95">
+              <i class="pi pi-chevron-left text-[10px]"></i>
+              <span>Anterior</span>
+            </button>
+            }
+            @if (exIdx < totalExercises - 1) {
+            <button type="button" (click)="navigateInspectedExercise(1)"
+              class="flex-1 py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+              [ngClass]="completedInEx === ex.sets.length && ex.sets.length > 0
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md shadow-emerald-600/20'
+                : 'bg-stone-900 hover:bg-stone-800 text-white'">
+              <span>Siguiente ejercicio</span>
+              <i class="pi pi-arrow-right text-[10px]"></i>
+            </button>
+            }
+          </div>
+          }
+        } @else if (inspectedExerciseTab() === 'history') {
+        <app-exercise-history-panel [exerciseApiId]="ex.is_custom ? null : (ex.exercise_api_id || null)"
+          [exerciseName]="ex.exercise_name" [preferredUnit]="activeSession.volumeUnit()" />
+        } @else {
+        @if (ex.notes) {
+        <div class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-xs text-amber-950">
+          <span class="text-[9px] font-black uppercase tracking-wider text-amber-700 block mb-1">Nota del Coach</span>
+          <p class="leading-relaxed font-medium">{{ ex.notes }}</p>
         </div>
         }
+
         @if (ex.instruction_steps && ex.instruction_steps.length > 0) {
-        <ol class="space-y-2 text-xs text-stone-600">
-          @for (step of ex.instruction_steps; track step; let i = $index) {
-          <li class="flex items-start gap-2">
-            <span
-              class="w-5 h-5 rounded-full bg-awakin-sun/15 text-stone-900 font-black text-[10px] flex items-center justify-center shrink-0">
-              {{ i + 1 }}
-            </span>
-            <span class="leading-relaxed">{{ step }}</span>
-          </li>
-          }
-        </ol>
+        <div class="space-y-3">
+          <h4 class="text-xs font-black uppercase tracking-wider text-stone-700 flex items-center gap-1.5">
+            <i class="pi pi-info-circle text-awakin-sun"></i>
+            <span>Instrucciones de Ejecución</span>
+          </h4>
+          <ol class="space-y-2.5 text-xs text-stone-600">
+            @for (step of ex.instruction_steps; track step; let i = $index) {
+            <li class="flex items-start gap-2.5 p-3 rounded-2xl bg-stone-50 border border-stone-100">
+              <span
+                class="w-6 h-6 rounded-full bg-awakin-sun/15 text-stone-900 font-black text-[11px] flex items-center justify-center shrink-0">
+                {{ i + 1 }}
+              </span>
+              <span class="leading-relaxed font-medium">{{ step }}</span>
+            </li>
+            }
+          </ol>
+        </div>
+        } @else {
+        <div class="py-8 text-center text-stone-400 text-xs font-semibold">
+          No hay instrucciones paso a paso disponibles para este ejercicio.
+        </div>
+        }
         }
       </div>
-      }
-      }
     </div>
   </div>
-  }
-</p-dialog>
+</div>
+}
 
 <!-- MODAL: PICKER RÁPIDO DE LIBRERÍA DE EJERCICIOS -->
 <p-dialog [(visible)]="isLibraryPickerOpen" [modal]="true" [draggable]="false" [resizable]="false" [closable]="false"
@@ -808,9 +1220,9 @@
 </p-dialog>
 
 <!-- MODAL: FINALIZAR Y GUARDAR ENTRENAMIENTO EN HISTÓRICO -->
-<p-dialog [(visible)]="isFinishStepOpen" [modal]="true" [draggable]="false" [resizable]="false" [closable]="false"
-  [showHeader]="false" [dismissableMask]="true" appendTo="body"
-  [style]="{ width: '94vw', maxWidth: '460px', borderRadius: '24px' }"
+<p-dialog [visible]="isFinishStepOpen()" (visibleChange)="$event ? null : closeFinishStep()" [modal]="true"
+  [draggable]="false" [resizable]="false" [closable]="false" [showHeader]="false" [dismissableMask]="true"
+  appendTo="body" [style]="{ width: '94vw', maxWidth: '460px', borderRadius: '24px' }"
   styleClass="overflow-hidden shadow-2xl border border-stone-200 [&_.p-dialog-content]:!p-0">
   <div class="bg-white flex flex-col max-h-[88vh]">
     <div class="px-5 py-4 border-b border-stone-100 bg-stone-50/80 flex items-center justify-between">
@@ -818,7 +1230,7 @@
         <h3 class="text-base font-black text-stone-900 tracking-tight">Finalizar Entrenamiento</h3>
         <p class="text-[11px] text-stone-500 font-medium">Resumen de tu sesión para el historial</p>
       </div>
-      <button type="button" (click)="isFinishStepOpen.set(false)"
+      <button type="button" (click)="closeFinishStep()"
         class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center cursor-pointer">
         <i class="pi pi-times text-xs"></i>
       </button>
@@ -839,7 +1251,7 @@
         </div>
         <div class="bg-stone-50 border border-stone-200/80 rounded-2xl p-3 text-center">
           <span class="text-[9px] font-black uppercase text-stone-400 block">Duración</span>
-          <span class="text-base font-black text-stone-900">{{ finishDurationMinutes() }} min</span>
+          <span class="text-base font-black text-stone-900">{{ formatDurationLabel(finishDurationMinutes()) }}</span>
         </div>
       </div>
 
@@ -855,18 +1267,35 @@
       </div>
       }
 
-      <!-- Duración editable y Ubicación -->
+      <!-- Duración editable (HH:MM) y Ubicación (Select) -->
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="block text-[10px] font-black uppercase tracking-wider text-stone-500 mb-1">Duración
-            (min)</label>
-          <input type="number" min="1" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="finishDurationMinutes"
-            class="w-full h-10 bg-stone-50 border border-stone-200 focus:border-awakin-sun rounded-xl px-3 text-xs font-bold text-stone-900 outline-hidden" />
+            (h : m)</label>
+          <div class="w-full h-10 bg-stone-50 border border-stone-200 focus-within:border-awakin-sun rounded-xl px-2 flex items-center justify-center gap-1">
+            <input type="number" min="0" max="23" inputmode="numeric" appNumericOnly="integer"
+              [ngModel]="finishDurationHours()"
+              (ngModelChange)="onFinishDurationPartsChange($event, finishDurationMins())"
+              placeholder="0"
+              class="w-10 bg-transparent text-center text-xs font-black font-mono text-stone-900 outline-hidden" />
+            <span class="text-[10px] font-black text-stone-400">h</span>
+            <span class="text-xs font-black text-stone-300 mx-0.5">:</span>
+            <input type="number" min="0" max="59" inputmode="numeric" appNumericOnly="integer"
+              [ngModel]="finishDurationMins()"
+              (ngModelChange)="onFinishDurationPartsChange(finishDurationHours(), $event)"
+              placeholder="45"
+              class="w-10 bg-transparent text-center text-xs font-black font-mono text-stone-900 outline-hidden" />
+            <span class="text-[10px] font-black text-stone-400">m</span>
+          </div>
         </div>
         <div>
           <label class="block text-[10px] font-black uppercase tracking-wider text-stone-500 mb-1">Ubicación</label>
-          <input type="text" inputmode="text" [(ngModel)]="finishLocation" placeholder="Ej: Gimnasio / Casa"
-            class="w-full h-10 bg-stone-50 border border-stone-200 focus:border-awakin-sun rounded-xl px-3 text-xs font-bold text-stone-900 outline-hidden" />
+          <select [(ngModel)]="finishLocation"
+            class="w-full h-10 bg-stone-50 border border-stone-200 focus:border-awakin-sun rounded-xl px-3 text-xs font-bold text-stone-900 outline-hidden cursor-pointer">
+            @for (loc of workoutLocationOptions; track loc) {
+            <option [value]="loc">{{ loc }}</option>
+            }
+          </select>
         </div>
       </div>
 
@@ -908,7 +1337,7 @@
     </div>
 
     <div class="px-5 py-3.5 border-t border-stone-100 bg-stone-50/80 flex items-center gap-2">
-      <button type="button" (click)="isFinishStepOpen.set(false)" [disabled]="isSavingLog()"
+      <button type="button" (click)="closeFinishStep()" [disabled]="isSavingLog()"
         class="px-4 py-3 rounded-2xl bg-white border border-stone-200 text-stone-600 font-bold text-xs cursor-pointer">
         Seguir
       </button>
@@ -962,15 +1391,10 @@
   </div>
 </p-dialog>
 
-<app-gym-weight-quick-bar
-  [visible]="activeSession.isDrawerOpen() && !!activeWeightTarget()"
-  [equipment]="activeWeightExercise()?.equipment"
-  [unit]="activeSession.volumeUnit()"
-  [currentWeight]="activeWeightSet()?.weight_used ?? null"
-  (weightSelected)="applyQuickWeight($event)"
-  (unitChanged)="applyQuickWeightUnit($event)"
-  (dismiss)="dismissWeightBar()"
-/>
+<app-gym-weight-quick-bar [visible]="activeSession.isDrawerOpen() && !!activeWeightTarget()"
+  [equipment]="activeWeightExercise()?.equipment" [unit]="activeSession.volumeUnit()"
+  [currentWeight]="activeWeightSet()?.weight_used ?? null" (weightSelected)="applyQuickWeight($event)"
+  (unitChanged)="applyQuickWeightUnit($event)" (dismiss)="dismissWeightBar()" />
 
 <!-- MODAL EDITOR DE TIEMPO TRANSCURRIDO (ESTILO HEVY) -->
 <p-dialog [(visible)]="isTimerEditorOpen" [modal]="true" [closable]="false" appendTo="body"
@@ -995,26 +1419,17 @@
 
     <div class="grid grid-cols-2 gap-3">
       <div class="bg-stone-50 border border-stone-200 rounded-2xl p-3 text-center">
-        <label class="block text-[9px] font-black uppercase tracking-wider text-stone-400 mb-1">Minutos</label>
-        <input type="number" min="0" appNumericOnly="integer" [(ngModel)]="timerEditMinutes"
-          class="w-full bg-white border border-stone-200 rounded-xl py-2 text-center text-lg font-black font-mono text-stone-900 outline-hidden focus:border-awakin-sun" />
+        <label class="block text-[9px] font-black uppercase tracking-wider text-stone-400 mb-1">Horas</label>
+        <input type="number" min="0" max="23" inputmode="numeric" appNumericOnly="integer"
+          [(ngModel)]="timerEditHours"
+          class="w-full bg-white border border-stone-200 rounded-xl py-2 text-center text-xl font-black font-mono text-stone-900 outline-hidden focus:border-awakin-sun" />
       </div>
       <div class="bg-stone-50 border border-stone-200 rounded-2xl p-3 text-center">
-        <label class="block text-[9px] font-black uppercase tracking-wider text-stone-400 mb-1">Segundos</label>
-        <input type="number" min="0" max="59" appNumericOnly="integer" [(ngModel)]="timerEditSeconds"
-          class="w-full bg-white border border-stone-200 rounded-xl py-2 text-center text-lg font-black font-mono text-stone-900 outline-hidden focus:border-awakin-sun" />
+        <label class="block text-[9px] font-black uppercase tracking-wider text-stone-400 mb-1">Minutos</label>
+        <input type="number" min="0" max="59" inputmode="numeric" appNumericOnly="integer"
+          [(ngModel)]="timerEditMinutes"
+          class="w-full bg-white border border-stone-200 rounded-xl py-2 text-center text-xl font-black font-mono text-stone-900 outline-hidden focus:border-awakin-sun" />
       </div>
-    </div>
-
-    <div class="grid grid-cols-4 gap-1.5">
-      <button type="button" (click)="adjustTimerDraft(-300)"
-        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">-5m</button>
-      <button type="button" (click)="adjustTimerDraft(-60)"
-        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">-1m</button>
-      <button type="button" (click)="adjustTimerDraft(60)"
-        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">+1m</button>
-      <button type="button" (click)="adjustTimerDraft(300)"
-        class="py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-black cursor-pointer">+5m</button>
     </div>
 
     <div class="flex items-center gap-2 pt-1">
