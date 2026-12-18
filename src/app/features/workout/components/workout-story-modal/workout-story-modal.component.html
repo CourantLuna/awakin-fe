@@ -24,14 +24,19 @@
 
       <!-- Contenedor de tamaño fluido para ajustar el Canvas sin desbordar ni hacer scroll -->
       <div class="w-full h-full flex items-center justify-center pr-11 sm:pr-12" style="container-type: size;">
-        <div class="overflow-hidden rounded-none shadow-md bg-stone-950 shrink-0" [ngStyle]="captureBoxStyle()">
+        <div class="overflow-hidden rounded-none shadow-md shrink-0" [ngStyle]="captureBoxStyle()"
+          [ngClass]="backgroundMode() === 'transparent' ? 'bg-stone-900' : 'bg-stone-950'"
+          [style.backgroundImage]="backgroundMode() === 'transparent' ? 'repeating-conic-gradient(#292524 0% 25%, #1c1917 0% 50%) 50% / 18px 18px' : null">
           <div #storyCaptureArea
-            class="story-preview-container relative overflow-hidden rounded-none border-0 shadow-none bg-stone-950 flex flex-col justify-center items-center w-full h-full transition-all"
+            class="story-preview-container relative overflow-hidden rounded-none border-0 shadow-none flex flex-col justify-center items-center w-full h-full transition-all"
+            [ngClass]="backgroundMode() === 'transparent' ? 'bg-transparent' : 'bg-stone-950'"
             style="border-radius: 0px !important; border: 0 !important; box-shadow: none !important;"
             (wheel)="onWheelZoom($event)">
 
-            <!-- 1. FONDO: FOTO O DEGRADADO DARK AWAKIN -->
-            @if (activeBackgroundUrl(); as bgUrl) {
+            <!-- 1. FONDO: SIN FONDO / FOTO / DEGRADADO DARK AWAKIN -->
+            @if (backgroundMode() === 'transparent') {
+            <!-- Sin fondo (PNG transparente para superponer en IG/TikTok) -->
+            } @else if (activeBackgroundUrl(); as bgUrl) {
             <img [src]="bgUrl" alt="Fondo de entrenamiento"
               class="absolute inset-0 w-full h-full object-cover select-none pointer-events-none rounded-none"
               style="border-radius: 0px !important;" />
@@ -433,11 +438,20 @@
 
           <button type="button" (click)="setDarkBackground()"
             class="flex-1 py-1.5 px-2 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
-            [ngClass]="backgroundMode() === 'dark' || (!activeBackgroundUrl())
+            [ngClass]="backgroundMode() === 'dark' || (backgroundMode() !== 'transparent' && !activeBackgroundUrl())
                   ? 'bg-awakin-sun text-white'
                   : 'bg-white/10 text-white/85 hover:bg-white/20'">
             <i class="pi pi-moon text-[11px]"></i>
             <span>Dark</span>
+          </button>
+
+          <button type="button" (click)="setTransparentBackground()"
+            class="flex-1 py-1.5 px-2 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            [ngClass]="backgroundMode() === 'transparent'
+                  ? 'bg-awakin-sun text-white'
+                  : 'bg-white/10 text-white/85 hover:bg-white/20'">
+            <i class="pi pi-stop text-[11px]"></i>
+            <span>Sin Fondo</span>
           </button>
         </div>
         } @else if (tool === 'ratio') {

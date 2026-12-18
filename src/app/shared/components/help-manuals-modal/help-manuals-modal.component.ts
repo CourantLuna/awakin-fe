@@ -106,7 +106,7 @@ const MODULE_LABELS: Record<string, string> = {
 
             <div class="flex items-center gap-1.5 shrink-0">
               @if (selectedManual(); as cur) {
-                <div class="inline-flex items-center rounded-xl bg-stone-200/80 p-0.5 text-stone-700">
+                <div class="hidden sm:inline-flex items-center rounded-xl bg-stone-200/80 p-0.5 text-stone-700">
                   <button
                     type="button"
                     (click)="zoomOutPdf()"
@@ -183,11 +183,7 @@ const MODULE_LABELS: Record<string, string> = {
               @if (isCtrlPressed() || (panMode() && pdfZoom() > 100)) {
                 <div
                   (mousedown)="startPan($event)"
-                  (touchstart)="onOverlayTouchStart($event)"
-                  (touchmove)="onOverlayTouchMove($event)"
-                  (touchend)="onOverlayTouchEnd()"
-                  (touchcancel)="onOverlayTouchEnd()"
-                  class="absolute inset-0 z-10"
+                  class="hidden sm:block absolute inset-0 z-10"
                   [style.width.%]="pdfZoom()"
                   [style.height.%]="pdfZoom()"
                   [ngClass]="isPanning() ? 'cursor-grabbing' : 'cursor-grab'"
@@ -323,8 +319,6 @@ export class HelpManualsModalComponent implements OnChanges {
   private panStartY = 0;
   private panScrollLeft = 0;
   private panScrollTop = 0;
-  private pinchStartDist = 0;
-  private pinchStartZoom = 100;
 
   @HostListener('window:keydown', ['$event'])
   onWindowKeyDown(e: KeyboardEvent): void {
@@ -377,34 +371,6 @@ export class HelpManualsModalComponent implements OnChanges {
     } else if (e.deltaY > 0) {
       this.zoomOutPdf();
     }
-  }
-
-  private getTouchDistance(touches: TouchList): number {
-    const dx = touches[0].clientX - touches[1].clientX;
-    const dy = touches[0].clientY - touches[1].clientY;
-    return Math.hypot(dx, dy);
-  }
-
-  onOverlayTouchStart(e: TouchEvent): void {
-    if (e.touches.length === 2) {
-      e.preventDefault();
-      this.pinchStartDist = this.getTouchDistance(e.touches);
-      this.pinchStartZoom = this.pdfZoom();
-    }
-  }
-
-  onOverlayTouchMove(e: TouchEvent): void {
-    if (e.touches.length === 2 && this.pinchStartDist > 0) {
-      e.preventDefault();
-      const dist = this.getTouchDistance(e.touches);
-      const scale = dist / this.pinchStartDist;
-      const nextZoom = Math.round((this.pinchStartZoom * scale) / 5) * 5;
-      this.pdfZoom.set(Math.max(100, Math.min(250, nextZoom)));
-    }
-  }
-
-  onOverlayTouchEnd(): void {
-    this.pinchStartDist = 0;
   }
 
   zoomInPdf(): void {

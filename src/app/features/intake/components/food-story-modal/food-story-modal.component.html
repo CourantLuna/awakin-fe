@@ -24,14 +24,19 @@
 
       <!-- Contenedor de tamaño fluido para ajustar el Canvas sin desbordar ni hacer scroll -->
       <div class="w-full h-full flex items-center justify-center pr-11 sm:pr-12" style="container-type: size;">
-        <div class="overflow-hidden rounded-none shadow-md bg-stone-950 shrink-0" [ngStyle]="captureBoxStyle()">
+        <div class="overflow-hidden rounded-none shadow-md shrink-0" [ngStyle]="captureBoxStyle()"
+          [ngClass]="backgroundMode() === 'transparent' ? 'bg-stone-900' : 'bg-stone-950'"
+          [style.backgroundImage]="backgroundMode() === 'transparent' ? 'repeating-conic-gradient(#292524 0% 25%, #1c1917 0% 50%) 50% / 18px 18px' : null">
           <div #storyCaptureArea
-            class="story-preview-container relative overflow-hidden rounded-none border-0 shadow-none bg-stone-950 flex flex-col justify-center items-center w-full h-full transition-all"
+            class="story-preview-container relative overflow-hidden rounded-none border-0 shadow-none flex flex-col justify-center items-center w-full h-full transition-all"
+            [ngClass]="backgroundMode() === 'transparent' ? 'bg-transparent' : 'bg-stone-950'"
             style="border-radius: 0px !important; border: 0 !important; box-shadow: none !important;"
             (wheel)="onWheelZoom($event)">
 
-            <!-- 1. FONDO: FOTO O DEGRADADO DARK AWAKIN -->
-            @if (hasMultiplePhotos()) {
+            <!-- 1. FONDO: SIN FONDO / FOTO / DEGRADADO DARK AWAKIN -->
+            @if (backgroundMode() === 'transparent') {
+            <!-- Sin fondo (PNG transparente para superponer en IG/TikTok) -->
+            } @else if (hasMultiplePhotos()) {
             <!-- Collage para comidas con múltiples fotos -->
             <div class="absolute inset-0 w-full h-full overflow-hidden select-none pointer-events-none">
               @let pList = currentData()!.photoUrls!;
@@ -530,6 +535,12 @@
           <i class="pi pi-th-large text-xs"></i>
         </button>
 
+        <button type="button" (click)="toggleTool('background')" title="Fondo" aria-label="Fondo"
+          class="w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90"
+          [ngClass]="activeTool() === 'background' ? 'bg-awakin-sun text-white shadow-sm' : 'text-white/85 hover:bg-white/15'">
+          <i class="pi pi-image text-xs"></i>
+        </button>
+
         <button type="button" (click)="toggleTool('ratio')" title="Proporción" aria-label="Proporción"
           class="w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer active:scale-90"
           [ngClass]="activeTool() === 'ratio' ? 'bg-awakin-sun text-white shadow-sm' : 'text-white/85 hover:bg-white/15'">
@@ -574,6 +585,37 @@
             <span>{{ tpl.label }}</span>
           </button>
           }
+        </div>
+        } @else if (tool === 'background') {
+        <div class="flex items-center justify-center gap-1.5">
+          @if (currentData()?.photoUrl || (currentData()?.photoUrls?.length || 0) > 0) {
+          <button type="button" (click)="backgroundMode.set('auto')"
+            class="flex-1 py-1.5 px-2 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            [ngClass]="backgroundMode() === 'auto'
+                  ? 'bg-awakin-sun text-white'
+                  : 'bg-white/10 text-white/85 hover:bg-white/20'">
+            <i class="pi pi-image text-[11px]"></i>
+            <span>Foto</span>
+          </button>
+          }
+
+          <button type="button" (click)="backgroundMode.set('dark')"
+            class="flex-1 py-1.5 px-2 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            [ngClass]="backgroundMode() === 'dark' || (backgroundMode() === 'auto' && !activeBackgroundUrl() && !hasMultiplePhotos())
+                  ? 'bg-awakin-sun text-white'
+                  : 'bg-white/10 text-white/85 hover:bg-white/20'">
+            <i class="pi pi-moon text-[11px]"></i>
+            <span>Dark</span>
+          </button>
+
+          <button type="button" (click)="backgroundMode.set('transparent')"
+            class="flex-1 py-1.5 px-2 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            [ngClass]="backgroundMode() === 'transparent'
+                  ? 'bg-awakin-sun text-white'
+                  : 'bg-white/10 text-white/85 hover:bg-white/20'">
+            <i class="pi pi-stop text-[11px]"></i>
+            <span>Sin Fondo</span>
+          </button>
         </div>
         } @else if (tool === 'ratio') {
         <div class="flex items-center gap-1.5">

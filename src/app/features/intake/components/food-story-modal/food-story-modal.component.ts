@@ -183,9 +183,10 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
   aspectRatio = signal<FoodStoryAspectRatio>('9:16');
   cardStyle = signal<FoodStoryCardStyle>('transparent'); // Default: 'Limpio' (directo sobre la foto)
   dimLevel = signal<number>(25); // 0 - 75%
-  activeTool = signal<'template' | 'ratio' | 'contrast' | 'overlay' | 'transform' | null>(null);
+  activeTool = signal<'template' | 'background' | 'ratio' | 'contrast' | 'overlay' | 'transform' | null>(null);
+  backgroundMode = signal<'auto' | 'dark' | 'transparent'>('auto');
 
-  toggleTool(tool: 'template' | 'ratio' | 'contrast' | 'overlay' | 'transform'): void {
+  toggleTool(tool: 'template' | 'background' | 'ratio' | 'contrast' | 'overlay' | 'transform'): void {
     this.activeTool.update((curr) => (curr === tool ? null : tool));
   }
 
@@ -276,6 +277,7 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
     this.showIngredientsList.set(false);
     this.exportSuccessMessage.set(null);
     this.activeTool.set(null);
+    this.backgroundMode.set('auto');
   }
 
   closeModal(): void {
@@ -291,12 +293,14 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
     return translateMealType(this.currentData()?.mealTitle);
   });
 
-  // Fondo activo (siempre la foto real de la comida)
+  // Fondo activo (siempre la foto real de la comida, salvo en dark/transparent)
   activeBackgroundUrl = computed(() => {
+    if (this.backgroundMode() !== 'auto') return null;
     return this.currentData()?.photoUrl || null;
   });
 
   hasMultiplePhotos = computed(() => {
+    if (this.backgroundMode() !== 'auto') return false;
     const urls = this.currentData()?.photoUrls;
     return !!(urls && urls.length > 1);
   });
@@ -629,7 +633,7 @@ export class FoodStoryModalComponent implements OnChanges, OnDestroy {
           const dataUrl = await captureStoryNodeAsPng(element, {
             quality: 0.95,
             pixelRatio: 3,
-            backgroundColor: '#0C0A09',
+            backgroundColor: this.backgroundMode() === 'transparent' ? 'transparent' : '#0C0A09',
           });
           const res = await fetch(dataUrl);
           const blob = await res.blob();

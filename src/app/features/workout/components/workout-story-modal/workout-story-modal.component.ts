@@ -195,7 +195,7 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
   private initialPinchCenter = { x: 0, y: 0 };
 
   // Fondo
-  backgroundMode = signal<'auto' | 'custom' | 'dark'>('auto');
+  backgroundMode = signal<'auto' | 'custom' | 'dark' | 'transparent'>('auto');
   customPhotoUrl = signal<string | null>(null);
   copiedShareLink = signal<boolean>(false);
 
@@ -243,7 +243,7 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
   // Computed Properties reactivas
   activeBackgroundUrl = computed(() => {
     const mode = this.backgroundMode();
-    if (mode === 'dark') return null;
+    if (mode === 'dark' || mode === 'transparent') return null;
     if (mode === 'custom' && this.customPhotoUrl()) return this.customPhotoUrl();
     if (this.customPhotoUrl()) return this.customPhotoUrl();
     return this.currentLog()?.photo_url || null;
@@ -610,6 +610,10 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
     this.backgroundMode.set('dark');
   }
 
+  setTransparentBackground(): void {
+    this.backgroundMode.set('transparent');
+  }
+
   setOriginalLogPhoto(): void {
     if (this.log?.photo_url) {
       this.backgroundMode.set('auto');
@@ -796,7 +800,7 @@ export class WorkoutStoryModalComponent implements OnChanges, OnDestroy {
           const dataUrl = await captureStoryNodeAsPng(element, {
             quality: 0.95,
             pixelRatio: 3,
-            backgroundColor: '#0C0A09'
+            backgroundColor: this.backgroundMode() === 'transparent' ? 'transparent' : '#0C0A09'
           });
           const res = await fetch(dataUrl);
           const blob = await res.blob();
