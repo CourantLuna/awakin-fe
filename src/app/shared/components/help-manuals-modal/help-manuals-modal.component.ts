@@ -1,11 +1,14 @@
 import { CommonModule } from '@angular/common';
 import {
   Component,
+  ElementRef,
   EventEmitter,
+  HostListener,
   Input,
   OnChanges,
   Output,
   SimpleChanges,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -126,9 +129,18 @@ const MODULE_LABELS: Record<string, string> = {
                     (click)="zoomInPdf()"
                     [disabled]="pdfZoom() >= 250"
                     class="w-7 h-7 rounded-lg hover:bg-white disabled:opacity-40 flex items-center justify-center cursor-pointer"
-                    title="Acercar"
+                    title="Acercar (Ctrl + Scroll)"
                   >
                     <i class="pi pi-plus text-[10px]"></i>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="panMode.set(!panMode())"
+                    class="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-colors"
+                    [ngClass]="panMode() ? 'bg-stone-900 text-white' : 'hover:bg-white text-stone-600'"
+                    title="Modo mover (arrastrar con clic izquierdo)"
+                  >
+                    <i class="pi pi-arrows-alt text-[10px]"></i>
                   </button>
                 </div>
                 <a
@@ -154,17 +166,33 @@ const MODULE_LABELS: Record<string, string> = {
           <!-- BODY: VISOR PDF O ÍNDICE FAQ -->
           @if (selectedManual(); as cur) {
             <div
-              class="flex-1 bg-stone-900 relative overflow-auto"
+              #pdfScrollContainer
+              (wheel)="onPdfWheel($event)"
+              class="flex-1 bg-stone-900 relative overflow-auto select-none"
               style="-webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom;"
             >
               <iframe
                 [src]="getSafeEmbedUrl(cur.pdf_url)"
                 [style.width.%]="pdfZoom()"
                 [style.height.%]="pdfZoom()"
+                [class.pointer-events-none]="isCtrlPressed() || isPanning() || (panMode() && pdfZoom() > 100)"
                 class="border-0 block"
                 allow="autoplay"
                 title="Vista previa del manual"
               ></iframe>
+              @if (isCtrlPressed() || (panMode() && pdfZoom() > 100)) {
+                <div
+                  (mousedown)="startPan($event)"
+                  (touchstart)="onOverlayTouchStart($event)"
+                  (touchmove)="onOverlayTouchMove($event)"
+                  (touchend)="onOverlayTouchEnd()"
+                  (touchcancel)="onOverlayTouchEnd()"
+                  class="absolute inset-0 z-10"
+                  [style.width.%]="pdfZoom()"
+                  [style.height.%]="pdfZoom()"
+                  [ngClass]="isPanning() ? 'cursor-grabbing' : 'cursor-grab'"
+                ></div>
+              }
             </div>
           } @else {
             <div class="p-4 border-b border-stone-100 space-y-3 shrink-0 bg-white">
@@ -285,8 +313,99 @@ export class HelpManualsModalComponent implements OnChanges {
   manuals = signal<ClientAppManual[]>([]);
   searchQuery = signal('');
   selectedModule = signal<string>('ALL');
+  @ViewChild('pdfScrollContainer') pdfScrollContainerRef?: ElementRef<HTMLDivElement>;
   selectedManual = signal<ClientAppManual | null>(null);
   pdfZoom = signal<number>(100);
+  panMode = signal<boolean>(true);
+  isCtrlPressed = signal<boolean>(false);
+  isPanning = signal<boolean>(false);
+  private panStartX = 0;
+  private panStartY = 0;
+  private panScrollLeft = 0;
+  private panScrollTop = 0;
+  private pinchStartDist = 0;
+  private pinchStartZoom = 100;
+
+  @HostListener('window:keydown', ['$event'])
+  onWindowKeyDown(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.metaKey) this.isCtrlPressed.set(true);
+  }
+
+  @HostListener('window:keyup', ['$event'])
+  onWindowKeyUp(e: KeyboardEvent): void {
+    if (!e.ctrlKey && !e.metaKey) this.isCtrlPressed.set(false);
+  }
+
+  @HostListener('window:blur')
+  onWindowBlur(): void {
+    this.isCtrlPressed.set(false);
+    this.isPanning.set(false);
+  }
+
+  @HostListener('window:mousemove', ['$event'])
+  onWindowMouseMove(e: MouseEvent): void {
+    if (!this.isPanning()) return;
+    const el = this.pdfScrollContainerRef?.nativeElement;
+    if (!el) return;
+    el.scrollLeft = this.panScrollLeft - (e.clientX - this.panStartX);
+    el.scrollTop = this.panScrollTop - (e.clientY - this.panStartY);
+  }
+
+  @HostListener('window:mouseup')
+  onWindowMouseUp(): void {
+    if (this.isPanning()) this.isPanning.set(false);
+  }
+
+  startPan(e: MouseEvent): void {
+    if (e.button !== 0 || !this.panMode() || this.pdfZoom() <= 100) return;
+    const el = this.pdfScrollContainerRef?.nativeElement;
+    if (!el) return;
+    e.preventDefault();
+    this.isPanning.set(true);
+    this.panStartX = e.clientX;
+    this.panStartY = e.clientY;
+    this.panScrollLeft = el.scrollLeft;
+    this.panScrollTop = el.scrollTop;
+  }
+
+  onPdfWheel(e: WheelEvent): void {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.deltaY < 0) {
+      this.zoomInPdf();
+    } else if (e.deltaY > 0) {
+      this.zoomOutPdf();
+    }
+  }
+
+  private getTouchDistance(touches: TouchList): number {
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return Math.hypot(dx, dy);
+  }
+
+  onOverlayTouchStart(e: TouchEvent): void {
+    if (e.touches.length === 2) {
+      e.preventDefault();
+      this.pinchStartDist = this.getTouchDistance(e.touches);
+      this.pinchStartZoom = this.pdfZoom();
+    }
+  }
+
+  onOverlayTouchMove(e: TouchEvent): void {
+    if (e.touches.length === 2 && this.pinchStartDist > 0) {
+      e.preventDefault();
+      const dist = this.getTouchDistance(e.touches);
+      const scale = dist / this.pinchStartDist;
+      const nextZoom = Math.round((this.pinchStartZoom * scale) / 5) * 5;
+      this.pdfZoom.set(Math.max(100, Math.min(250, nextZoom)));
+    }
+  }
+
+  onOverlayTouchEnd(): void {
+    this.pinchStartDist = 0;
+  }
 
   zoomInPdf(): void {
     this.pdfZoom.update((z) => Math.min(250, z + 25));
@@ -298,6 +417,7 @@ export class HelpManualsModalComponent implements OnChanges {
 
   resetPdfZoom(): void {
     this.pdfZoom.set(100);
+    this.isPanning.set(false);
   }
 
   availableModules = computed(() => {
