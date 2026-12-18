@@ -80,7 +80,7 @@ const MODULE_LABELS: Record<string, string> = {
               @if (selectedManual()) {
                 <button
                   type="button"
-                  (click)="selectedManual.set(null)"
+                  (click)="selectedManual.set(null); resetPdfZoom()"
                   class="w-9 h-9 rounded-xl bg-stone-200/80 hover:bg-stone-300 text-stone-700 flex items-center justify-center cursor-pointer shrink-0"
                   title="Volver al índice"
                 >
@@ -101,13 +101,41 @@ const MODULE_LABELS: Record<string, string> = {
               </div>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 shrink-0">
               @if (selectedManual(); as cur) {
+                <div class="inline-flex items-center rounded-xl bg-stone-200/80 p-0.5 text-stone-700">
+                  <button
+                    type="button"
+                    (click)="zoomOutPdf()"
+                    [disabled]="pdfZoom() <= 100"
+                    class="w-7 h-7 rounded-lg hover:bg-white disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                    title="Alejar"
+                  >
+                    <i class="pi pi-minus text-[10px]"></i>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="resetPdfZoom()"
+                    class="px-1.5 h-7 text-[10px] font-black tabular-nums cursor-pointer"
+                    title="Restablecer zoom"
+                  >
+                    {{ pdfZoom() }}%
+                  </button>
+                  <button
+                    type="button"
+                    (click)="zoomInPdf()"
+                    [disabled]="pdfZoom() >= 250"
+                    class="w-7 h-7 rounded-lg hover:bg-white disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                    title="Acercar"
+                  >
+                    <i class="pi pi-plus text-[10px]"></i>
+                  </button>
+                </div>
                 <a
                   [href]="cur.pdf_url"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-black flex items-center gap-1.5"
+                  class="px-2.5 sm:px-3 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-black flex items-center gap-1.5"
                 >
                   <i class="pi pi-external-link text-[10px]"></i>
                   <span class="hidden sm:inline">Abrir PDF</span>
@@ -125,10 +153,15 @@ const MODULE_LABELS: Record<string, string> = {
 
           <!-- BODY: VISOR PDF O ÍNDICE FAQ -->
           @if (selectedManual(); as cur) {
-            <div class="flex-1 bg-stone-900 relative">
+            <div
+              class="flex-1 bg-stone-900 relative overflow-auto"
+              style="-webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom;"
+            >
               <iframe
                 [src]="getSafeEmbedUrl(cur.pdf_url)"
-                class="w-full h-full border-0"
+                [style.width.%]="pdfZoom()"
+                [style.height.%]="pdfZoom()"
+                class="border-0 block"
                 allow="autoplay"
                 title="Vista previa del manual"
               ></iframe>
@@ -253,6 +286,19 @@ export class HelpManualsModalComponent implements OnChanges {
   searchQuery = signal('');
   selectedModule = signal<string>('ALL');
   selectedManual = signal<ClientAppManual | null>(null);
+  pdfZoom = signal<number>(100);
+
+  zoomInPdf(): void {
+    this.pdfZoom.update((z) => Math.min(250, z + 25));
+  }
+
+  zoomOutPdf(): void {
+    this.pdfZoom.update((z) => Math.max(100, z - 25));
+  }
+
+  resetPdfZoom(): void {
+    this.pdfZoom.set(100);
+  }
 
   availableModules = computed(() => {
     const mods = new Set<string>();
