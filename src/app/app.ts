@@ -4,6 +4,7 @@ import { RouterOutlet, Router } from '@angular/router'; // <-- Importamos Router
 import { PrimeNGModule } from './shared/prime-ng.module';
 import { NavigationComponent } from './components/navigation/navigation.component';
 import { AuthService } from './core/services/auth.service';
+import { supabaseClient } from './core/services/supabase.service';
 import { installGlobalAvatarFallback } from './core/helpers/avatar-fallback.helper';
 import { ThemeService } from './core/services/theme.service';
 import { PwaUpdateService } from './core/services/pwa-update.service';
@@ -42,6 +43,8 @@ export class App {
   public readonly workoutSupabase = inject(WorkoutSupabaseService);
   public readonly activeSession = inject(ActiveWorkoutSessionService);
   public readonly pushService = inject(PushNotificationService);
+  public readonly activeAnnouncement = signal<{ id: string; title: string; image_url: string; cta_label: string } | null>(null);
+  private readonly announcementStorageKey = 'awakin_seen_announcement_id';
 
   constructor() {
     installGlobalAvatarFallback();
@@ -51,11 +54,20 @@ export class App {
       const online = this.networkStatus.isOnline();
       if (loggedIn && online) {
         void this.pushService.initForCurrentAthlete();
+        void this.loadActiveAnnouncement();
       }
       if (loggedIn && kinId && online) {
         this.kinService.loadEvents(kinId);
       }
     });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && this.isLoggedIn() && this.networkStatus.isOnline()) {
+          void this.loadActiveAnnouncement();
+        }
+      });
+    }
 
     effect(() => {
       if (this.networkStatus.isOnline()) {
@@ -73,6 +85,39 @@ export class App {
   openKinAgendaFromPopup(eventId: string): void {
     this.kinService.dismissPopupEvent(eventId);
     this.router.navigate(['/kin']);
+  }
+
+  async loadActiveAnnouncement(): Promise<void> {
+    try {
+      const { data, error } = await supabaseClient
+        .from('app_announcements')
+        .select('id, title, image_url, cta_label')
+        .eq('is_active', true)
+        .gt('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (error || !data || data.length === 0) {
+        this.activeAnnouncement.set(null);
+        return;
+      }
+      const ann = data[0];
+      const seenId = typeof localStorage !== 'undefined' ? localStorage.getItem(this.announcementStorageKey) : null;
+      if (seenId === ann.id) {
+        this.activeAnnouncement.set(null);
+        return;
+      }
+      this.activeAnnouncement.set(ann);
+    } catch {
+      // Silencioso si no hay red o la tabla aún no existe
+    }
+  }
+
+  dismissAnnouncement(): void {
+    const current = this.activeAnnouncement();
+    if (current && typeof localStorage !== 'undefined') {
+      localStorage.setItem(this.announcementStorageKey, current.id);
+    }
+    this.activeAnnouncement.set(null);
   }
 
   // Computed Signal: Muestra navegación solo cuando está activo y completó el onboarding
