@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { environment } from '../../../environments/environment';
 import {
   DishItem,
   MenuPlan,
@@ -164,6 +165,17 @@ function buildMealCards(menu: MenuPlan): MealCardData[] {
         coverUrls.push(dish.coverImageUrl);
       }
       for (const ing of dish.ingredients || []) {
+        if (!dish.coverImageUrl) {
+          const dIngUrl =
+            (ing as any).coverImageUrl ||
+            (ing as any).photo_urls?.[0] ||
+            (ing as any).image_url ||
+            (ing as any).photo_url ||
+            null;
+          if (dIngUrl && !coverUrls.includes(dIngUrl)) {
+            coverUrls.push(dIngUrl);
+          }
+        }
         ingRows.push({
           name: ing.name,
           qtyText: formatQuantity(ing.quantity, ing.unit, ing.mode),
@@ -177,7 +189,12 @@ function buildMealCards(menu: MenuPlan): MealCardData[] {
       totalP += m.protein;
       totalC += m.carbs;
       totalF += m.fat;
-      const liUrl = (li as any).coverImageUrl || (li as any).photo_urls?.[0] || null;
+      const liUrl =
+        (li as any).coverImageUrl ||
+        (li as any).photo_urls?.[0] ||
+        (li as any).image_url ||
+        (li as any).photo_url ||
+        null;
       if (liUrl && !coverUrls.includes(liUrl)) {
         coverUrls.push(liUrl);
       }
@@ -247,7 +264,7 @@ function computeMenuSignature(cards: MealCardData[]): string {
     .join('||');
 }
 
-function loadHtmlImage(src: string, timeoutMs = 3000): Promise<HTMLImageElement | null> {
+function loadHtmlImageDirect(src: string, timeoutMs = 4500): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     if (typeof Image === 'undefined') {
       resolve(null);
@@ -266,6 +283,18 @@ function loadHtmlImage(src: string, timeoutMs = 3000): Promise<HTMLImageElement 
     };
     img.src = src;
   });
+}
+
+async function loadHtmlImage(src: string, timeoutMs = 4500): Promise<HTMLImageElement | null> {
+  if (!src) return null;
+  const direct = await loadHtmlImageDirect(src, timeoutMs);
+  if (direct) return direct;
+  if (/^https?:\/\//i.test(src) && !src.includes('/system/image-proxy')) {
+    const proxyBase = environment?.apiUrl || 'https://api.awakin.app/api/v1';
+    const proxied = `${proxyBase}/system/image-proxy?url=${encodeURIComponent(src)}`;
+    return loadHtmlImageDirect(proxied, 7000);
+  }
+  return null;
 }
 
 /**

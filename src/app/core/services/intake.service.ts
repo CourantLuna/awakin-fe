@@ -582,6 +582,12 @@ export class IntakeService {
       const rawLoose = m.loose_ingredients || m.looseIngredients || m.intake_menu_ingredients || [];
       const looseIngredients: LooseIngredientItem[] = rawLoose.map((li: any) => {
         const ing = li.intake_ingredients || li;
+        const liCover =
+          ing.cover_image_url ||
+          (Array.isArray(ing.photo_urls) && ing.photo_urls[0]) ||
+          ing.image_url ||
+          ing.photo_url ||
+          null;
         return {
           id: String(li.id || ing.id),
           ingredientId: String(li.ingredient_id || ing.id),
@@ -598,8 +604,10 @@ export class IntakeService {
           unitWeightGrams: ing.unit_weight_grams != null
             ? Number(ing.unit_weight_grams)
             : (li.unit_weight_grams != null ? Number(li.unit_weight_grams) : undefined),
-          sourceClassification: ing.source_classification
-        };
+          sourceClassification: ing.source_classification,
+          coverImageUrl: liCover,
+          photo_urls: Array.isArray(ing.photo_urls) ? ing.photo_urls : (liCover ? [liCover] : []),
+        } as LooseIngredientItem;
       });
 
       let finalKcal = kcal;
