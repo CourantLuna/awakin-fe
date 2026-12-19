@@ -200,7 +200,8 @@ export class WorkoutUserComponent implements OnInit {
       const kin = this.themeService.activeKin();
       const a = this.athlete();
       const athleteName = a ? `${a.first_name || ''} ${a.last_name || ''}`.trim() || a.username : null;
-      await generateWorkoutPlanPdf(plan, {
+      const hydratedPlan = await this.workoutService.ensurePlanHydratedForExport(plan);
+      await generateWorkoutPlanPdf(hydratedPlan, {
         kinName: kin?.team_name || 'AWAKIN',
         kinLogoUrl: kin?.team_logo_url || null,
         awakinWorkoutIconUrl: '/icons/workout-active.png',

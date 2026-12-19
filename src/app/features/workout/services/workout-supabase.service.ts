@@ -1368,6 +1368,24 @@ export class WorkoutSupabaseService {
     return routine;
   }
 
+  public async ensurePlanHydratedForExport(plan: WorkoutPlan): Promise<WorkoutPlan> {
+    const routinesToHydrate: WorkoutRoutine[] = [];
+    for (const pr of plan.plan_routines || []) {
+      const r = pr.routine;
+      if (!r?.exercises?.length) continue;
+      const needsHydration = r.exercises.some(
+        (ex) => !ex.is_custom && !!ex.exercise_api_id && !ex.apiDetail
+      );
+      if (needsHydration) {
+        routinesToHydrate.push(r);
+      }
+    }
+    if (routinesToHydrate.length > 0) {
+      await this.hydrateRoutinesWithApiDetails(routinesToHydrate);
+    }
+    return plan;
+  }
+
   private async hydrateRoutinesWithApiDetails(routines: WorkoutRoutine[]): Promise<void> {
     const apiIds = new Set<string>();
     for (const r of routines) {
