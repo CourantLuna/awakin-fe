@@ -341,12 +341,13 @@ export class WorkoutUserComponent implements OnInit {
     return map;
   });
 
-  // Lista ordenada de rutinas programadas en el plan semanal activo para el carrusel
+  // Lista ordenada de rutinas programadas en días fijos (1..7) del plan semanal activo
   scheduledPlanRoutines = computed<WorkoutPlanRoutine[]>(() => {
     const plan = this.activePlan();
     if (!plan?.plan_routines) return [];
     const all = this.availableRoutines();
     return plan.plan_routines
+      .filter((pr) => pr.day_of_week >= 1 && pr.day_of_week <= 7)
       .map((pr) => {
         if (!pr.routine && pr.routine_id) {
           const found = all.find((r) => r.id === pr.routine_id);
@@ -359,6 +360,70 @@ export class WorkoutUserComponent implements OnInit {
       .filter((pr): pr is WorkoutPlanRoutine & { routine: WorkoutRoutine } => !!pr.routine)
       .sort((a, b) => a.day_of_week - b.day_of_week || (a.sort_order ?? 1) - (b.sort_order ?? 1));
   });
+
+  // Rutinas flexibles / alternativas sin día fijo (day_of_week = 0, no suman a carga semanal)
+  flexiblePlanRoutines = computed<WorkoutPlanRoutine[]>(() => {
+    const plan = this.activePlan();
+    if (!plan?.plan_routines) return [];
+    const all = this.availableRoutines();
+    return plan.plan_routines
+      .filter((pr) => pr.day_of_week === 0)
+      .map((pr) => {
+        if (!pr.routine && pr.routine_id) {
+          const found = all.find((r) => r.id === pr.routine_id);
+          if (found) {
+            return { ...pr, routine: { ...found, day_of_week: 0 } };
+          }
+        }
+        return pr;
+      })
+      .filter((pr): pr is WorkoutPlanRoutine & { routine: WorkoutRoutine } => !!pr.routine)
+      .sort((a, b) => (a.sort_order ?? 1) - (b.sort_order ?? 1));
+  });
+
+  // Cards únicas del carrusel PLAN SEMANAL: agrupa rutinas repetidas en varios días + incluye alternativas (day_of_week = 0)
+  carouselPlanRoutines = computed<
+    { routine: WorkoutRoutine; days: number[]; primaryDay: number; isFlexible: boolean }[]
+  >(() => {
+    const byId = new Map<string, { routine: WorkoutRoutine; days: number[]; isFlexible: boolean }>();
+
+    for (const pr of this.scheduledPlanRoutines()) {
+      const r = pr.routine!;
+      const existing = byId.get(r.id);
+      if (existing) {
+        if (!existing.days.includes(pr.day_of_week)) {
+          existing.days.push(pr.day_of_week);
+        }
+        existing.isFlexible = false;
+      } else {
+        byId.set(r.id, { routine: r, days: [pr.day_of_week], isFlexible: false });
+      }
+    }
+
+    for (const fp of this.flexiblePlanRoutines()) {
+      const r = fp.routine!;
+      if (!byId.has(r.id)) {
+        byId.set(r.id, { routine: r, days: [0], isFlexible: true });
+      }
+    }
+
+    return Array.from(byId.values()).map((entry) => {
+      const sortedDays = [...entry.days].sort((a, b) => a - b);
+      return {
+        routine: entry.routine,
+        days: sortedDays,
+        primaryDay: sortedDays[0] ?? 0,
+        isFlexible: entry.isFlexible,
+      };
+    });
+  });
+
+  formatCarouselDaysLabel(days: number[], isFlexible: boolean): string {
+    if (isFlexible || (days.length === 1 && days[0] === 0)) return 'Alternativas';
+    const valid = days.filter((d) => d >= 1 && d <= 7);
+    if (valid.length === 1) return this.weekDayLabels[valid[0]]?.name || `Día ${valid[0]}`;
+    return valid.map((d) => this.weekDayLabels[d]?.short || `D${d}`).join(' · ');
+  }
 
   // Carga muscular semanal combinada (target + secundarios de todas las rutinas del plan)
   weeklyPlanMuscleBreakdown = computed<WorkoutMuscleLegendItem[]>(() => {

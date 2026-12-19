@@ -268,7 +268,10 @@ export class WorkoutSupabaseService {
       for (const l of planLinks || []) {
         if (l?.plan_id && Array.isArray(l.custom_schedule)) {
           const valid = l.custom_schedule
-            .filter((item: any) => Number(item?.day_of_week) >= 1 && Number(item?.day_of_week) <= 7 && item?.routine_id)
+            .filter((item: any) => {
+              const d = Number(item?.day_of_week);
+              return item?.day_of_week !== null && item?.day_of_week !== undefined && Number.isInteger(d) && d >= 0 && d <= 7 && item?.routine_id;
+            })
             .map((item: any, idx: number) => ({
               day_of_week: Number(item.day_of_week),
               routine_id: String(item.routine_id),
