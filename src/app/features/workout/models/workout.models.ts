@@ -145,6 +145,9 @@ export interface WorkoutRoutineExercise {
   media_urls: string[];
   rest_seconds: number;
   notes?: string | null;
+  group_id?: string | null;
+  group_title?: string | null;
+  group_rest_seconds?: number | null;
   sort_order: number;
   sets: WorkoutRoutineSet[];
   // Resuelto en runtime desde ExerciseApiService cuando is_custom === false
@@ -216,6 +219,9 @@ export interface WorkoutLogExercise {
   media_urls: string[];
   rest_seconds: number;
   notes?: string | null;
+  group_id?: string | null;
+  group_title?: string | null;
+  group_rest_seconds?: number | null;
   sort_order: number;
   sets: WorkoutLogSet[];
   image_url?: string;
@@ -278,6 +284,9 @@ export interface ActiveSessionExercise {
   media_urls: string[];
   rest_seconds: number;
   notes?: string | null;
+  group_id?: string | null;
+  group_title?: string | null;
+  group_rest_seconds?: number | null;
   sets: ActiveSessionSet[];
 }
 

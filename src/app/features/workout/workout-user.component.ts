@@ -1100,6 +1100,42 @@ export class WorkoutUserComponent implements OnInit {
     return getEquipmentMeta(raw).label;
   }
 
+  selectedRoutineDetailGroupMeta = computed(() => {
+    const list = this.selectedRoutineDetailModal()?.exercises || [];
+    const counts = new Map<string, number>();
+    const letters = new Map<string, string>();
+    let letterIdx = 0;
+    for (const ex of list) {
+      if (ex.group_id) {
+        counts.set(ex.group_id, (counts.get(ex.group_id) || 0) + 1);
+        if (!letters.has(ex.group_id)) {
+          letters.set(ex.group_id, String.fromCharCode(65 + (letterIdx % 26)));
+          letterIdx++;
+        }
+      }
+    }
+    const seenIndex = new Map<string, number>();
+    return list.map((ex, i) => {
+      const gid = ex.group_id || null;
+      if (!gid || (counts.get(gid) || 0) < 2) {
+        return { isGrouped: false, isFirstInGroup: false, groupLabel: '', groupLetter: '', itemCode: '' };
+      }
+      const size = counts.get(gid) || 1;
+      const letter = letters.get(gid) || 'A';
+      const pos = (seenIndex.get(gid) || 0) + 1;
+      seenIndex.set(gid, pos);
+      const prevGid = i > 0 ? list[i - 1]?.group_id : null;
+      const groupLabel = size === 2 ? 'BISERIE' : size === 3 ? 'TRISERIE' : 'CIRCUITO';
+      return {
+        isGrouped: true,
+        isFirstInGroup: prevGid !== gid,
+        groupLabel,
+        groupLetter: letter,
+        itemCode: `${letter}${pos}`,
+      };
+    });
+  });
+
   closeRoutineDetailModal(): void {
     this.isRoutineDetailModalOpen.set(false);
     this.selectedRoutineDetailModal.set(null);

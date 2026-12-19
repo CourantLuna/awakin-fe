@@ -208,9 +208,51 @@
     </div>
     }
 
+    <!-- BANNER FLOTANTE: SIGUIENTE EN SUPERSERIE -->
+    @if (activeSession.nextSupersetPrompt(); as prompt) {
+    <div class="sticky top-2 z-30 rounded-2xl bg-kin-primary text-white px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2 animate-fade-in">
+      <div class="min-w-0">
+        <p class="text-[9px] font-black uppercase tracking-wider text-white/80">{{ prompt.groupLabel }} · Siguiente</p>
+        <p class="text-xs font-black truncate">{{ prompt.toCode }} · {{ prompt.toName }}</p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" (click)="jumpToInspectedExerciseIndex(prompt.toIndex)"
+          class="px-3 py-1.5 rounded-xl bg-white text-stone-900 text-[10px] font-black uppercase cursor-pointer">
+          Ir a {{ prompt.toCode }} →
+        </button>
+        <button type="button" (click)="activeSession.dismissNextSupersetPrompt()"
+          class="w-7 h-7 rounded-lg bg-white/15 text-white flex items-center justify-center cursor-pointer">
+          <i class="pi pi-times text-[10px]"></i>
+        </button>
+      </div>
+    </div>
+    }
+
     <!-- LISTADO DE EJERCICIOS DE LA SESIÓN -->
     @for (ex of activeSession.sessionExercises(); track ex.tempId; let exIdx = $index) {
-    <div class="bg-white border border-stone-200/90 rounded-3xl p-4 shadow-sm space-y-3">
+    @let gMeta = activeSession.sessionGroupMeta()[exIdx];
+
+    @if (gMeta?.isGrouped && gMeta.isFirstInGroup) {
+    <div class="rounded-2xl bg-stone-900 text-white px-3.5 py-2 flex items-center justify-between gap-2 shadow-xs">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider shrink-0" [ngClass]="gMeta.badgeClass">
+          {{ gMeta.groupLabel }} {{ gMeta.groupLetter }}
+        </span>
+        @if (ex.group_title) {
+          <span class="text-xs font-bold text-white truncate">{{ ex.group_title }}</span>
+        }
+      </div>
+      @if (ex.group_rest_seconds) {
+        <span class="text-[10px] font-bold text-amber-300 shrink-0">
+          <i class="pi pi-clock text-[9px] mr-1"></i>{{ ex.group_rest_seconds }}s ronda
+        </span>
+      }
+    </div>
+    }
+
+    <div [attr.data-session-ex-idx]="exIdx"
+      class="bg-white border border-stone-200/90 rounded-3xl p-4 shadow-sm space-y-3"
+      [ngClass]="gMeta?.isGrouped ? gMeta.borderClass : ''">
       <!-- Cabecera del ejercicio -->
       <div class="flex items-start gap-3">
         @let thumb = getExerciseThumb(ex);
@@ -233,10 +275,17 @@
 
         <div class="flex-1 min-w-0">
           <div class="flex items-start justify-between gap-2">
-            <h3 (click)="openExerciseDetail(ex)"
-              class="text-sm font-black text-stone-900 uppercase tracking-tight leading-snug hover:text-awakin-sun transition-colors cursor-pointer">
-              {{ exIdx + 1 }}. {{ ex.exercise_name }}
-            </h3>
+            <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+              @if (gMeta?.isGrouped) {
+                <span class="px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase shrink-0" [ngClass]="gMeta.badgeClass">
+                  {{ gMeta.itemCode }}
+                </span>
+              }
+              <h3 (click)="openExerciseDetail(ex)"
+                class="text-sm font-black text-stone-900 uppercase tracking-tight leading-snug hover:text-awakin-sun transition-colors cursor-pointer">
+                {{ exIdx + 1 }}. {{ ex.exercise_name }}
+              </h3>
+            </div>
             <div class="flex items-center gap-1 shrink-0">
               <button type="button" (click)="openReplaceExercisePicker(exIdx, ex)"
                 class="w-7 h-7 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-awakin-sun flex items-center justify-center cursor-pointer"
@@ -632,6 +681,19 @@
           [ngClass]="lightOverlay ? 'text-stone-900' : 'text-white drop-shadow-md'">
           {{ ex.exercise_name }}
         </h3>
+        @if (inspectedGroupPeers().length > 1) {
+          <div class="pointer-events-auto flex items-center gap-1 mt-1.5 flex-wrap">
+            @for (peer of inspectedGroupPeers(); track peer.ex.tempId) {
+              <button type="button" (click)="jumpToInspectedExerciseIndex(peer.i)"
+                class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase transition-all cursor-pointer border"
+                [ngClass]="peer.i === exIdx
+                  ? 'bg-awakin-sun text-white border-awakin-sun shadow-xs'
+                  : (lightOverlay ? 'bg-white/90 text-stone-700 border-stone-200' : 'bg-black/60 text-white/80 border-white/20')">
+                {{ peer.meta.itemCode }}
+              </button>
+            }
+          </div>
+        }
       </div>
 
       <div class="pointer-events-auto flex items-center gap-1.5 shrink-0">

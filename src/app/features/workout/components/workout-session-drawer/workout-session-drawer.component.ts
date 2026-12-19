@@ -1,4 +1,4 @@
-import { Component, computed, signal, inject } from '@angular/core';
+import { Component, computed, effect, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
@@ -58,6 +58,23 @@ export class WorkoutSessionDrawerComponent {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly ytEmbedCache = new Map<string, SafeResourceUrl>();
   public readonly activeSession = inject(ActiveWorkoutSessionService);
+  private autoAdvanceTimer: any = null;
+
+  constructor() {
+    effect(() => {
+      const target = this.activeSession.lastAutoAdvanceTarget();
+      if (!target) return;
+      if (this.autoAdvanceTimer) clearTimeout(this.autoAdvanceTimer);
+      this.autoAdvanceTimer = setTimeout(() => {
+        if (this.inspectedExerciseTempId()) {
+          this.jumpToInspectedExerciseIndex(target.toIndex);
+        } else if (typeof document !== 'undefined') {
+          const el = document.querySelector(`[data-session-ex-idx="${target.toIndex}"]`);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 320);
+    });
+  }
   isYouTubeUrl = isYouTubeUrl;
   getYouTubeThumbnailUrl = getYouTubeThumbnailUrl;
 
@@ -90,6 +107,17 @@ export class WorkoutSessionDrawerComponent {
   });
   inspectedExerciseTab = signal<'log' | 'instructions' | 'history'>('log');
   activeMediaIndex = signal<number>(0);
+
+  inspectedGroupPeers = computed(() => {
+    const idx = this.inspectedExerciseIndex();
+    const list = this.activeSession.sessionExercises();
+    const meta = this.activeSession.sessionGroupMeta();
+    const cur = list[idx];
+    if (idx < 0 || !cur?.group_id || !meta[idx]?.isGrouped) return [];
+    return list
+      .map((ex, i) => ({ ex, i, meta: meta[i] }))
+      .filter((item) => item.ex.group_id === cur.group_id);
+  });
   isDarkMode = this.themeService.isDarkMode;
 
   isLightMediaOverlay = computed<boolean>(() => {
@@ -166,7 +194,14 @@ export class WorkoutSessionDrawerComponent {
     const curIdx = this.inspectedExerciseIndex();
     const nextIdx = curIdx + delta;
     if (nextIdx < 0 || nextIdx >= list.length) return;
-    const nextEx = list[nextIdx];
+    this.jumpToInspectedExerciseIndex(nextIdx);
+  }
+
+  jumpToInspectedExerciseIndex(targetIdx: number): void {
+    const list = this.activeSession.sessionExercises();
+    const nextEx = list[targetIdx];
+    if (!nextEx) return;
+    this.activeSession.dismissNextSupersetPrompt();
     this.inspectedExerciseFallback.set(nextEx);
     this.inspectedExerciseTempId.set(nextEx.tempId);
     this.activeMediaIndex.set(0);

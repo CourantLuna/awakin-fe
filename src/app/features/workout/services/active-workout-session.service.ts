@@ -224,6 +224,9 @@ export class ActiveWorkoutSessionService {
           media_urls: ex.media_urls || [],
           rest_seconds: ex.rest_seconds || 90,
           notes: ex.notes || null,
+          group_id: ex.group_id || null,
+          group_title: ex.group_title || null,
+          group_rest_seconds: ex.group_rest_seconds ?? null,
           sets
         });
       });
@@ -419,8 +422,103 @@ export class ActiveWorkoutSessionService {
     );
   }
 
+  public nextSupersetPrompt = signal<{
+    groupLabel: string;
+    toIndex: number;
+    toCode: string;
+    toName: string;
+  } | null>(null);
+
+  public lastAutoAdvanceTarget = signal<{ toIndex: number; ts: number } | null>(null);
+
+  public dismissNextSupersetPrompt(): void {
+    this.nextSupersetPrompt.set(null);
+  }
+
+  public sessionGroupMeta = computed(() => {
+    const list = this.sessionExercises();
+    const counts = new Map<string, number>();
+    const letters = new Map<string, string>();
+    let letterIdx = 0;
+    for (const ex of list) {
+      if (ex.group_id) {
+        counts.set(ex.group_id, (counts.get(ex.group_id) || 0) + 1);
+        if (!letters.has(ex.group_id)) {
+          letters.set(ex.group_id, String.fromCharCode(65 + (letterIdx % 26)));
+          letterIdx++;
+        }
+      }
+    }
+    const seenIndex = new Map<string, number>();
+    return list.map((ex, i) => {
+      const gid = ex.group_id || null;
+      if (!gid || (counts.get(gid) || 0) < 2) {
+        return {
+          isGrouped: false,
+          isFirstInGroup: false,
+          isLastInGroup: false,
+          groupSize: 1,
+          groupLabel: '',
+          groupLetter: '',
+          itemCode: '',
+          borderClass: '',
+          badgeClass: '',
+        };
+      }
+      const size = counts.get(gid) || 1;
+      const letter = letters.get(gid) || 'A';
+      const pos = (seenIndex.get(gid) || 0) + 1;
+      seenIndex.set(gid, pos);
+      const prevGid = i > 0 ? list[i - 1]?.group_id : null;
+      const nextGid = i < list.length - 1 ? list[i + 1]?.group_id : null;
+      const groupLabel = size === 2 ? 'BISERIE' : size === 3 ? 'TRISERIE' : 'CIRCUITO';
+      const borderClass = 'border-l-4 border-l-kin-primary';
+      const badgeClass = 'bg-kin-primary text-white';
+      return {
+        isGrouped: true,
+        isFirstInGroup: prevGid !== gid,
+        isLastInGroup: nextGid !== gid,
+        groupSize: size,
+        groupLabel,
+        groupLetter: letter,
+        itemCode: `${letter}${pos}`,
+        borderClass,
+        badgeClass,
+      };
+    });
+  });
+
   // Gestión de series y ejercicios
   public toggleSetCompleted(exIndex: number, setIndex: number): void {
+    const currentList = this.sessionExercises();
+    const targetEx = currentList[exIndex];
+    const targetSet = targetEx?.sets?.[setIndex];
+    const willComplete = targetSet ? !targetSet.is_completed : false;
+
+    if (willComplete && targetEx) {
+      const gid = targetEx.group_id || null;
+      const meta = this.sessionGroupMeta();
+      const myMeta = meta[exIndex];
+      if (gid && myMeta?.isGrouped) {
+        const nextIdxInGroup = currentList.findIndex((e, idx) => idx > exIndex && e.group_id === gid);
+        if (nextIdxInGroup >= 0) {
+          this.nextSupersetPrompt.set({
+            groupLabel: `${myMeta.groupLabel} ${myMeta.groupLetter}`,
+            toIndex: nextIdxInGroup,
+            toCode: meta[nextIdxInGroup]?.itemCode || '',
+            toName: currentList[nextIdxInGroup].exercise_name,
+          });
+          this.lastAutoAdvanceTarget.set({ toIndex: nextIdxInGroup, ts: Date.now() });
+        } else {
+          this.nextSupersetPrompt.set(null);
+          this.startRestTimer(targetEx.group_rest_seconds ?? targetEx.rest_seconds ?? 90);
+        }
+      } else {
+        this.nextSupersetPrompt.set(null);
+        this.startRestTimer(targetEx.rest_seconds || 90);
+      }
+    }
+
     this.sessionExercises.update((list) =>
       list.map((ex, i) => {
         if (i !== exIndex) return ex;
@@ -428,7 +526,6 @@ export class ActiveWorkoutSessionService {
           if (j !== setIndex) return s;
           const nextCompleted = !s.is_completed;
           if (nextCompleted) {
-            this.startRestTimer(ex.rest_seconds || 90);
             const adoptedWeight =
               !s._manualWeightEdited && s.weight_used === 0 && s.prev_weight != null && s.prev_weight > 0
                 ? s.prev_weight

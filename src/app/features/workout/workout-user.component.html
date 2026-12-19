@@ -1276,9 +1276,30 @@
         </div>
 
         @if (routine.exercises.length > 0) {
-        @for (ex of routine.exercises; track ex.id || $index) {
+        @for (ex of routine.exercises; track ex.id || $index; let exIdx = $index) {
         @let thumb = getExerciseThumbnail(ex);
-        <div class="bg-kin-primary/20 border border-stone-200/90 rounded-2xl p-3.5 space-y-3">
+        @let gMeta = selectedRoutineDetailGroupMeta()[exIdx];
+
+        @if (gMeta?.isGrouped && gMeta.isFirstInGroup) {
+        <div class="rounded-2xl bg-stone-900 text-white px-3.5 py-2 flex items-center justify-between gap-2 shadow-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-2 py-0.5 rounded-md bg-kin-primary text-white text-[10px] font-black uppercase tracking-wider shrink-0">
+              {{ gMeta.groupLabel }} {{ gMeta.groupLetter }}
+            </span>
+            @if (ex.group_title) {
+              <span class="text-xs font-bold text-white truncate">{{ ex.group_title }}</span>
+            }
+          </div>
+          @if (ex.group_rest_seconds) {
+            <span class="text-[10px] font-bold text-amber-300 shrink-0">
+              <i class="pi pi-clock text-[9px] mr-1"></i>{{ ex.group_rest_seconds }}s ronda
+            </span>
+          }
+        </div>
+        }
+
+        <div class="bg-kin-primary/20 border border-stone-200/90 rounded-2xl p-3.5 space-y-3"
+          [ngClass]="gMeta?.isGrouped ? 'border-l-4 border-l-kin-primary' : ''">
           <!-- Encabezado del ejercicio: Miniatura interactiva + Nombre y Badges en Español -->
           <div class="flex items-start gap-3">
             <!-- Miniatura del ejercicio que abre el modal de detalle de biblioteca -->
@@ -1304,10 +1325,17 @@
 
             <!-- Lado derecho: Nombre del ejercicio y características debajo -->
             <div class="flex-1 min-w-0">
-              <h5 (click)="inspectRoutineExercise(ex)"
-                class="text-xs sm:text-sm font-black text-stone-900 uppercase tracking-tight leading-snug hover:text-awakin-sun transition-colors cursor-pointer">
-                {{ $index + 1 }}. {{ ex.exercise_name || ('Ejercicio #' + ($index + 1)) }}
-              </h5>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                @if (gMeta?.isGrouped) {
+                  <span class="px-1.5 py-0.5 rounded-md bg-kin-primary text-white text-[10px] font-black uppercase shrink-0">
+                    {{ gMeta.itemCode }}
+                  </span>
+                }
+                <h5 (click)="inspectRoutineExercise(ex)"
+                  class="text-xs sm:text-sm font-black text-stone-900 uppercase tracking-tight leading-snug hover:text-awakin-sun transition-colors cursor-pointer">
+                  {{ $index + 1 }}. {{ ex.exercise_name || ('Ejercicio #' + ($index + 1)) }}
+                </h5>
+              </div>
 
               <!-- Debajo: Músculo objetivo, secundarios y equipo en español -->
               <div class="flex items-center gap-1.5 flex-wrap mt-1.5">
