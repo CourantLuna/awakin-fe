@@ -499,6 +499,25 @@ export class ActiveWorkoutSessionService {
       const gid = targetEx.group_id || null;
       const meta = this.sessionGroupMeta();
       const myMeta = meta[exIndex];
+      const hasMorePendingInSelf = (targetEx.sets || []).some((s, j) => j !== setIndex && !s.is_completed);
+
+      // Helper: busca el siguiente ejercicio/bloque de la rutina con series pendientes (primero hacia adelante, luego desde el inicio)
+      const findNextPendingOverall = (excludeGroupId?: string | null): number => {
+        const after = currentList.findIndex(
+          (e, idx) =>
+            idx > exIndex &&
+            (!excludeGroupId || e.group_id !== excludeGroupId) &&
+            (e.sets || []).some((s) => !s.is_completed)
+        );
+        if (after >= 0) return after;
+        return currentList.findIndex(
+          (e, idx) =>
+            idx < exIndex &&
+            (!excludeGroupId || e.group_id !== excludeGroupId) &&
+            (e.sets || []).some((s) => !s.is_completed)
+        );
+      };
+
       if (gid && myMeta?.isGrouped) {
         const groupIndices = currentList
           .map((e, i) => (e.group_id === gid ? i : -1))
@@ -524,13 +543,29 @@ export class ActiveWorkoutSessionService {
           if (nextIdxInGroup < exIndex) {
             this.startRestTimer(targetEx.group_rest_seconds ?? targetEx.rest_seconds ?? 90);
           }
+        } else if (!hasMorePendingInSelf) {
+          // Bloque 100% completado: iniciar descanso y avanzar al siguiente ejercicio/bloque de la rutina
+          this.nextSupersetPrompt.set(null);
+          this.startRestTimer(targetEx.group_rest_seconds ?? targetEx.rest_seconds ?? 90);
+          const nextOverall = findNextPendingOverall(gid);
+          if (nextOverall >= 0) {
+            this.lastAutoAdvanceTarget.set({ toIndex: nextOverall, ts: Date.now() });
+          }
         } else {
+          // Solo queda este mismo ejercicio pendiente en el bloque: descanso y permanecer aquí
           this.nextSupersetPrompt.set(null);
           this.startRestTimer(targetEx.group_rest_seconds ?? targetEx.rest_seconds ?? 90);
         }
       } else {
         this.nextSupersetPrompt.set(null);
         this.startRestTimer(targetEx.rest_seconds || 90);
+        // Ejercicio normal: cuando termina su última serie, avanzar al siguiente ejercicio/bloque
+        if (!hasMorePendingInSelf) {
+          const nextOverall = findNextPendingOverall(null);
+          if (nextOverall >= 0) {
+            this.lastAutoAdvanceTarget.set({ toIndex: nextOverall, ts: Date.now() });
+          }
+        }
       }
     }
 
