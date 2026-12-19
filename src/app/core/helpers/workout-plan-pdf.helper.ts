@@ -24,6 +24,7 @@ interface LoadedImg {
 }
 
 const DAY_NAMES: Record<number, string> = {
+  0: 'Sin día fijo · Extra',
   1: 'Lunes',
   2: 'Martes',
   3: 'Miércoles',
@@ -196,7 +197,11 @@ export async function generateWorkoutPlanPdf(
   // Precargar logos y miniaturas en paralelo
   const scheduled = [...(plan.plan_routines || [])]
     .filter((pr) => Boolean(pr.routine))
-    .sort((a, b) => a.day_of_week - b.day_of_week || (a.sort_order ?? 1) - (b.sort_order ?? 1));
+    .sort((a, b) => {
+      const da = a.day_of_week === 0 ? 99 : a.day_of_week;
+      const db = b.day_of_week === 0 ? 99 : b.day_of_week;
+      return da - db || (a.sort_order ?? 1) - (b.sort_order ?? 1);
+    });
 
   const thumbUrls = new Set<string>();
   for (const pr of scheduled) {
@@ -367,23 +372,71 @@ export async function generateWorkoutPlanPdf(
       y += rDesc.length * 3.8 + 2.5;
     }
 
+    const groupCounts = new Map<string, number>();
+    for (const ex of exercises) {
+      if (ex.group_id) groupCounts.set(ex.group_id, (groupCounts.get(ex.group_id) || 0) + 1);
+    }
+    const groupLetters = new Map<string, string>();
+    const groupCounters = new Map<string, number>();
+    let nextLetterCode = 65;
+
     for (let idx = 0; idx < exercises.length; idx++) {
       const ex = exercises[idx];
+      const gid = ex.group_id || null;
+      const gSize = gid ? (groupCounts.get(gid) || 0) : 0;
+      const isGrouped = !!gid && gSize >= 2;
+      let itemCode = '';
+      let isFirstInGroup = false;
+      let groupTitle = '';
+      if (isGrouped && gid) {
+        if (!groupLetters.has(gid)) {
+          groupLetters.set(gid, String.fromCharCode(nextLetterCode++));
+          isFirstInGroup = true;
+        }
+        const letter = groupLetters.get(gid)!;
+        const pos = (groupCounters.get(gid) || 0) + 1;
+        groupCounters.set(gid, pos);
+        itemCode = `${letter}${pos}`;
+        const gKind = gSize === 2 ? 'BISERIE' : gSize === 3 ? 'TRISERIE' : 'CIRCUITO';
+        groupTitle = `${gKind} ${letter}${ex.group_title ? ` · ${ex.group_title}` : ''}`;
+      }
+
       const sets = [...(ex.sets || [])].sort((a, b) => a.set_number - b.set_number);
       const setsRows = Math.max(1, Math.ceil(sets.length / 3));
       const notesLines = ex.notes ? doc.splitTextToSize(`Nota: ${ex.notes}`, contentW - 26) : [];
       const cardH = Math.max(22, 13 + setsRows * 5.2 + notesLines.length * 3.6 + 2);
 
-      ensureSpace(cardH + 3);
+      if (isFirstInGroup) {
+        ensureSpace(7 + cardH + 3);
+        doc.setFillColor(...primaryTint);
+        doc.roundedRect(margin, y, contentW, 5.8, 1.5, 1.5, 'F');
+        doc.setFillColor(...primary);
+        doc.roundedRect(margin, y, 2.2, 5.8, 1, 1, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.4);
+        doc.setTextColor(...primaryDark);
+        doc.text(groupTitle.toUpperCase(), margin + 4.5, y + 4);
+        if (ex.group_rest_seconds) {
+          doc.setFontSize(6.8);
+          doc.text(`Descanso ronda: ${formatRest(ex.group_rest_seconds)}`, pageW - margin - 3, y + 4, { align: 'right' });
+        }
+        y += 6.8;
+      } else {
+        ensureSpace(cardH + 3);
+      }
 
       // Card del ejercicio
       doc.setFillColor(255, 255, 255);
       doc.setDrawColor(231, 229, 228);
       doc.roundedRect(margin, y, contentW, cardH, 2.5, 2.5, 'FD');
+      if (isGrouped) {
+        doc.setFillColor(...primary);
+        doc.roundedRect(margin, y, 1.6, cardH, 0.8, 0.8, 'F');
+      }
 
       // Miniatura
       const thumbSize = 17;
-      const thumbX = margin + 2.5;
+      const thumbX = margin + (isGrouped ? 3.2 : 2.5);
       const thumbY = y + 2.5;
       const thumbUrl = getExerciseThumb(ex);
       const loadedThumb = thumbUrl ? thumbMap.get(thumbUrl) : undefined;
@@ -395,7 +448,7 @@ export async function generateWorkoutPlanPdf(
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(9);
         doc.setTextColor(...secondary);
-        doc.text(`${idx + 1}`, thumbX + thumbSize / 2, thumbY + 10.5, { align: 'center' });
+        doc.text(isGrouped ? itemCode : `${idx + 1}`, thumbX + thumbSize / 2, thumbY + 10.5, { align: 'center' });
       }
 
       const textX = thumbX + thumbSize + 3.5;
@@ -405,7 +458,8 @@ export async function generateWorkoutPlanPdf(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(28, 25, 23);
-      const nameStr = `${idx + 1}. ${getExerciseName(ex)}`;
+      const prefix = isGrouped ? `[${itemCode}] ` : `${idx + 1}. `;
+      const nameStr = `${prefix}${getExerciseName(ex)}`;
       doc.text(doc.splitTextToSize(nameStr, textMaxW - 28)[0], textX, y + 6);
 
       // Badge Descanso a la derecha
