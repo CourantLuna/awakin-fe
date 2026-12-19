@@ -838,6 +838,9 @@ export class IntakeUserComponent implements OnInit {
             favorite_fats: prefs.favorite_fats || [],
           },
           ingredients: ingredients || [],
+          customRows: Array.isArray((proto as any)?.custom_macro_table)
+            ? (proto as any).custom_macro_table
+            : null,
         },
         { hideInternalToolbar: true }
       );

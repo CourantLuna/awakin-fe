@@ -25,6 +25,21 @@ export interface MacroExchangeIngredientRow {
   source_classification?: string | null;
 }
 
+export interface CustomMacroTableCell {
+  enabled: boolean;
+  mode: 'auto' | 'manual';
+  manualQty?: number | null;
+  manualUnit?: 'g' | 'ml' | 'un' | null;
+}
+
+export interface CustomMacroTableRow {
+  id: string;
+  ingredientId: string;
+  name: string;
+  category: 'protein' | 'carbs' | 'fat';
+  meals: Record<string, CustomMacroTableCell>;
+}
+
 export interface MacroExchangePdfData {
   kin: {
     team_name: string;
@@ -48,6 +63,7 @@ export interface MacroExchangePdfData {
     allergies_intolerances?: string | null;
   } | null;
   ingredients: MacroExchangeIngredientRow[];
+  customRows?: CustomMacroTableRow[] | null;
 }
 
 type MacroCategory = 'protein' | 'carbs' | 'fat';
@@ -500,6 +516,54 @@ export function buildMacroExchangeHtml(
     return rows.join('');
   };
 
+  const isCustomMode = Array.isArray(data.customRows) && data.customRows.length > 0;
+
+  const buildCustomSectionRows = (category: MacroCategory): string => {
+    const rowsForCat = (data.customRows || []).filter((r) => r.category === category);
+    if (rowsForCat.length === 0) {
+      return `<tr><td colspan="${1 + meals.length * 2}" class="center empty-row">Sin alimentos configurados en esta categoría.</td></tr>`;
+    }
+    return rowsForCat
+      .map((row) => {
+        const matchedIng =
+          (data.ingredients || []).find((i) => String(i.id || '') === String(row.ingredientId)) ||
+          (data.ingredients || []).find((i) => normalizeMatchText(i.name) === normalizeMatchText(row.name));
+        const displayName = matchedIng ? stripStateAndParen(matchedIng.name) : row.name;
+
+        const baseKey = matchedIng ? normalizeMatchText(stripStateAndParen(matchedIng.name)) : '';
+        const pair = baseKey
+          ? groupIngredientPairs(
+              (data.ingredients || []).filter((x) => normalizeMatchText(stripStateAndParen(x.name)) === baseKey),
+              category
+            )[0]
+          : undefined;
+        const rawIng = pair?.raw || pair?.cooked || matchedIng;
+        const cookedIng = pair?.cooked || pair?.raw || matchedIng;
+
+        const cellsHtml = meals
+          .map((m) => {
+            const cell = row.meals?.[m.meal_type];
+            if (!cell || !cell.enabled) {
+              return `<td colspan="2" class="center" style="color:#a8a29e;">—</td>`;
+            }
+            if (cell.mode === 'manual') {
+              const qty = Number(cell.manualQty || 0);
+              const unit = cell.manualUnit || 'g';
+              const label = unit === 'un' ? `${qty} un` : `${qty}${unit}`;
+              return `<td colspan="2" class="center combined-cell">${esc(label)}</td>`;
+            }
+            const target = category === 'protein' ? m.protein_g : category === 'carbs' ? m.carbs_g : m.fats_g;
+            const rawVal = formatIngredientAmount(rawIng, category, target);
+            const cookedVal = formatIngredientAmount(cookedIng, category, target);
+            return `<td class="center">${esc(rawVal)}</td><td class="center">${esc(cookedVal)}</td>`;
+          })
+          .join('');
+
+        return `<tr><td class="ing-name">${esc(displayName)}</td>${cellsHtml}</tr>`;
+      })
+      .join('');
+  };
+
   const buildCarbSubsectionsHtml = () => {
     const totalCols = 1 + meals.length * 2;
     const sections: Array<{ title: string; pairs: IngredientPair[] }> = [
@@ -730,7 +794,7 @@ export function buildMacroExchangeHtml(
         <tr>${mealSubHeaders}</tr>
       </thead>
       <tbody>
-        ${buildSectionRows(proteinPairs, combinedEggsRow)}
+        ${isCustomMode ? buildCustomSectionRows('protein') : buildSectionRows(proteinPairs, combinedEggsRow)}
       </tbody>
     </table>
 
@@ -744,7 +808,7 @@ export function buildMacroExchangeHtml(
         <tr>${mealSubHeaders}</tr>
       </thead>
       <tbody>
-        ${buildCarbSubsectionsHtml()}
+        ${isCustomMode ? buildCustomSectionRows('carbs') : buildCarbSubsectionsHtml()}
       </tbody>
     </table>
 
@@ -758,7 +822,7 @@ export function buildMacroExchangeHtml(
         <tr>${mealSubHeaders}</tr>
       </thead>
       <tbody>
-        ${buildSectionRows(fatPairs)}
+        ${isCustomMode ? buildCustomSectionRows('fat') : buildSectionRows(fatPairs)}
       </tbody>
     </table>
 
