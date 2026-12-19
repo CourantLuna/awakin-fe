@@ -500,7 +500,18 @@ export class ActiveWorkoutSessionService {
       const meta = this.sessionGroupMeta();
       const myMeta = meta[exIndex];
       if (gid && myMeta?.isGrouped) {
-        const nextIdxInGroup = currentList.findIndex((e, idx) => idx > exIndex && e.group_id === gid);
+        const groupIndices = currentList
+          .map((e, i) => (e.group_id === gid ? i : -1))
+          .filter((i) => i >= 0);
+        const posInGroup = groupIndices.indexOf(exIndex);
+        const circularCandidates =
+          posInGroup >= 0
+            ? [...groupIndices.slice(posInGroup + 1), ...groupIndices.slice(0, posInGroup)]
+            : groupIndices.filter((i) => i !== exIndex);
+
+        const nextIdxInGroup =
+          circularCandidates.find((idx) => (currentList[idx]?.sets || []).some((s) => !s.is_completed)) ?? -1;
+
         if (nextIdxInGroup >= 0) {
           this.nextSupersetPrompt.set({
             groupLabel: `${myMeta.groupLabel} ${myMeta.groupLetter}`,
@@ -509,6 +520,10 @@ export class ActiveWorkoutSessionService {
             toName: currentList[nextIdxInGroup].exercise_name,
           });
           this.lastAutoAdvanceTarget.set({ toIndex: nextIdxInGroup, ts: Date.now() });
+          // Si completamos el último del circuito y volvemos al inicio de la siguiente ronda, iniciar descanso de ronda
+          if (nextIdxInGroup < exIndex) {
+            this.startRestTimer(targetEx.group_rest_seconds ?? targetEx.rest_seconds ?? 90);
+          }
         } else {
           this.nextSupersetPrompt.set(null);
           this.startRestTimer(targetEx.group_rest_seconds ?? targetEx.rest_seconds ?? 90);
