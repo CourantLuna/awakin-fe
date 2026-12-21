@@ -89,20 +89,32 @@ export class App {
 
   async loadActiveAnnouncement(): Promise<void> {
     try {
-      const { data, error } = await supabaseClient
+      let { data, error } = await supabaseClient
         .from('app_announcements')
-        .select('id, title, image_url, cta_label')
+        .select('id, title, image_url, cta_label, dispatch_version')
         .eq('is_active', true)
         .gt('expires_at', new Date().toISOString())
-        .order('created_at', { ascending: false })
+        .order('last_sent_at', { ascending: false })
         .limit(1);
+      if (error && (error.message?.includes('dispatch_version') || error.message?.includes('last_sent_at'))) {
+        const fallback = await supabaseClient
+          .from('app_announcements')
+          .select('id, title, image_url, cta_label')
+          .eq('is_active', true)
+          .gt('expires_at', new Date().toISOString())
+          .order('created_at', { ascending: false })
+          .limit(1);
+        data = fallback.data as any;
+        error = fallback.error;
+      }
       if (error || !data || data.length === 0) {
         this.activeAnnouncement.set(null);
         return;
       }
-      const ann = data[0];
-      const seenId = typeof localStorage !== 'undefined' ? localStorage.getItem(this.announcementStorageKey) : null;
-      if (seenId === ann.id) {
+      const ann: any = data[0];
+      const versionedKey = `${ann.id}:v${ann.dispatch_version ?? 1}`;
+      const seenKey = typeof localStorage !== 'undefined' ? localStorage.getItem(this.announcementStorageKey) : null;
+      if (seenKey === versionedKey || ((ann.dispatch_version ?? 1) === 1 && seenKey === ann.id)) {
         this.activeAnnouncement.set(null);
         return;
       }
@@ -113,9 +125,10 @@ export class App {
   }
 
   dismissAnnouncement(): void {
-    const current = this.activeAnnouncement();
+    const current: any = this.activeAnnouncement();
     if (current && typeof localStorage !== 'undefined') {
-      localStorage.setItem(this.announcementStorageKey, current.id);
+      const versionedKey = `${current.id}:v${current.dispatch_version ?? 1}`;
+      localStorage.setItem(this.announcementStorageKey, versionedKey);
     }
     this.activeAnnouncement.set(null);
   }
