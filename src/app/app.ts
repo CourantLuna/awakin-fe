@@ -76,6 +76,14 @@ export class App {
       }
     });
 
+    effect(() => {
+      const requestedId = this.pushService.requestedAnnouncementId();
+      if (requestedId && this.isLoggedIn()) {
+        this.pushService.requestedAnnouncementId.set(null);
+        void this.openAnnouncementById(requestedId);
+      }
+    });
+
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && this.isLoggedIn() && this.networkStatus.isOnline()) {
@@ -165,6 +173,32 @@ export class App {
       this.announcementReachedEnd.set(unseen.length <= 1);
     } catch {
       // Silencioso si no hay red o la tabla aún no existe
+    }
+  }
+
+  async openAnnouncementById(announcementId: string): Promise<void> {
+    if (!announcementId) return;
+    try {
+      let { data, error } = await supabaseClient
+        .from('app_announcements')
+        .select('id, title, image_url, cta_label, dispatch_version')
+        .eq('id', announcementId)
+        .maybeSingle();
+      if (error && error.message?.includes('dispatch_version')) {
+        const fallback = await supabaseClient
+          .from('app_announcements')
+          .select('id, title, image_url, cta_label')
+          .eq('id', announcementId)
+          .maybeSingle();
+        data = fallback.data as any;
+        error = fallback.error;
+      }
+      if (error || !data) return;
+      this.activeAnnouncements.set([data as any]);
+      this.announcementSlideIndex.set(0);
+      this.announcementReachedEnd.set(true);
+    } catch {
+      // Silencioso si el anuncio ya fue eliminado o no hay conexión
     }
   }
 

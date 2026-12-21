@@ -54,6 +54,7 @@ export class PushNotificationService {
   drawerOpen = signal<boolean>(false);
   activeTab = signal<'inbox' | 'settings'>('inbox');
   statusBanner = signal<{ text: string; isError: boolean } | null>(null);
+  requestedAnnouncementId = signal<string | null>(null);
 
   isPushSupported = computed(() => this.swPush.isEnabled && typeof Notification !== 'undefined');
   isIosNonStandalone = computed(() => {
@@ -79,6 +80,10 @@ export class PushNotificationService {
         const notifId = data['notificationId'];
         if (notifId) {
           void this.markAsRead(String(notifId));
+        }
+        const annId = data['announcementId'] || data['announcement_id'];
+        if (annId) {
+          this.requestedAnnouncementId.set(String(annId));
         }
         void this.router.navigateByUrl(targetUrl);
       });
@@ -389,6 +394,11 @@ export class PushNotificationService {
       void this.markAsRead(item.id);
     }
     this.closeDrawer();
+    const annId = item.data?.['announcementId'] || item.data?.['announcement_id'];
+    if (annId) {
+      this.requestedAnnouncementId.set(String(annId));
+      return;
+    }
     const target = item.url || '/home';
     await this.router.navigateByUrl(target);
   }
