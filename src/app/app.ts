@@ -43,8 +43,23 @@ export class App {
   public readonly workoutSupabase = inject(WorkoutSupabaseService);
   public readonly activeSession = inject(ActiveWorkoutSessionService);
   public readonly pushService = inject(PushNotificationService);
-  public readonly activeAnnouncement = signal<{ id: string; title: string; image_url: string; cta_label: string } | null>(null);
+  public readonly activeAnnouncements = signal<
+    Array<{ id: string; title: string; image_url: string; cta_label: string; dispatch_version?: number }>
+  >([]);
+  public readonly announcementSlideIndex = signal<number>(0);
+  public readonly announcementReachedEnd = signal<boolean>(false);
+  public readonly activeAnnouncement = computed(() => {
+    const list = this.activeAnnouncements();
+    if (list.length === 0) return null;
+    const idx = Math.min(this.announcementSlideIndex(), list.length - 1);
+    return list[idx] || list[0];
+  });
+  public readonly isLastAnnouncementSlide = computed(() => {
+    const list = this.activeAnnouncements();
+    return list.length <= 1 || this.announcementSlideIndex() >= list.length - 1 || this.announcementReachedEnd();
+  });
   private readonly announcementStorageKey = 'awakin_seen_announcement_id';
+  private readonly announcementsSeenListKey = 'awakin_seen_announcements_v2';
 
   constructor() {
     installGlobalAvatarFallback();
@@ -87,6 +102,31 @@ export class App {
     this.router.navigate(['/kin']);
   }
 
+  private getSeenAnnouncementKeys(): Set<string> {
+    const set = new Set<string>();
+    if (typeof localStorage === 'undefined') return set;
+    const legacy = localStorage.getItem(this.announcementStorageKey);
+    if (legacy) set.add(legacy);
+    try {
+      const raw = localStorage.getItem(this.announcementsSeenListKey);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) {
+          for (const k of arr) {
+            if (typeof k === 'string' && k) set.add(k);
+          }
+        }
+      }
+    } catch {
+      // Ignorar JSON corrupto
+    }
+    return set;
+  }
+
+  private getAnnouncementVersionKey(ann: { id: string; dispatch_version?: number }): string {
+    return `${ann.id}:v${ann.dispatch_version ?? 1}`;
+  }
+
   async loadActiveAnnouncement(): Promise<void> {
     try {
       let { data, error } = await supabaseClient
@@ -95,7 +135,7 @@ export class App {
         .eq('is_active', true)
         .gt('expires_at', new Date().toISOString())
         .order('last_sent_at', { ascending: false })
-        .limit(1);
+        .limit(10);
       if (error && (error.message?.includes('dispatch_version') || error.message?.includes('last_sent_at'))) {
         const fallback = await supabaseClient
           .from('app_announcements')
@@ -103,34 +143,70 @@ export class App {
           .eq('is_active', true)
           .gt('expires_at', new Date().toISOString())
           .order('created_at', { ascending: false })
-          .limit(1);
+          .limit(10);
         data = fallback.data as any;
         error = fallback.error;
       }
       if (error || !data || data.length === 0) {
-        this.activeAnnouncement.set(null);
+        this.activeAnnouncements.set([]);
         return;
       }
-      const ann: any = data[0];
-      const versionedKey = `${ann.id}:v${ann.dispatch_version ?? 1}`;
-      const seenKey = typeof localStorage !== 'undefined' ? localStorage.getItem(this.announcementStorageKey) : null;
-      if (seenKey === versionedKey || ((ann.dispatch_version ?? 1) === 1 && seenKey === ann.id)) {
-        this.activeAnnouncement.set(null);
-        return;
-      }
-      this.activeAnnouncement.set(ann);
+
+      const seen = this.getSeenAnnouncementKeys();
+      const unseen = (data as any[]).filter((ann) => {
+        const vKey = this.getAnnouncementVersionKey(ann);
+        if (seen.has(vKey)) return false;
+        if ((ann.dispatch_version ?? 1) === 1 && seen.has(ann.id)) return false;
+        return true;
+      });
+
+      this.activeAnnouncements.set(unseen);
+      this.announcementSlideIndex.set(0);
+      this.announcementReachedEnd.set(unseen.length <= 1);
     } catch {
       // Silencioso si no hay red o la tabla aún no existe
     }
   }
 
-  dismissAnnouncement(): void {
-    const current: any = this.activeAnnouncement();
-    if (current && typeof localStorage !== 'undefined') {
-      const versionedKey = `${current.id}:v${current.dispatch_version ?? 1}`;
-      localStorage.setItem(this.announcementStorageKey, versionedKey);
+  onAnnouncementCarouselScroll(el: HTMLElement): void {
+    const width = el.clientWidth;
+    if (!width) return;
+    const total = this.activeAnnouncements().length;
+    if (total <= 1) return;
+    const idx = Math.max(0, Math.min(total - 1, Math.round(el.scrollLeft / width)));
+    if (idx !== this.announcementSlideIndex()) {
+      this.announcementSlideIndex.set(idx);
     }
-    this.activeAnnouncement.set(null);
+    if (idx >= total - 1) {
+      this.announcementReachedEnd.set(true);
+    }
+  }
+
+  scrollAnnouncementCarouselTo(el: HTMLElement, index: number): void {
+    const total = this.activeAnnouncements().length;
+    if (total === 0) return;
+    const target = Math.max(0, Math.min(total - 1, index));
+    el.scrollTo({ left: target * el.clientWidth, behavior: 'smooth' });
+    this.announcementSlideIndex.set(target);
+    if (target >= total - 1) {
+      this.announcementReachedEnd.set(true);
+    }
+  }
+
+  dismissAnnouncement(): void {
+    const list = this.activeAnnouncements();
+    if (list.length > 0 && typeof localStorage !== 'undefined') {
+      const seen = this.getSeenAnnouncementKeys();
+      for (const ann of list) {
+        seen.add(this.getAnnouncementVersionKey(ann));
+      }
+      const trimmed = Array.from(seen).slice(-50);
+      localStorage.setItem(this.announcementsSeenListKey, JSON.stringify(trimmed));
+      localStorage.setItem(this.announcementStorageKey, this.getAnnouncementVersionKey(list[0]));
+    }
+    this.activeAnnouncements.set([]);
+    this.announcementSlideIndex.set(0);
+    this.announcementReachedEnd.set(false);
   }
 
   // Computed Signal: Muestra navegación solo cuando está activo y completó el onboarding
