@@ -354,7 +354,7 @@ export class AuthService {
           );
           statusRes = {
             exists: true,
-            is_active: data.is_active === true || isInstructor,
+            is_active: (data.is_active === true && !!data.kin_id) || isInstructor,
             has_completed_onboarding: data.has_completed_onboarding === true,
             athlete_id: data.id,
             kin_id: data.kin_id,

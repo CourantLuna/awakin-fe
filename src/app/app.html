@@ -171,30 +171,99 @@
   </div>
 }
 
-<!-- MODAL BLOQUEANTE DE ANUNCIO / NOVEDAD 9:16 -->
-@if (!pwaUpdate.updateAvailable() && isLoggedIn() && activeAnnouncement(); as ann) {
+<!-- MODAL BLOQUEANTE DE ANUNCIO / NOVEDAD 9:16 (CON CARRUSEL OBLIGATORIO SI HAY VARIOS) -->
+@if (!pwaUpdate.updateAvailable() && isLoggedIn() && activeAnnouncements().length > 0) {
   <div
     class="fixed inset-0 z-[99990] bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-4 select-none"
     role="dialog"
     aria-modal="true"
-    [attr.aria-label]="ann.title || 'Novedad en AWAKIN'"
+    [attr.aria-label]="activeAnnouncement()?.title || 'Novedades en AWAKIN'"
   >
     <div class="w-full max-w-[360px] flex flex-col items-center gap-3 max-h-[92dvh]">
-      <div class="relative w-full flex-1 min-h-0 flex items-center justify-center rounded-3xl overflow-hidden shadow-2xl border border-white/15 bg-stone-950">
-        <img
-          [src]="ann.image_url"
-          [alt]="ann.title || 'Anuncio AWAKIN'"
-          class="max-h-[76dvh] w-auto max-w-full object-contain"
-        />
+      @if (activeAnnouncements().length > 1) {
+        <div class="w-full flex items-center justify-between px-1 text-white/85">
+          <span class="text-[10px] font-black uppercase tracking-widest text-amber-400">
+            Avisos importantes
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-[10px] font-black">
+            {{ announcementSlideIndex() + 1 }} / {{ activeAnnouncements().length }}
+          </span>
+        </div>
+      }
+
+      <div class="relative w-full flex-1 min-h-0">
+        <div
+          #announcementTrack
+          (scroll)="onAnnouncementCarouselScroll(announcementTrack)"
+          class="w-full h-full flex overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar rounded-3xl border border-white/15 bg-stone-950 shadow-2xl"
+          style="scrollbar-width: none;"
+        >
+          @for (ann of activeAnnouncements(); track ann.id) {
+            <div class="w-full shrink-0 snap-center flex items-center justify-center bg-stone-950">
+              <img
+                [src]="ann.image_url"
+                [alt]="ann.title || 'Anuncio AWAKIN'"
+                class="max-h-[72dvh] w-auto max-w-full object-contain pointer-events-none"
+              />
+            </div>
+          }
+        </div>
+
+        @if (activeAnnouncements().length > 1 && announcementSlideIndex() > 0) {
+          <button
+            type="button"
+            (click)="scrollAnnouncementCarouselTo(announcementTrack, announcementSlideIndex() - 1)"
+            class="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center cursor-pointer"
+            aria-label="Anterior"
+          >
+            <i class="pi pi-chevron-left text-xs"></i>
+          </button>
+        }
+        @if (activeAnnouncements().length > 1 && announcementSlideIndex() < activeAnnouncements().length - 1) {
+          <button
+            type="button"
+            (click)="scrollAnnouncementCarouselTo(announcementTrack, announcementSlideIndex() + 1)"
+            class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/20 text-white flex items-center justify-center cursor-pointer"
+            aria-label="Siguiente"
+          >
+            <i class="pi pi-chevron-right text-xs"></i>
+          </button>
+        }
       </div>
-      <button
-        type="button"
-        (click)="dismissAnnouncement()"
-        class="w-full py-3.5 px-5 rounded-2xl bg-awakin-sun hover:bg-awakin-sun-dim text-white font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer shrink-0"
-      >
-        <i class="pi pi-check text-xs"></i>
-        <span>{{ ann.cta_label || 'Entendido' }}</span>
-      </button>
+
+      @if (activeAnnouncements().length > 1) {
+        <div class="flex items-center justify-center gap-1.5 py-0.5">
+          @for (ann of activeAnnouncements(); track ann.id; let i = $index) {
+            <button
+              type="button"
+              (click)="scrollAnnouncementCarouselTo(announcementTrack, i)"
+              class="h-1.5 rounded-full transition-all cursor-pointer"
+              [ngClass]="i === announcementSlideIndex() ? 'w-6 bg-awakin-sun' : 'w-1.5 bg-white/30 hover:bg-white/50'"
+              [attr.aria-label]="'Ir al aviso ' + (i + 1)"
+            ></button>
+          }
+        </div>
+      }
+
+      @if (isLastAnnouncementSlide()) {
+        <button
+          type="button"
+          (click)="dismissAnnouncement()"
+          class="w-full py-3.5 px-5 rounded-2xl bg-awakin-sun hover:bg-awakin-sun-dim text-white font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer shrink-0"
+        >
+          <i class="pi pi-check text-xs"></i>
+          <span>{{ activeAnnouncement()?.cta_label || 'Entendido' }}</span>
+        </button>
+      } @else {
+        <button
+          type="button"
+          (click)="scrollAnnouncementCarouselTo(announcementTrack, announcementSlideIndex() + 1)"
+          class="w-full py-3.5 px-5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer shrink-0"
+        >
+          <span>Desliza para continuar ({{ announcementSlideIndex() + 1 }}/{{ activeAnnouncements().length }})</span>
+          <i class="pi pi-arrow-right text-xs"></i>
+        </button>
+      }
     </div>
   </div>
 }
