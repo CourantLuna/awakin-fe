@@ -683,7 +683,8 @@
   <!-- DRAWERS Y MODALES DEL MÓDULO INTAKE (Fuera del stacking context z-10 del contenido) -->
   <app-protocol-matrix-drawer [(isOpen)]="isMatrixOpen" [(weeklyTemplates)]="weeklyTemplates"
     [activeTemplateId]="activeTemplateId()" [athleteId]="currentAthleteId()" [availableMenus]="availableMenus()"
-    (onOpenShoppingList)="openShoppingListModal($event)">
+    (onOpenShoppingList)="openShoppingListModal($event)"
+    (onRegisterMeal)="openRegisterMealFromPlan($event)">
   </app-protocol-matrix-drawer>
 
   <app-shopping-list-drawer [(isOpen)]="isShoppingListModalOpen" [weekAssignments]="weeklyTemplates()"

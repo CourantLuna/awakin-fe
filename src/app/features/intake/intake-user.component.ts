@@ -1753,6 +1753,97 @@ export class IntakeUserComponent implements OnInit {
     this.isRegisterModalOpen.set(true);
   }
 
+  openRegisterMealFromPlan(payload: { mealType: string; dishes: DishItem[]; looseIngredients: any[] }): void {
+    this.isMatrixOpen.set(false);
+
+    const catalog = this.catalogIngredients();
+    const copiedRows: ManualIngredientRow[] = [];
+    const titleParts: string[] = [];
+
+    const pushIngredient = (di: any, idx: number, prefix: string) => {
+      const ingId = String(di.ingredient_id || di.ingredientId || di.id || '');
+      const matched = catalog.find(
+        (c) => (ingId && c.id === ingId) || c.name.toLowerCase() === String(di.name || '').toLowerCase()
+      );
+      const ingObj: CatalogIngredient = matched || {
+        id: ingId || `${prefix}_${idx}_${Date.now()}`,
+        name: di.name || 'Ingrediente',
+        unit: di.unit || 'g',
+        serving_size: Number(di.serving_size ?? 100),
+        calories: Number(di.calories ?? 0),
+        protein: Number(di.protein ?? 0),
+        carbs: Number(di.carbs ?? 0),
+        fats: Number(di.fats ?? 0),
+        unit_weight_grams: di.unit_weight_grams != null ? Number(di.unit_weight_grams) : undefined,
+      };
+      const mode: 'g' | 'portions' = di.mode === 'portions' ? 'portions' : 'g';
+      copiedRows.push({
+        rowId: `${prefix}_ing_${Date.now()}_${copiedRows.length}`,
+        ingredientId: ingObj.id,
+        ingredient: ingObj,
+        quantity: Number(di.quantity) || (mode === 'g' ? 100 : 1),
+        mode,
+      });
+    };
+
+    (payload.dishes || []).forEach((dish, dIdx) => {
+      if (dish.name) titleParts.push(dish.name);
+      const ings = dish.ingredients || [];
+      if (ings.length > 0) {
+        ings.forEach((di: any, iIdx: number) => pushIngredient(di, iIdx, `plan_d${dIdx}`));
+      } else {
+        const fallbackIng: CatalogIngredient = {
+          id: `plan_dish_fallback_${dIdx}_${Date.now()}`,
+          name: dish.name || 'Platillo del plan',
+          unit: 'porción',
+          serving_size: 1,
+          calories: Math.round(Number(dish.totalCalories) || 0),
+          protein: Math.round((Number(dish.totalProtein) || 0) * 10) / 10,
+          carbs: Math.round((Number(dish.totalCarbs) || 0) * 10) / 10,
+          fats: Math.round((Number(dish.totalFats) || 0) * 10) / 10,
+          unit_weight_grams: 100,
+        };
+        copiedRows.push({
+          rowId: `plan_ing_${Date.now()}_${copiedRows.length}`,
+          ingredientId: fallbackIng.id,
+          ingredient: fallbackIng,
+          quantity: 1,
+          mode: 'portions',
+        });
+      }
+    });
+
+    (payload.looseIngredients || []).forEach((li: any, lIdx: number) => {
+      if (li.name && payload.dishes.length === 0) titleParts.push(li.name);
+      pushIngredient(li, lIdx, 'plan_loose');
+    });
+
+    const mealType = this.mapRecipeBookMealType(payload.mealType);
+
+    this.registerError.set(null);
+    this.resetPhotoEstimationState();
+    this.isCopyFromLoggedMode.set(true);
+    this.registerTargetDate.set(this.formatDateYMD(this.selectedDate() || new Date()));
+    this.selectedMealType.set(mealType);
+    this.selectedAdherence.set('FREE');
+    this.customCalcMode.set('INGREDIENTS');
+    this.selectedFoodItemsForLog.set([]);
+    this.targetFoodItem.set(null);
+    this.selectedDishFor100.set(null);
+    this.notesText.set(titleParts.join(' + ').trim());
+    this.manualIngredientRows.set(copiedRows);
+    this.selectedCatalogIngredientId.set(null);
+    this.planIngredientsCustomized.set(false);
+    this.aiEstimationLoadedForReview.set(false);
+    this.sendToWhatsappGroup.set(true);
+    this.existingMealPhotoUrl.set(null);
+    this.uploadedPhotoUrl.set(null);
+    this.selectedFile.set(null);
+    this.showPlannedFoodsOverlay.set(false);
+    this.showManualIngredientsOverlay.set(false);
+    this.isRegisterModalOpen.set(true);
+  }
+
   openPlanIngredientsEditor() {
     this.showPlannedFoodsOverlay.set(false);
     if (this.manualIngredientRows().length === 0 && this.selectedFoodItemsForLog().length > 0) {

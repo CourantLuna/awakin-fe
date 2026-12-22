@@ -38,6 +38,7 @@ export class ProtocolMatrixDrawer {
 
   availableMenus = input<MenuPlan[]>([]);
   onOpenShoppingList = output<DishItem | { weeklyPlanId: string } | void>();
+  onRegisterMeal = output<{ mealType: string; dishes: DishItem[]; looseIngredients: LooseIngredientItem[] }>();
   onSavePlan = output<WeeklyTemplate[]>();
 
   isSaving = signal<boolean>(false);
@@ -63,6 +64,14 @@ export class ProtocolMatrixDrawer {
           plans[0];
         untracked(() => this.expandedPlanIds.set(running ? [running.id] : []));
       }
+    });
+  }
+
+  registerMealFromPlan(mealType: string, dishes: DishItem[], looseIngredients: LooseIngredientItem[]): void {
+    this.onRegisterMeal.emit({
+      mealType,
+      dishes: dishes || [],
+      looseIngredients: looseIngredients || [],
     });
   }
 
