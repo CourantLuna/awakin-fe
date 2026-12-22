@@ -3,54 +3,55 @@
   styleClass="!h-[100dvh] !max-h-[100dvh] !w-full !rounded-none [&_.p-drawer-content]:!p-0 [&_.p-drawer-content]:!overflow-x-hidden [&_.p-drawer-header]:!px-4 [&_.p-drawer-header]:!py-3"
   [showCloseIcon]="false">
 
-  <!-- HEADER SUPERIOR FIJO: ACCIÓN COLAPSAR, TIEMPO TRANSCURRIDO, CANCELAR Y FINALIZAR -->
+  <!-- HEADER SUPERIOR FIJO: FILA 1 (COLAPSAR, CRONÓMETRO, PAUSA, CANCELAR) + FILA 2 (FINALIZAR ANCHO COMPLETO) -->
   <ng-template #header>
-    <div class="flex items-center justify-between w-full gap-3 min-w-0">
-      <!-- Izquierda: Colapsar + Cronómetro / Tiempo transcurrido -->
-      <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-        <button type="button" (click)="minimize()"
-          class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs"
-          title="Minimizar sesión (sigue activa)">
-          <i class="pi pi-chevron-down text-xs"></i>
-        </button>
+    <div class="w-full space-y-2">
+      <div class="flex items-center justify-between w-full gap-2 min-w-0">
+        <!-- Izquierda: Colapsar + Cronómetro / Tiempo transcurrido + Pausa -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
+          <button type="button" (click)="minimize()"
+            class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs"
+            title="Minimizar sesión (sigue activa)">
+            <i class="pi pi-chevron-down text-xs"></i>
+          </button>
 
-        <button type="button" (click)="openTimerEditor()" title="Toca para editar el tiempo de sesión"
-          class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-stone-100/90 hover:bg-stone-200/80 border border-stone-200 shadow-2xs cursor-pointer transition-all active:scale-95">
-          <span class="w-2 h-2 rounded-full"
-            [ngClass]="activeSession.isPaused() ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'"></span>
-          <i class="pi pi-clock text-awakin-sun text-xs"></i>
-          <span class="text-sm font-black font-mono text-stone-900 tracking-tight">
-            {{ activeSession.formattedElapsed() }}
-          </span>
-          @if (activeSession.isPaused()) {
-          <span class="text-[9px] font-black uppercase tracking-wider text-amber-600">Pausa</span>
-          }
-        </button>
+          <button type="button" (click)="openTimerEditor()" title="Toca para editar el tiempo de sesión"
+            class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-stone-100/90 hover:bg-stone-200/80 border border-stone-200 shadow-2xs cursor-pointer transition-all active:scale-95 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0"
+              [ngClass]="activeSession.isPaused() ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'"></span>
+            <i class="pi pi-clock text-awakin-sun text-xs shrink-0"></i>
+            <span class="text-sm font-black font-mono text-stone-900 tracking-tight tabular-nums">
+              {{ activeSession.formattedElapsed() }}
+            </span>
+            @if (activeSession.isPaused()) {
+            <span class="text-[9px] font-black uppercase tracking-wider text-amber-600 shrink-0">Pausa</span>
+            }
+          </button>
 
-        <button type="button" (click)="activeSession.togglePause()"
-          [title]="activeSession.isPaused() ? 'Reanudar cronómetro' : 'Pausar cronómetro'"
-          class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs active:scale-95"
-          [ngClass]="activeSession.isPaused()
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
-            : 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200'">
-          <i class="pi text-xs font-black" [ngClass]="activeSession.isPaused() ? 'pi-play' : 'pi-pause'"></i>
-        </button>
-      </div>
+          <button type="button" (click)="activeSession.togglePause()"
+            [title]="activeSession.isPaused() ? 'Reanudar cronómetro' : 'Pausar cronómetro'"
+            class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs active:scale-95"
+            [ngClass]="activeSession.isPaused()
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'
+              : 'bg-stone-100 border-stone-200 text-stone-700 hover:bg-stone-200'">
+            <i class="pi text-xs font-black" [ngClass]="activeSession.isPaused() ? 'pi-play' : 'pi-pause'"></i>
+          </button>
+        </div>
 
-      <!-- Derecha: Cancelar + Finalizar -->
-      <div class="flex items-center gap-2 shrink-0">
+        <!-- Derecha: Cancelar -->
         <button type="button" (click)="openCancelConfirm()"
-          class="w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center transition-all cursor-pointer shadow-2xs active:scale-95"
+          class="w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center shrink-0 transition-all cursor-pointer shadow-2xs active:scale-95"
           title="Cancelar sesión">
           <i class="pi pi-times text-xs font-black"></i>
         </button>
-
-        <button type="button" (click)="openFinishStep()"
-          class="px-4 py-2 rounded-xl bg-awakin-sun hover:bg-amber-600 text-white font-black text-xs uppercase tracking-wider shadow-md shadow-awakin-sun/30 active:scale-95 transition-all cursor-pointer flex items-center gap-1.5">
-          <i class="pi pi-check text-xs font-black"></i>
-          <span>Finalizar</span>
-        </button>
       </div>
+
+      <!-- Fila 2: Botón Finalizar Entrenamiento a ancho completo -->
+      <button type="button" (click)="openFinishStep()"
+        class="w-full py-2.5 px-4 rounded-xl bg-awakin-sun hover:bg-amber-600 text-white font-black text-xs uppercase tracking-wider shadow-md shadow-awakin-sun/25 active:scale-[0.99] transition-all cursor-pointer flex items-center justify-center gap-1.5">
+        <i class="pi pi-check text-xs font-black"></i>
+        <span>Finalizar Entrenamiento</span>
+      </button>
     </div>
   </ng-template>
 
@@ -176,55 +177,58 @@
     </div>
     }
 
-    <!-- TEMPORIZADOR DE DESCANSO ACTIVO -->
-    @if (activeSession.restRemaining() > 0) {
-    <div
-      class="sticky top-2 z-30 bg-stone-900 text-white rounded-2xl p-3.5 shadow-xl border border-stone-700 flex items-center justify-between gap-3 animate-fade-in">
-      <div class="flex items-center gap-3">
-        <div
-          class="w-10 h-10 rounded-xl bg-awakin-sun/20 border border-awakin-sun/40 flex items-center justify-center text-awakin-sun">
-          <i class="pi pi-stopwatch text-base"></i>
+    <!-- BANNERS FLOTANTES APILADOS (DESCANSO ACTIVO + AVISO SUPERSERIE SIN SUPERPOSICIÓN) -->
+    @if (activeSession.restRemaining() > 0 || activeSession.nextSupersetPrompt()) {
+    <div class="sticky top-2 z-30 space-y-2">
+      @if (activeSession.restRemaining() > 0) {
+      <div
+        class="bg-stone-900 text-white rounded-2xl p-3.5 shadow-xl border border-stone-700 flex items-center justify-between gap-3 animate-fade-in">
+        <div class="flex items-center gap-3">
+          <div
+            class="w-10 h-10 rounded-xl bg-awakin-sun/20 border border-awakin-sun/40 flex items-center justify-center text-awakin-sun">
+            <i class="pi pi-stopwatch text-base"></i>
+          </div>
+          <div>
+            <span class="text-[9px] font-black uppercase tracking-wider text-stone-400 block">Descanso entre series</span>
+            <span class="text-xl font-black font-mono text-awakin-sun">{{ activeSession.formattedRest() }}</span>
+          </div>
         </div>
-        <div>
-          <span class="text-[9px] font-black uppercase tracking-wider text-stone-400 block">Descanso entre series</span>
-          <span class="text-xl font-black font-mono text-awakin-sun">{{ activeSession.formattedRest() }}</span>
+
+        <div class="flex items-center gap-1.5">
+          <button type="button" (click)="activeSession.adjustRest(-15)"
+            class="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold cursor-pointer">
+            -15s
+          </button>
+          <button type="button" (click)="activeSession.adjustRest(15)"
+            class="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold cursor-pointer">
+            +15s
+          </button>
+          <button type="button" (click)="activeSession.skipRest()"
+            class="px-3 py-1.5 rounded-lg bg-awakin-sun text-white text-xs font-black cursor-pointer">
+            Saltar
+          </button>
         </div>
       </div>
+      }
 
-      <div class="flex items-center gap-1.5">
-        <button type="button" (click)="activeSession.adjustRest(-15)"
-          class="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold cursor-pointer">
-          -15s
-        </button>
-        <button type="button" (click)="activeSession.adjustRest(15)"
-          class="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold cursor-pointer">
-          +15s
-        </button>
-        <button type="button" (click)="activeSession.skipRest()"
-          class="px-3 py-1.5 rounded-lg bg-awakin-sun text-white text-xs font-black cursor-pointer">
-          Saltar
-        </button>
+      @if (activeSession.nextSupersetPrompt(); as prompt) {
+      <div class="rounded-2xl bg-kin-primary text-white px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2 animate-fade-in">
+        <div class="min-w-0">
+          <p class="text-[9px] font-black uppercase tracking-wider text-white/80">{{ prompt.groupLabel }} · Siguiente</p>
+          <p class="text-xs font-black truncate">{{ prompt.toCode }} · {{ prompt.toName }}</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" (click)="jumpToInspectedExerciseIndex(prompt.toIndex)"
+            class="px-3 py-1.5 rounded-xl bg-white text-stone-900 text-[10px] font-black uppercase cursor-pointer">
+            Ir a {{ prompt.toCode }} →
+          </button>
+          <button type="button" (click)="activeSession.dismissNextSupersetPrompt()"
+            class="w-7 h-7 rounded-lg bg-white/15 text-white flex items-center justify-center cursor-pointer">
+            <i class="pi pi-times text-[10px]"></i>
+          </button>
+        </div>
       </div>
-    </div>
-    }
-
-    <!-- BANNER FLOTANTE: SIGUIENTE EN SUPERSERIE -->
-    @if (activeSession.nextSupersetPrompt(); as prompt) {
-    <div class="sticky top-2 z-30 rounded-2xl bg-kin-primary text-white px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2 animate-fade-in">
-      <div class="min-w-0">
-        <p class="text-[9px] font-black uppercase tracking-wider text-white/80">{{ prompt.groupLabel }} · Siguiente</p>
-        <p class="text-xs font-black truncate">{{ prompt.toCode }} · {{ prompt.toName }}</p>
-      </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" (click)="jumpToInspectedExerciseIndex(prompt.toIndex)"
-          class="px-3 py-1.5 rounded-xl bg-white text-stone-900 text-[10px] font-black uppercase cursor-pointer">
-          Ir a {{ prompt.toCode }} →
-        </button>
-        <button type="button" (click)="activeSession.dismissNextSupersetPrompt()"
-          class="w-7 h-7 rounded-lg bg-white/15 text-white flex items-center justify-center cursor-pointer">
-          <i class="pi pi-times text-[10px]"></i>
-        </button>
-      </div>
+      }
     </div>
     }
 
@@ -1513,6 +1517,42 @@
         class="flex-1 py-2.5 rounded-xl bg-awakin-sun hover:bg-amber-600 text-white font-black text-xs uppercase tracking-wider cursor-pointer shadow-sm">
         Aplicar Tiempo
       </button>
+    </div>
+
+    <!-- INICIAR DESCANSO MANUAL (MIN:SEG) -->
+    <div class="pt-3 mt-1 border-t border-stone-200 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[10px] font-black uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
+          <i class="pi pi-stopwatch text-awakin-sun"></i>
+          <span>Iniciar descanso manual</span>
+        </span>
+        <div class="flex items-center gap-1">
+          <button type="button" (click)="startManualRest(45)"
+            class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10px] font-black cursor-pointer">0:45</button>
+          <button type="button" (click)="startManualRest(60)"
+            class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10px] font-black cursor-pointer">1:00</button>
+          <button type="button" (click)="startManualRest(90)"
+            class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10px] font-black cursor-pointer">1:30</button>
+          <button type="button" (click)="startManualRest(120)"
+            class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10px] font-black cursor-pointer">2:00</button>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="flex-1 flex items-center justify-center gap-1.5 bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-1.5">
+          <input type="number" min="0" max="59" inputmode="numeric" [ngModel]="manualRestMin()" (ngModelChange)="manualRestMin.set($event)"
+            class="w-12 bg-white border border-stone-200 rounded-lg py-1 text-center text-sm font-black font-mono text-stone-900" />
+          <span class="text-[10px] font-bold text-stone-400">min</span>
+          <span class="text-stone-400 font-black">:</span>
+          <input type="number" min="0" max="59" inputmode="numeric" [ngModel]="manualRestSec()" (ngModelChange)="manualRestSec.set($event)"
+            class="w-12 bg-white border border-stone-200 rounded-lg py-1 text-center text-sm font-black font-mono text-stone-900" />
+          <span class="text-[10px] font-bold text-stone-400">seg</span>
+        </div>
+        <button type="button" (click)="startManualRest()"
+          class="px-4 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-black uppercase tracking-wider cursor-pointer shrink-0">
+          Iniciar
+        </button>
+      </div>
     </div>
   </div>
 </p-dialog>

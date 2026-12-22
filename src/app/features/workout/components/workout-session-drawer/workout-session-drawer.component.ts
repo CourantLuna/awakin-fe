@@ -168,6 +168,20 @@ export class WorkoutSessionDrawerComponent {
     return items;
   });
 
+  manualRestPickerOpen = signal<boolean>(false);
+  manualRestMin = signal<number>(1);
+  manualRestSec = signal<number>(30);
+
+  startManualRest(totalSeconds?: number): void {
+    const secs =
+      totalSeconds !== undefined
+        ? Math.max(5, Math.round(totalSeconds))
+        : Math.max(5, (Number(this.manualRestMin()) || 0) * 60 + (Number(this.manualRestSec()) || 0));
+    this.activeSession.startRestTimer(secs);
+    this.manualRestPickerOpen.set(false);
+    this.isTimerEditorOpen.set(false);
+  }
+
   openExerciseDetail(ex: ActiveSessionExercise): void {
     this.inspectedExerciseFallback.set(ex);
     this.inspectedExerciseTempId.set(ex.tempId);
