@@ -197,7 +197,7 @@ export class OnboardingComponent implements OnInit {
   public firstName = signal<string>('');
   public lastName = signal<string>('');
   public phone = signal<string>('');
-  public gender = signal<'FEMALE' | 'MALE' | 'UNSPECIFIED'>('FEMALE');
+  public gender = signal<'FEMALE' | 'MALE'>('FEMALE');
   public birthDate = signal<string>('');
 
   // === PASO 2: BIOMETRÍA ===
@@ -277,9 +277,7 @@ export class OnboardingComponent implements OnInit {
     const cm = this.alturaCm();
     const age = this.computedAge();
     if (!kg || !cm || cm < 100 || !age) return null;
-    let offset = -78;
-    if (this.gender() === 'MALE') offset = 5;
-    else if (this.gender() === 'FEMALE') offset = -161;
+    const offset = this.gender() === 'MALE' ? 5 : -161;
     return Math.round(10 * kg + 6.25 * cm - 5 * age + offset);
   });
 
@@ -595,7 +593,7 @@ export class OnboardingComponent implements OnInit {
             if (a.last_name) this.lastName.set(a.last_name);
             if (a.phone) this.phone.set(a.phone);
             const rawG = (a.gender || '').toUpperCase();
-            if (rawG === 'MALE' || rawG === 'FEMALE' || rawG === 'UNSPECIFIED') {
+            if (rawG === 'MALE' || rawG === 'FEMALE') {
               this.gender.set(rawG);
             }
             if (a.birth_date) this.birthDate.set(a.birth_date.slice(0, 10));

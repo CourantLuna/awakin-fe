@@ -105,7 +105,7 @@
         <!-- Género -->
         <div>
           <label class="block text-[10px] font-black uppercase tracking-wider text-stone-600 mb-1.5">Género *</label>
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 gap-2">
             <button type="button" (click)="gender.set('FEMALE')"
               class="py-2.5 rounded-xl border text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer"
               [ngClass]="gender() === 'FEMALE' ? 'bg-kin-primary text-white border-kin-primary ring-2 ring-kin-primary/40 shadow-sm' : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-400'">
@@ -117,12 +117,6 @@
               [ngClass]="gender() === 'MALE' ? 'bg-kin-primary text-white border-kin-primary ring-2 ring-kin-primary/40 shadow-sm' : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-400'">
               @if (gender() === 'MALE') { <i class="pi pi-check text-[10px]"></i> }
               <span>Hombre</span>
-            </button>
-            <button type="button" (click)="gender.set('UNSPECIFIED')"
-              class="py-2.5 rounded-xl border text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-              [ngClass]="gender() === 'UNSPECIFIED' ? 'bg-kin-primary text-white border-kin-primary ring-2 ring-kin-primary/40 shadow-sm' : 'bg-stone-50 text-stone-700 border-stone-200 hover:border-stone-400'">
-              @if (gender() === 'UNSPECIFIED') { <i class="pi pi-check text-[10px]"></i> }
-              <span>Otro</span>
             </button>
           </div>
         </div>
