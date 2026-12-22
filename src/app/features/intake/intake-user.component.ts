@@ -595,23 +595,26 @@ export class IntakeUserComponent implements OnInit {
     const plans = this.weeklyTemplates();
     if (!plans || plans.length === 0) return null;
 
+    const activePlans = plans.filter((p) => p.isActive !== false);
+    if (activePlans.length === 0) return null;
+
     const selDate = this.selectedDate();
     const dateStr = this.formatDateYMD(selDate);
 
-    // Se rige ÚNICAMENTE por fechas: busca el plan cuyo rango cubra la fecha seleccionada
-    const matchingPlans = plans.filter((p) => {
+    // Busca entre planes ACTIVOS cuyo rango de fechas cubra la fecha seleccionada
+    const matchingPlans = activePlans.filter((p) => {
       if (!p.startDate || !p.endDate) return false;
       return dateStr >= p.startDate && dateStr <= p.endDate;
     });
 
     if (matchingPlans.length > 0) {
-      // Si coinciden varios (ej. de coach y personal), priorizar el personal del atleta
+      // Si coinciden varios (ej. de coach y personal), priorizar el personal del atleta o el más reciente
       const personal = matchingPlans.find((p) => !p.isFromCoach);
-      return personal || matchingPlans[0];
+      return personal || matchingPlans[matchingPlans.length - 1];
     }
 
-    // Fallback si la fecha no cae en ningún rango definido: tomar el plan activo o el primer disponible
-    return plans.find((p) => p.isActive) || plans[0];
+    // Fallback si la fecha no cae en ningún rango definido: tomar el plan activo más reciente
+    return activePlans[activePlans.length - 1];
   });
 
   currentDayIndex = computed<number>(() => {
