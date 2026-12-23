@@ -829,7 +829,7 @@ export class IntakeService {
       catchError(async () => {
         const { data, error } = await this.supabase
           .from('registros_nutricionales_pruebas')
-          .insert(record)
+          .upsert(record, { onConflict: 'id_original' })
           .select()
           .single();
         if (error) throw error;

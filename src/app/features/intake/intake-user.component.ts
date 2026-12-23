@@ -2896,7 +2896,10 @@ export class IntakeUserComponent implements OnInit {
         // Enfoque A: Registrar cada alimento seleccionado con la misma foto_url
         const savePromises = selectedItems.map(async (food, idx) => {
           const foodId = food.id;
-          const idOriginal = `${curDateStr}_${foodId}`;
+          const existingActive = this.registeredRecords()[foodId]?.is_active === true;
+          const idOriginal = existingActive
+            ? `${curDateStr}_${foodId}_${Date.now().toString(36)}`
+            : `${curDateStr}_${foodId}`;
           const adapted = adaptedSplits ? adaptedSplits[idx] : null;
           const calories = adapted ? adapted.kcal : food.kcal;
           const protein = adapted ? adapted.protein : food.protein;
