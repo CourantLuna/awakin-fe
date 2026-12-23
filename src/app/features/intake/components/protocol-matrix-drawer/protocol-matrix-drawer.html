@@ -390,9 +390,15 @@
                       class="bg-kin-secondary/5 border border-kin-secondary rounded-2xl p-2.5 flex items-center justify-between gap-3 shadow-2xs mb-2">
                       <div class="flex items-center gap-2.5 min-w-0 flex-1">
                         <div
-                          class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-200/40 flex items-center justify-center shrink-0 shadow-2xs">
+                          class="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-200/40 overflow-hidden flex items-center justify-center shrink-0 shadow-2xs">
+                          @if (getLooseIngredientPhoto(ing); as ingPhoto) {
+                          <img [src]="ingPhoto" [alt]="ing.name"
+                            class="w-full h-full object-cover"
+                            (error)="$any($event.target).src = '/icons/intake-active.png'; $any($event.target).className = 'w-6 h-6 object-contain p-0.5'" />
+                          } @else {
                           <img src="/icons/intake-active.png" alt="Awakin Intake"
                             class="w-6 h-6 object-contain p-0.5" />
+                          }
                         </div>
                         <div class="min-w-0 flex-1">
                           <h5 class="font-bold text-xs sm:text-sm text-stone-900 truncate leading-tight">

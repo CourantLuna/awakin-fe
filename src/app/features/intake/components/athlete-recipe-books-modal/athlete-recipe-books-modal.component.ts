@@ -12,23 +12,59 @@ import {
 } from '@angular/core';
 import { supabaseClient } from '../../../../core/services/supabase.service';
 import { AthleteProfile, AthleteService } from '../../../../core/services/athlete.service';
+import { IntakeService } from '../../../../core/services/intake.service';
 import { RecipeImageCacheService, RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
 import {
   applyOptimizationToDish,
+  calculateLooseIngredientMacros,
   formatQuantity,
   getGramsForQuantity,
   OptimizationTargets,
 } from '../../../../core/helpers/nutrition-optimizer';
-import { DishIngredient, DishItem } from '../../models/intake.models';
+import { DishIngredient, DishItem, MenuPlan, WeeklyTemplate } from '../../models/intake.models';
 
 const PREDETERMINED_MEALS = new Set(['DESAYUNO', 'MERIENDA_AM', 'ALMUERZO', 'MERIENDA_PM', 'CENA']);
+
+const PLAN_MEAL_ORDER: Array<{ key: string; title: string }> = [
+  { key: 'DESAYUNO', title: 'Desayuno' },
+  { key: 'MERIENDA_AM', title: 'Merienda AM' },
+  { key: 'ALMUERZO', title: 'Almuerzo' },
+  { key: 'MERIENDA_PM', title: 'Merienda PM' },
+  { key: 'CENA', title: 'Cena' },
+  { key: 'EXTRA', title: 'Extra / Snack' },
+  { key: 'BEBIDA', title: 'Bebida' },
+];
+
+function normalizePlanMealType(raw: any): string {
+  const k = String(raw || '').toUpperCase().trim();
+  const map: Record<string, string> = {
+    BREAKFAST: 'DESAYUNO',
+    DESAYUNO: 'DESAYUNO',
+    SNACK_AM: 'MERIENDA_AM',
+    MERIENDA_AM: 'MERIENDA_AM',
+    LUNCH: 'ALMUERZO',
+    ALMUERZO: 'ALMUERZO',
+    SNACK_PM: 'MERIENDA_PM',
+    MERIENDA_PM: 'MERIENDA_PM',
+    DINNER: 'CENA',
+    CENA: 'CENA',
+    SNACK_EXTRA: 'EXTRA',
+    SNACK: 'EXTRA',
+    EXTRA: 'EXTRA',
+    DRINK: 'BEBIDA',
+    BEBIDA: 'BEBIDA',
+  };
+  return map[k] || 'ALMUERZO';
+}
 
 export interface HydratedBookDish {
   dishId: string;
   servings: number;
   coverImageUrl?: string | null;
+  collageImages?: string[];
   optimized: DishItem;
   isOptimized: boolean;
+  badgeLabel?: string;
 }
 
 export interface HydratedBookSection {
@@ -43,6 +79,7 @@ export interface HydratedRecipeBook {
   title: string;
   description?: string | null;
   cover_image_url?: string | null;
+  isCurrentPlan?: boolean;
   sections: HydratedBookSection[];
 }
 
@@ -110,7 +147,11 @@ export interface HydratedRecipeBook {
                         ? 'bg-stone-900 text-white border-stone-900 shadow-xs'
                         : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'"
                     >
-                      <i class="pi pi-bookmark text-[10px]" [class.text-awakin-sun]="selectedBook().id === b.id"></i>
+                      <i
+                        class="pi text-[10px]"
+                        [ngClass]="b.isCurrentPlan ? 'pi-calendar' : 'pi-bookmark'"
+                        [class.text-awakin-sun]="selectedBook().id === b.id"
+                      ></i>
                       <span>{{ b.title }}</span>
                     </button>
                   }
@@ -193,7 +234,13 @@ export interface HydratedRecipeBook {
                       @let menuKey = sec.meal_type + ':' + item.dishId;
                       <div class="rounded-2xl border border-stone-200 bg-white shadow-xs flex flex-col relative">
                         <div class="relative h-40 w-full bg-stone-900 rounded-t-2xl overflow-hidden">
-                          @if (item.coverImageUrl) {
+                          @if (item.collageImages && item.collageImages.length > 1) {
+                            <div class="w-full h-full flex flex-row gap-0">
+                              @for (imgUrl of item.collageImages.slice(0, 3); track $index) {
+                                <img [src]="imgUrl" [alt]="d.name" class="flex-1 min-w-0 h-full object-cover block" />
+                              }
+                            </div>
+                          } @else if (item.coverImageUrl) {
                             <img [src]="item.coverImageUrl | recipeImg: item.dishId" [alt]="d.name" class="w-full h-full object-cover" />
                           } @else {
                             <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-stone-800 to-stone-950 text-3xl">🍽️</div>
@@ -204,7 +251,11 @@ export interface HydratedRecipeBook {
                             <span class="px-2 py-0.5 rounded-lg bg-amber-500 text-white text-[10px] font-black">
                               {{ Math.round(d.totalCalories) }} kcal
                             </span>
-                            @if (item.isOptimized) {
+                            @if (item.badgeLabel) {
+                              <span class="px-2 py-0.5 rounded-full bg-amber-500/95 text-stone-950 text-[9px] font-black uppercase">
+                                {{ item.badgeLabel }}
+                              </span>
+                            } @else if (item.isOptimized) {
                               <span class="px-2 py-0.5 rounded-full bg-emerald-500/90 text-white text-[9px] font-black uppercase">
                                 Ajustada a ti
                               </span>
@@ -336,10 +387,14 @@ export interface HydratedRecipeBook {
 })
 export class AthleteRecipeBooksModalComponent implements OnChanges {
   private readonly athleteService = inject(AthleteService);
+  private readonly intakeService = inject(IntakeService);
   protected readonly Math = Math;
 
   @Input() visible = false;
   @Input() athlete: AthleteProfile | null = null;
+  @Input() weeklyTemplates: WeeklyTemplate[] = [];
+  @Input() activeTemplateId: string | null = null;
+  @Input() availableMenus: MenuPlan[] = [];
   @Output() visibleChange = new EventEmitter<boolean>();
   @Output() openShoppingList = new EventEmitter<DishItem>();
   @Output() registerAsMeal = new EventEmitter<DishItem>();
@@ -365,7 +420,10 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
   });
 
   ngOnChanges(changes: SimpleChanges): void {
-    if ((changes['visible'] && this.visible) || (changes['athlete'] && this.visible)) {
+    if (
+      (changes['visible'] && this.visible) ||
+      ((changes['athlete'] || changes['weeklyTemplates'] || changes['availableMenus'] || changes['activeTemplateId']) && this.visible)
+    ) {
       void this.loadAssignedBooks();
     }
   }
@@ -508,9 +566,264 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
     };
   }
 
+  private buildCurrentPlanRecipeBook(ingPhotoMap?: Map<string, string>): HydratedRecipeBook | null {
+    const templates = this.weeklyTemplates || [];
+    if (templates.length === 0) return null;
+
+    const catalog = this.intakeService.availableIngredients() || [];
+    const resolveIngPhoto = (li: any): string | null => {
+      const raw: any = li?.rawIngredientObj || li || {};
+      const direct =
+        li?.coverImageUrl ||
+        (Array.isArray(li?.photo_urls) && li.photo_urls[0]) ||
+        raw.cover_image_url ||
+        (Array.isArray(raw.photo_urls) && raw.photo_urls[0]) ||
+        raw.image_url ||
+        null;
+      if (direct) return direct;
+
+      const idKey = String(li?.ingredientId || li?.ingredient_id || li?.id || '');
+      const nameKey = String(li?.name || raw.name || '').toLowerCase().trim();
+      if (ingPhotoMap) {
+        if (idKey && ingPhotoMap.has(idKey)) return ingPhotoMap.get(idKey)!;
+        if (nameKey && ingPhotoMap.has(nameKey)) return ingPhotoMap.get(nameKey)!;
+      }
+      const match = catalog.find(
+        (c: any) => (idKey && String(c.id) === idKey) || (nameKey && String(c.name || '').toLowerCase().trim() === nameKey)
+      );
+      if (match && Array.isArray((match as any).photo_urls) && (match as any).photo_urls[0]) {
+        return (match as any).photo_urls[0];
+      }
+      return null;
+    };
+
+    const today = new Date();
+    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    const activePlan =
+      (this.activeTemplateId ? templates.find((t) => String(t.id) === String(this.activeTemplateId)) : undefined) ||
+      templates.find((t) => Boolean(t.startDate && t.endDate && todayStr >= t.startDate && todayStr <= t.endDate)) ||
+      templates.find((t) => t.isActive) ||
+      templates[0];
+
+    if (!activePlan || !Array.isArray(activePlan.assignments) || activePlan.assignments.length === 0) {
+      return null;
+    }
+
+    const menus = this.availableMenus || [];
+    const byMeal = new Map<string, HydratedBookDish[]>();
+    const seenKeys = new Set<string>();
+
+    for (const assignment of activePlan.assignments) {
+      const menu =
+        assignment?.menu ||
+        (assignment?.menuId ? menus.find((m) => String(m.id) === String(assignment.menuId)) : null);
+      if (!menu) continue;
+
+      // 1. Platos / recetas del plan con sus cantidades exactas ya resueltas
+      for (const rawDish of menu.dishes || []) {
+        const resolved =
+          rawDish.isOptimizerActive && rawDish.optimizerTargets
+            ? applyOptimizationToDish(rawDish)
+            : rawDish;
+
+        const mealKey = normalizePlanMealType(resolved.mealType);
+        const normDishKey = String(resolved.dishId || resolved.name || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim();
+        const dedupeKey = `${mealKey}::dish::${normDishKey}`;
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+
+        const dishCopy: DishItem = {
+          ...resolved,
+          mealType: mealKey,
+          isOptimizerActive: false,
+        };
+
+        const list = byMeal.get(mealKey) || [];
+        list.push({
+          dishId: `${resolved.dishId || resolved.id || resolved.name}_${list.length}`,
+          servings: Number(resolved.portions || 1),
+          coverImageUrl: resolved.coverImageUrl || null,
+          optimized: dishCopy,
+          isOptimized: false,
+          badgeLabel: 'Plan Actual',
+        });
+        byMeal.set(mealKey, list);
+      }
+
+      // 2. Ingredientes sueltos del menú agrupados por mealType como platillo del plan
+      const looseByMeal = new Map<string, typeof menu.looseIngredients>();
+      for (const li of menu.looseIngredients || []) {
+        const mk = normalizePlanMealType(li.mealType);
+        const arr = looseByMeal.get(mk) || [];
+        arr.push(li);
+        looseByMeal.set(mk, arr);
+      }
+
+      for (const [mealKey, looseItems] of looseByMeal.entries()) {
+        if (!looseItems || looseItems.length === 0) continue;
+        const ingSig = looseItems
+          .map((li) => String(li.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim())
+          .sort()
+          .join('|');
+        const dedupeKey = `${mealKey}::loose::${ingSig}`;
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+
+        let kcal = 0;
+        let prot = 0;
+        let carbs = 0;
+        let fats = 0;
+        const loosePhotos: string[] = [];
+        const dishIngs: DishIngredient[] = looseItems.map((li, idx) => {
+          const m = calculateLooseIngredientMacros(li);
+          kcal += Number(m.calories || 0);
+          prot += Number(m.protein || 0);
+          carbs += Number(m.carbs || 0);
+          fats += Number(m.fat || 0);
+          const raw: any = (li as any).rawIngredientObj || li;
+          const photoUrl = resolveIngPhoto(li);
+          if (photoUrl && !loosePhotos.includes(photoUrl)) {
+            loosePhotos.push(photoUrl);
+          }
+          return {
+            id: li.id || `loose_${idx}`,
+            ingredient_id: li.ingredientId || li.id,
+            name: li.name || raw.name || 'Ingrediente',
+            quantity: Number(li.quantity || 0),
+            unit: li.unit || raw.unit || 'g',
+            calories: Number(raw.calories || 0),
+            protein: Number(raw.protein || 0),
+            carbs: Number(raw.carbs || 0),
+            fats: Number(raw.fats || 0),
+            serving_size: Number(raw.serving_size || 100),
+            unit_weight_grams: raw.unit_weight_grams ? Number(raw.unit_weight_grams) : undefined,
+            mode: li.mode === 'portions' ? 'portions' : 'g',
+          };
+        });
+
+        const title = looseItems.map((li) => li.name).filter(Boolean).join(' + ') || 'Ingredientes del Plan';
+        const list = byMeal.get(mealKey) || [];
+        const syntheticId = `plan_loose_${mealKey}_${list.length}`;
+        const syntheticDish: DishItem = {
+          id: syntheticId,
+          dishId: syntheticId,
+          name: title,
+          mealType: mealKey,
+          prepTimeMinutes: 0,
+          coverImageUrl: loosePhotos[0] || null,
+          portions: 1,
+          totalCalories: Math.round(kcal),
+          totalProtein: Math.round(prot * 10) / 10,
+          totalCarbs: Math.round(carbs * 10) / 10,
+          totalFats: Math.round(fats * 10) / 10,
+          tags: [],
+          instructions: [],
+          utensils: [],
+          ingredients: dishIngs,
+          isOptimizerActive: false,
+        };
+
+        list.push({
+          dishId: syntheticId,
+          servings: 1,
+          coverImageUrl: loosePhotos[0] || null,
+          collageImages: loosePhotos.length > 1 ? loosePhotos : undefined,
+          optimized: syntheticDish,
+          isOptimized: false,
+          badgeLabel: 'Plan Actual',
+        });
+        byMeal.set(mealKey, list);
+      }
+    }
+
+    const sections: HydratedBookSection[] = [];
+    for (const def of PLAN_MEAL_ORDER) {
+      const dishes = byMeal.get(def.key);
+      if (dishes && dishes.length > 0) {
+        const targetRes = PREDETERMINED_MEALS.has(def.key) ? this.getAthleteTargetsForMeal(def.key) : { summary: null };
+        sections.push({
+          meal_type: def.key,
+          title: def.title,
+          targetSummary: targetRes.summary,
+          dishes,
+        });
+      }
+    }
+
+    if (sections.length === 0) return null;
+
+    return {
+      id: '__CURRENT_PLAN__',
+      title: 'Plan Actual',
+      description: activePlan.name
+        ? `Cantidades y recetas exactas de tu plan semanal: ${activePlan.name}`
+        : 'Cantidades y recetas exactas de tu plan semanal activo',
+      cover_image_url: null,
+      isCurrentPlan: true,
+      sections,
+    };
+  }
+
+  private async loadMissingLooseIngredientPhotos(): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const catalog = this.intakeService.availableIngredients() || [];
+    for (const c of catalog) {
+      const u = Array.isArray((c as any).photo_urls) ? (c as any).photo_urls[0] : null;
+      if (u) {
+        if (c.id) map.set(String(c.id), u);
+        if (c.name) map.set(String(c.name).toLowerCase().trim(), u);
+      }
+    }
+
+    const missingIds = new Set<string>();
+    const menus = this.availableMenus || [];
+    for (const t of this.weeklyTemplates || []) {
+      for (const a of t.assignments || []) {
+        const menu = a?.menu || (a?.menuId ? menus.find((m) => String(m.id) === String(a.menuId)) : null);
+        for (const li of menu?.looseIngredients || []) {
+          const id = String(li.ingredientId || '');
+          const nameKey = String(li.name || '').toLowerCase().trim();
+          const hasPhoto = Boolean(li.coverImageUrl || li.photo_urls?.[0] || (id && map.has(id)) || (nameKey && map.has(nameKey)));
+          if (!hasPhoto && id && /^[0-9a-f-]{30,}$/i.test(id)) {
+            missingIds.add(id);
+          }
+        }
+      }
+    }
+
+    if (missingIds.size > 0) {
+      try {
+        const { data } = await supabaseClient
+          .from('intake_ingredients')
+          .select('id, name, photo_urls')
+          .in('id', Array.from(missingIds));
+        for (const row of data || []) {
+          const u = Array.isArray(row?.photo_urls) ? row.photo_urls[0] : null;
+          if (u) {
+            if (row.id) map.set(String(row.id), u);
+            if (row.name) map.set(String(row.name).toLowerCase().trim(), u);
+          }
+        }
+      } catch {
+        // Fallback silencioso
+      }
+    }
+    return map;
+  }
+
   private async loadAssignedBooks(): Promise<void> {
     const athleteId = this.athlete?.id;
-    if (!athleteId) return;
+    const ingPhotoMap = await this.loadMissingLooseIngredientPhotos();
+    const currentPlanBook = this.buildCurrentPlanRecipeBook(ingPhotoMap);
+    if (!athleteId) {
+      this.books.set(currentPlanBook ? [currentPlanBook] : []);
+      return;
+    }
 
     this.loading.set(true);
     try {
@@ -524,19 +837,24 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
         new Set((links || []).map((l: any) => l?.recipe_book_id).filter(Boolean))
       );
 
-      if (bookIds.length === 0) {
-        this.books.set([]);
-        return;
+      let rawBooks: any[] = [];
+      if (bookIds.length > 0) {
+        const { data: rawBooksData } = await supabaseClient
+          .from('recipe_books')
+          .select('*')
+          .in('id', bookIds);
+        rawBooks = rawBooksData || [];
       }
 
-      const { data: rawBooksData } = await supabaseClient
-        .from('recipe_books')
-        .select('*')
-        .in('id', bookIds);
-
-      const rawBooks = rawBooksData || [];
       if (rawBooks.length === 0) {
-        this.books.set([]);
+        const onlyPlan = currentPlanBook ? [currentPlanBook] : [];
+        this.books.set(onlyPlan);
+        if (onlyPlan.length > 0) {
+          this.selectedBookId.set(onlyPlan[0].id);
+          if (onlyPlan[0].sections.length > 0) {
+            this.activeMealType.set(onlyPlan[0].sections[0].meal_type);
+          }
+        }
         return;
       }
 
@@ -676,11 +994,17 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
         };
       });
 
-      this.books.set(hydrated);
-      if (hydrated.length > 0) {
-        this.selectedBookId.set(hydrated[0].id);
-        if (hydrated[0].sections.length > 0) {
-          this.activeMealType.set(hydrated[0].sections[0].meal_type);
+      const finalBooks = currentPlanBook ? [currentPlanBook, ...hydrated] : hydrated;
+      this.books.set(finalBooks);
+      if (finalBooks.length > 0) {
+        const currentSelected = this.selectedBookId();
+        const stillExists = currentSelected && finalBooks.some((b) => b.id === currentSelected);
+        const targetBook = stillExists
+          ? finalBooks.find((b) => b.id === currentSelected)!
+          : finalBooks[0];
+        this.selectedBookId.set(targetBook.id);
+        if (targetBook.sections.length > 0) {
+          this.activeMealType.set(targetBook.sections[0].meal_type);
         }
       }
     } catch (err) {

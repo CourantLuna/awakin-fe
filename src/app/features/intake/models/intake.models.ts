@@ -79,6 +79,8 @@ export interface LooseIngredientItem {
   servingSize?: number;
   unitWeightGrams?: number;
   sourceClassification?: string;
+  coverImageUrl?: string | null;
+  photo_urls?: string[];
 }
 
 export interface MenuPlan {

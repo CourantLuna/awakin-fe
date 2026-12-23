@@ -582,6 +582,18 @@ export class ProtocolMatrixDrawer {
     };
   }
 
+  getLooseIngredientPhoto(ing: LooseIngredientItem): string | null {
+    const direct = ing.coverImageUrl || (Array.isArray(ing.photo_urls) ? ing.photo_urls[0] : null);
+    if (direct) return direct;
+    const catalog = this.intakeService.availableIngredients() || [];
+    const idKey = String(ing.ingredientId || '');
+    const nameKey = String(ing.name || '').toLowerCase().trim();
+    const match = catalog.find(
+      (c: any) => (idKey && String(c.id) === idKey) || (nameKey && String(c.name || '').toLowerCase().trim() === nameKey)
+    );
+    return (match && Array.isArray((match as any).photo_urls) && (match as any).photo_urls[0]) || null;
+  }
+
   getMealItemCount(menu: MenuPlan | null, mealType: string): number {
     return (
       this.getDishesForMeal(menu, mealType).length +

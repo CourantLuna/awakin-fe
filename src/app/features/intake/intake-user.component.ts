@@ -1098,11 +1098,22 @@ export class IntakeUserComponent implements OnInit {
           const rec = recordsMap[fid];
           const useSavedValues = isLogged && !!rec && (rec.adherencia === 'ADAPTATION' || rec.calorias != null);
           const scaled = calculateLooseIngredientMacros(ing);
+          const catMatch = this.catalogIngredients().find(
+            (c) => (ing.ingredientId && String(c.id) === String(ing.ingredientId)) || c.name.toLowerCase() === (ing.name || '').toLowerCase()
+          );
+          const ingCover =
+            (ing as any).coverImageUrl ||
+            (ing as any).imageUrl ||
+            (ing as any).foto_url ||
+            (ing as any).photo_urls?.[0] ||
+            (catMatch as any)?.photo_urls?.[0] ||
+            (catMatch as any)?.cover_image_url ||
+            null;
           items.push({
             id: fid,
             name: (useSavedValues && rec.plato_estimado) ? rec.plato_estimado : ing.name,
             emoji: determineCoverIcon(ing.name, [ing.mealType]),
-            coverImageUrl: (ing as any).coverImageUrl || (ing as any).imageUrl || (ing as any).foto_url || (ing as any).photo_urls?.[0] || null,
+            coverImageUrl: ingCover,
             mealType: (useSavedValues && rec.tipo_comida ? (rec.tipo_comida.toUpperCase() as MealType) : null) || (ing.mealType?.toUpperCase() as MealType) || 'SNACK_PM',
             portion: ing.quantity || 1,
             unit: ing.unit || 'g',

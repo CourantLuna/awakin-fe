@@ -1501,6 +1501,9 @@
   <app-athlete-recipe-books-modal
     [(visible)]="isRecipeBooksModalOpen"
     [athlete]="athleteService.currentAthlete()"
+    [weeklyTemplates]="weeklyTemplates()"
+    [activeTemplateId]="activeTemplateId()"
+    [availableMenus]="availableMenus()"
     (openShoppingList)="openShoppingListFromRecipeBook($event)"
     (registerAsMeal)="openRegisterMealFromRecipeBook($event)"
     (openMealPrep)="openMealPrepFromRecipeBook($event)" />
