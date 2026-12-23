@@ -3,7 +3,12 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { KinService, PublicWorkoutResponse } from '../../core/services/kin.service';
 import { AuthService } from '../../core/services/auth.service';
-import { WorkoutLog, WorkoutLogExercise } from './models/workout.models';
+import {
+  WorkoutLog,
+  WorkoutLogExercise,
+  formatTrackedSetSummary,
+  resolveExerciseTrackingType,
+} from './models/workout.models';
 import { WorkoutSupabaseService } from './services/workout-supabase.service';
 import {
   WorkoutMiniBodyMapComponent,
@@ -35,6 +40,8 @@ export class PublicWorkoutDetailComponent implements OnInit {
   inspectedExercise = signal<WorkoutLogExercise | null>(null);
 
   getCompactSetDisplay = getCompactSetDisplay;
+  formatTrackedSetSummary = formatTrackedSetSummary;
+  resolveExerciseTrackingType = resolveExerciseTrackingType;
 
   isLoggedIn = computed(() => this.authService.isAuthenticated());
 

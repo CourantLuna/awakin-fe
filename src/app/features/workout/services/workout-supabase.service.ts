@@ -20,7 +20,8 @@ import {
   WorkoutRoutineSet,
   WorkoutLog,
   ActiveSessionExercise,
-  WorkoutSetType
+  WorkoutSetType,
+  resolveExerciseTrackingType
 } from '../models/workout.models';
 
 export interface SaveWorkoutLogInput {
@@ -1063,16 +1064,19 @@ export class WorkoutSupabaseService {
       const muscleKey = (ex.target_muscle || 'general').toLowerCase().trim();
       setsByMuscle[muscleKey] = (setsByMuscle[muscleKey] || 0) + completedSets.length;
 
-      for (const s of completedSets) {
-        const w = Number(s.weight_used || 0);
-        const r = Number(s.reps_completed || 0);
-        const weightInUnit =
-          s.weight_unit === volUnit
-            ? w
-            : volUnit === 'kg'
-              ? w * 0.453592
-              : w * 2.20462;
-        totalVolume += weightInUnit * r;
+      const exMode = resolveExerciseTrackingType(ex as any);
+      if (exMode === 'WEIGHT_REPS') {
+        for (const s of completedSets) {
+          const w = Number(s.weight_used || 0);
+          const r = Number(s.reps_completed || 0);
+          const weightInUnit =
+            s.weight_unit === volUnit
+              ? w
+              : volUnit === 'kg'
+                ? w * 0.453592
+                : w * 2.20462;
+          totalVolume += weightInUnit * r;
+        }
       }
     }
 
@@ -1117,23 +1121,37 @@ export class WorkoutSupabaseService {
     // Insertar ejercicios y series actualizados
     for (let idx = 0; idx < input.exercises.length; idx++) {
       const ex = input.exercises[idx];
-      const { data: exRow, error: exErr } = await this.supabase
+      const exTrackingType = resolveExerciseTrackingType(ex as any);
+      const exPayload: Record<string, any> = {
+        log_id: input.logId,
+        exercise_api_id: ex.exercise_api_id || null,
+        is_custom: ex.is_custom ?? true,
+        exercise_name: ex.exercise_name,
+        target_muscle: ex.target_muscle || null,
+        secondary_muscles: ex.secondary_muscles || [],
+        equipment: ex.equipment || null,
+        tracking_type: exTrackingType,
+        media_urls: ex.media_urls || [],
+        rest_seconds: ex.rest_seconds || 90,
+        notes: ex.notes || null,
+        sort_order: idx + 1
+      };
+      let { data: exRow, error: exErr } = await this.supabase
         .from('workout_log_exercises')
-        .insert({
-          log_id: input.logId,
-          exercise_api_id: ex.exercise_api_id || null,
-          is_custom: ex.is_custom ?? true,
-          exercise_name: ex.exercise_name,
-          target_muscle: ex.target_muscle || null,
-          secondary_muscles: ex.secondary_muscles || [],
-          equipment: ex.equipment || null,
-          media_urls: ex.media_urls || [],
-          rest_seconds: ex.rest_seconds || 90,
-          notes: ex.notes || null,
-          sort_order: idx + 1
-        })
+        .insert(exPayload)
         .select()
         .single();
+
+      if (exErr && exErr.message?.includes('tracking_type')) {
+        delete exPayload['tracking_type'];
+        const retry = await this.supabase
+          .from('workout_log_exercises')
+          .insert(exPayload)
+          .select()
+          .single();
+        exRow = retry.data;
+        exErr = retry.error;
+      }
 
       if (exErr || !exRow) {
         console.error('Error insertando workout_log_exercise:', exErr);
@@ -1141,18 +1159,25 @@ export class WorkoutSupabaseService {
       }
 
       if (ex.sets && ex.sets.length > 0) {
-        const setsPayload = ex.sets.map((s, sIdx) => ({
+        const setsPayload = ex.sets.map((s: any, sIdx: number) => ({
           log_exercise_id: exRow.id,
           set_number: s.set_number || sIdx + 1,
           set_type: s.set_type || 'WORKING',
-          reps_completed: Math.max(0, Math.round(Number(s.reps_completed || 0))),
-          weight_used: Math.max(0, Number(s.weight_used || 0)),
+          reps_completed: exTrackingType === 'WEIGHT_REPS' ? Math.max(0, Math.round(Number(s.reps_completed || 0))) : 0,
+          weight_used: exTrackingType === 'WEIGHT_REPS' ? Math.max(0, Number(s.weight_used || 0)) : 0,
           weight_unit: s.weight_unit || volUnit,
           is_completed: s.is_completed !== false,
-          rpe: s.rpe || null
+          rpe: s.rpe || null,
+          duration_seconds: s.duration_seconds != null ? Math.max(0, Math.round(Number(s.duration_seconds))) : null,
+          metrics: exTrackingType === 'WEIGHT_REPS' || exTrackingType === 'DURATION' ? {} : (s.metrics || {})
         }));
 
-        const { error: setsErr } = await this.supabase.from('workout_log_sets').insert(setsPayload);
+        let { error: setsErr } = await this.supabase.from('workout_log_sets').insert(setsPayload);
+        if (setsErr && (setsErr.message?.includes('duration_seconds') || setsErr.message?.includes('metrics'))) {
+          const fallbackSets = setsPayload.map(({ duration_seconds, metrics, ...rest }) => rest);
+          const retrySets = await this.supabase.from('workout_log_sets').insert(fallbackSets);
+          setsErr = retrySets.error;
+        }
         if (setsErr) {
           console.error('Error insertando workout_log_sets:', setsErr);
         }

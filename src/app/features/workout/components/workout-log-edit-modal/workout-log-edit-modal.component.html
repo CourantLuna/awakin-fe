@@ -187,13 +187,30 @@
               </div>
               }
 
-              <!-- Tabla de Series estilo activo -->
+              <!-- Tabla de Series estilo activo (adaptada a Fuerza, Tiempo o Cardio) -->
+              @let editMode = ex.tracking_type || resolveExerciseTrackingType(ex);
               <div class="space-y-1.5 pt-1">
                 <div
                   class="grid grid-cols-12 gap-1.5 px-2 text-[9px] font-black uppercase tracking-wider text-stone-400 text-center">
                   <div class="col-span-2">Serie</div>
+                  @if (editMode === 'WEIGHT_REPS') {
                   <div class="col-span-4">Peso ({{ editVolumeUnit().toUpperCase() }})</div>
                   <div class="col-span-4">Reps</div>
+                  } @else if (editMode === 'DURATION') {
+                  <div class="col-span-8">Tiempo (seg)</div>
+                  } @else if (editMode === 'TREADMILL') {
+                  <div class="col-span-3">Min</div>
+                  <div class="col-span-2">Incl.</div>
+                  <div class="col-span-3">Vel.</div>
+                  } @else if (editMode === 'STAIRMASTER') {
+                  <div class="col-span-3">Min</div>
+                  <div class="col-span-2">Niv.</div>
+                  <div class="col-span-3">Pisos</div>
+                  } @else {
+                  <div class="col-span-3">Min</div>
+                  <div class="col-span-3">Dist (km)</div>
+                  <div class="col-span-2">Niv.</div>
+                  }
                   <div class="col-span-2">Hecho</div>
                 </div>
 
@@ -211,6 +228,7 @@
                     </button>
                   </div>
 
+                  @if (editMode === 'WEIGHT_REPS') {
                   <!-- Peso -->
                   <div class="col-span-4">
                     <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.weight_used"
@@ -223,6 +241,61 @@
                     <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" pattern="[0-9]*" [(ngModel)]="set.reps_completed"
                       class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
                   </div>
+                  } @else if (editMode === 'DURATION') {
+                  <div class="col-span-8">
+                    <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" [(ngModel)]="set.duration_seconds"
+                      placeholder="45"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  } @else if (editMode === 'TREADMILL') {
+                  <div class="col-span-3">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
+                      placeholder="20"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  <div class="col-span-2">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.metrics.incline"
+                      placeholder="10"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  <div class="col-span-3">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.metrics.speed"
+                      placeholder="4.5"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  } @else if (editMode === 'STAIRMASTER') {
+                  <div class="col-span-3">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
+                      placeholder="20"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  <div class="col-span-2">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.metrics.level"
+                      placeholder="6"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  <div class="col-span-3">
+                    <input type="number" appNumericOnly="integer" min="0" inputmode="numeric" [(ngModel)]="set.metrics.floors"
+                      placeholder="40"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  } @else {
+                  <div class="col-span-3">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.duration_minutes"
+                      placeholder="20"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  <div class="col-span-3">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.metrics.distance"
+                      placeholder="5.0"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  <div class="col-span-2">
+                    <input type="number" appNumericOnly="decimal" step="any" min="0" inputmode="decimal" [(ngModel)]="set.metrics.level"
+                      placeholder="5"
+                      class="w-full h-8 bg-white border border-stone-200 focus:border-awakin-sun rounded-lg text-xs text-center font-black text-stone-900 outline-hidden" />
+                  </div>
+                  }
 
                   <!-- Check Hecho -->
                   <div class="col-span-2 flex items-center justify-center gap-1">

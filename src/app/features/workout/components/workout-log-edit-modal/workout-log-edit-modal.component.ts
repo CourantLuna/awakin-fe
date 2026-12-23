@@ -4,9 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { DialogModule } from 'primeng/dialog';
 import {
   ActiveSessionExercise,
+  ExerciseSetMetrics,
+  ExerciseTrackingType,
   WorkoutLog,
   WorkoutSetType,
-  WORKOUT_SET_TYPE_LABELS
+  WORKOUT_SET_TYPE_LABELS,
+  inferTrackingType,
+  resolveExerciseTrackingType,
 } from '../../models/workout.models';
 import { ExerciseSummary } from '../../models/exercises.models';
 import { ExerciseApiService } from '../../services/exercise-api.service';
@@ -26,6 +30,9 @@ export interface EditableLogSet {
   weight_unit: 'lb' | 'kg';
   is_completed: boolean;
   rpe?: number | null;
+  duration_seconds?: number | null;
+  duration_minutes?: number | null;
+  metrics: ExerciseSetMetrics;
 }
 
 export interface EditableLogExercise {
@@ -36,6 +43,7 @@ export interface EditableLogExercise {
   target_muscle?: string | null;
   secondary_muscles?: string[];
   equipment?: string | null;
+  tracking_type: ExerciseTrackingType;
   media_urls?: string[];
   rest_seconds?: number;
   notes?: string | null;
@@ -135,6 +143,7 @@ export class WorkoutLogEditModalComponent {
   setSheetVisible = signal<boolean>(false);
   setSheetTarget = signal<{ exIdx: number; setIdx: number; setType: WorkoutSetType; setNumber: number; canDelete: boolean } | null>(null);
   getCompactSetDisplay = getCompactSetDisplay;
+  resolveExerciseTrackingType = resolveExerciseTrackingType;
 
   openSetTypeSheet(exIdx: number, setIdx: number): void {
     const ex = this.editExercises()[exIdx];
@@ -247,21 +256,28 @@ export class WorkoutLogEditModalComponent {
       target_muscle: ex.target_muscle,
       secondary_muscles: ex.secondary_muscles || [],
       equipment: ex.equipment,
+      tracking_type: resolveExerciseTrackingType(ex as any),
       media_urls: ex.media_urls || [],
       rest_seconds: ex.rest_seconds || 90,
       notes: ex.notes,
       image_url: ex.image_url,
       gif_url: ex.gif_url,
       instruction_steps: ex.instruction_steps,
-      sets: (ex.sets || []).map((s, idx) => ({
-        set_number: s.set_number || idx + 1,
-        set_type: (s.set_type as WorkoutSetType) || 'WORKING',
-        reps_completed: s.reps_completed || 0,
-        weight_used: s.weight_used || 0,
-        weight_unit: s.weight_unit || l.volume_unit || 'lb',
-        is_completed: s.is_completed !== false,
-        rpe: s.rpe ?? null
-      }))
+      sets: (ex.sets || []).map((s: any, idx) => {
+        const durSec = s.duration_seconds != null ? Number(s.duration_seconds) : null;
+        return {
+          set_number: s.set_number || idx + 1,
+          set_type: (s.set_type as WorkoutSetType) || 'WORKING',
+          reps_completed: s.reps_completed || 0,
+          weight_used: s.weight_used || 0,
+          weight_unit: s.weight_unit || l.volume_unit || 'lb',
+          is_completed: s.is_completed !== false,
+          rpe: s.rpe ?? null,
+          duration_seconds: durSec,
+          duration_minutes: durSec != null ? Math.round((durSec / 60) * 10) / 10 : null,
+          metrics: { ...(s.metrics || {}) },
+        };
+      })
     }));
 
     this.editExercises.set(exercises);
@@ -299,7 +315,10 @@ export class WorkoutLogEditModalComponent {
       weight_used: lastSet ? lastSet.weight_used : 0,
       weight_unit: this.editVolumeUnit(),
       is_completed: true,
-      rpe: null
+      rpe: null,
+      duration_seconds: lastSet ? (lastSet.duration_seconds ?? null) : (ex.tracking_type === 'DURATION' ? 45 : null),
+      duration_minutes: lastSet ? (lastSet.duration_minutes ?? null) : (ex.tracking_type !== 'WEIGHT_REPS' && ex.tracking_type !== 'DURATION' ? 20 : null),
+      metrics: lastSet ? { ...(lastSet.metrics || {}) } : {},
     });
     this.editExercises.set(list);
   }
@@ -319,28 +338,54 @@ export class WorkoutLogEditModalComponent {
     const added: EditableLogExercise[] = [];
     for (const summary of list) {
       const detail = await this.workoutService.getCachedExerciseDetail(summary.id);
+      const exName = detail?.name || summary.name;
+      const exTarget = detail?.target || summary.target || 'General';
+      const exEquip = detail?.equipment || summary.equipment || 'body weight';
+      const trackingType = inferTrackingType(exName, exTarget, exEquip);
+      const isCardio = trackingType === 'TREADMILL' || trackingType === 'STAIRMASTER' || trackingType === 'CARDIO_DISTANCE';
       added.push({
         exercise_api_id: summary.id,
         is_custom: false,
-        exercise_name: detail?.name || summary.name,
-        target_muscle: detail?.target || summary.target || 'General',
+        exercise_name: exName,
+        target_muscle: exTarget,
         secondary_muscles: detail?.secondary_muscles || summary.secondary_muscles || [],
-        equipment: detail?.equipment || summary.equipment || 'body weight',
+        equipment: exEquip,
+        tracking_type: trackingType,
         media_urls: [],
-        rest_seconds: 90,
+        rest_seconds: isCardio ? 0 : 90,
         notes: null,
         image_url: this.exerciseApi.getMediaUrl(detail?.image || summary.image),
         gif_url: this.exerciseApi.getMediaUrl(detail?.gif_url || summary.gif_url),
         instruction_steps: detail?.instruction_steps || (detail?.instruction ? [detail.instruction] : []),
-        sets: [1, 2, 3].map((n) => ({
-          set_number: n,
-          set_type: 'WORKING' as WorkoutSetType,
-          reps_completed: 10,
-          weight_used: 0,
-          weight_unit: unit,
-          is_completed: true,
-          rpe: null,
-        })),
+        sets: isCardio
+          ? [{
+              set_number: 1,
+              set_type: 'WORKING' as WorkoutSetType,
+              reps_completed: 0,
+              weight_used: 0,
+              weight_unit: unit,
+              is_completed: true,
+              rpe: null,
+              duration_seconds: 20 * 60,
+              duration_minutes: 20,
+              metrics: trackingType === 'TREADMILL'
+                ? { incline: 10, speed: 4.5, speed_unit: 'km/h' }
+                : trackingType === 'STAIRMASTER'
+                  ? { level: 6, floors: 40 }
+                  : { distance: null, distance_unit: 'km', level: null },
+            }]
+          : [1, 2, 3].map((n) => ({
+              set_number: n,
+              set_type: 'WORKING' as WorkoutSetType,
+              reps_completed: trackingType === 'DURATION' ? 0 : 10,
+              weight_used: 0,
+              weight_unit: unit,
+              is_completed: true,
+              rpe: null,
+              duration_seconds: trackingType === 'DURATION' ? 45 : null,
+              duration_minutes: trackingType === 'DURATION' ? 0.8 : null,
+              metrics: {},
+            })),
       });
     }
     this.editExercises.update((prev) => [...prev, ...added]);
@@ -348,6 +393,7 @@ export class WorkoutLogEditModalComponent {
 
   onCustomExerciseCreated(ex: ActiveSessionExercise): void {
     const unit = this.editVolumeUnit();
+    const trackingType = resolveExerciseTrackingType(ex as any);
     const mapped: EditableLogExercise = {
       exercise_api_id: ex.is_custom ? null : (ex.exercise_api_id || null),
       is_custom: ex.is_custom ?? true,
@@ -355,6 +401,7 @@ export class WorkoutLogEditModalComponent {
       target_muscle: ex.target_muscle || 'General',
       secondary_muscles: ex.secondary_muscles || [],
       equipment: ex.equipment || 'body weight',
+      tracking_type: trackingType,
       media_urls: ex.media_urls || [],
       rest_seconds: ex.rest_seconds || 90,
       notes: ex.notes || null,
@@ -363,15 +410,21 @@ export class WorkoutLogEditModalComponent {
       instruction_steps: ex.instruction_steps || [],
       sets: (ex.sets && ex.sets.length > 0 ? ex.sets : [
         { set_number: 1, set_type: 'WORKING' as WorkoutSetType, reps_completed: 10, weight_used: 0, weight_unit: unit, is_completed: true }
-      ]).map((s, idx) => ({
-        set_number: s.set_number || idx + 1,
-        set_type: (s.set_type as WorkoutSetType) || 'WORKING',
-        reps_completed: Number(s.reps_completed ?? 10),
-        weight_used: Number(s.weight_used ?? 0),
-        weight_unit: s.weight_unit || unit,
-        is_completed: true,
-        rpe: (s as any).rpe ?? null,
-      })),
+      ]).map((s: any, idx) => {
+        const durSec = s.duration_seconds != null ? Number(s.duration_seconds) : null;
+        return {
+          set_number: s.set_number || idx + 1,
+          set_type: (s.set_type as WorkoutSetType) || 'WORKING',
+          reps_completed: Number(s.reps_completed ?? (trackingType === 'WEIGHT_REPS' ? 10 : 0)),
+          weight_used: Number(s.weight_used ?? 0),
+          weight_unit: s.weight_unit || unit,
+          is_completed: true,
+          rpe: s.rpe ?? null,
+          duration_seconds: durSec,
+          duration_minutes: s.duration_minutes != null ? Number(s.duration_minutes) : (durSec != null ? Math.round((durSec / 60) * 10) / 10 : null),
+          metrics: { ...(s.metrics || {}) },
+        };
+      }),
     };
     this.editExercises.update((prev) => [...prev, mapped]);
   }
@@ -404,24 +457,57 @@ export class WorkoutLogEditModalComponent {
             target_muscle: e.target_muscle,
             secondary_muscles: e.secondary_muscles || [],
             equipment: e.equipment,
+            tracking_type: resolveExerciseTrackingType(e as any),
             media_urls: e.media_urls || [],
             rest_seconds: e.rest_seconds || 90,
             notes: e.notes,
             image_url: e.image_url,
             gif_url: e.gif_url,
             instruction_steps: e.instruction_steps,
-            sets: (e.sets || []).map((s, sIdx) => ({
-              set_number: s.set_number || sIdx + 1,
-              set_type: (s.set_type as WorkoutSetType) || 'WORKING',
-              reps_completed: s.reps_completed || 0,
-              weight_used: s.weight_used || 0,
-              weight_unit: s.weight_unit || currentLog.volume_unit || 'lb',
-              is_completed: s.is_completed !== false,
-              rpe: s.rpe ?? null
-            }))
+            sets: (e.sets || []).map((s: any, sIdx) => {
+              const durSec = s.duration_seconds != null ? Number(s.duration_seconds) : null;
+              return {
+                set_number: s.set_number || sIdx + 1,
+                set_type: (s.set_type as WorkoutSetType) || 'WORKING',
+                reps_completed: s.reps_completed || 0,
+                weight_used: s.weight_used || 0,
+                weight_unit: s.weight_unit || currentLog.volume_unit || 'lb',
+                is_completed: s.is_completed !== false,
+                rpe: s.rpe ?? null,
+                duration_seconds: durSec,
+                duration_minutes: durSec != null ? Math.round((durSec / 60) * 10) / 10 : null,
+                metrics: { ...(s.metrics || {}) },
+              };
+            })
           }));
         }
       }
+
+      // Normalizar duration_seconds desde duration_minutes para ejercicios de cardio
+      const normalizedExercises = exercisesToSave.map((ex) => {
+        const mode = ex.tracking_type || resolveExerciseTrackingType(ex as any);
+        const isCardioMin = mode === 'TREADMILL' || mode === 'STAIRMASTER' || mode === 'CARDIO_DISTANCE';
+        return {
+          ...ex,
+          tracking_type: mode,
+          sets: (ex.sets || []).map((s) => {
+            const durSec = isCardioMin
+              ? (s.duration_minutes != null && s.duration_minutes !== ('' as any)
+                  ? Math.round(Number(s.duration_minutes) * 60)
+                  : (s.duration_seconds ?? null))
+              : (mode === 'DURATION'
+                  ? (s.duration_seconds != null && s.duration_seconds !== ('' as any)
+                      ? Math.round(Number(s.duration_seconds))
+                      : null)
+                  : null);
+            return {
+              ...s,
+              duration_seconds: durSec,
+              metrics: mode === 'WEIGHT_REPS' || mode === 'DURATION' ? {} : (s.metrics || {}),
+            };
+          }),
+        };
+      });
 
       const updatedLog = await this.workoutService.updateWorkoutLog({
         logId: currentLog.id,
@@ -432,7 +518,7 @@ export class WorkoutLogEditModalComponent {
         location: this.editLocation().trim() || null,
         notes: this.editNotes().trim() || null,
         volumeUnit: this.editVolumeUnit(),
-        exercises: exercisesToSave
+        exercises: normalizedExercises as any
       });
 
       this.saved.emit(updatedLog);

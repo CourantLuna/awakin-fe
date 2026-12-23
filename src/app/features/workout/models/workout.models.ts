@@ -66,6 +66,58 @@ export function inferTrackingType(
   return 'WEIGHT_REPS';
 }
 
+/**
+ * Resuelve el modo de seguimiento efectivo de un ejercicio en cualquier vista
+ * (detalle público, detalle privado, edición o historial), combinando:
+ * 1) tracking_type guardado en BD (si no es WEIGHT_REPS),
+ * 2) métricas o duración reales guardadas en las series,
+ * 3) inferencia por nombre / músculo / equipo para registros antiguos sin tracking_type.
+ */
+export function resolveExerciseTrackingType(ex: {
+  tracking_type?: string | null;
+  exercise_name?: string | null;
+  target_muscle?: string | null;
+  equipment?: string | null;
+  sets?: Array<{
+    duration_seconds?: number | null;
+    reps_completed?: number | null;
+    weight_used?: number | null;
+    metrics?: ExerciseSetMetrics | null;
+  }> | null;
+} | null | undefined): ExerciseTrackingType {
+  if (!ex) return 'WEIGHT_REPS';
+  const explicit = normalizeTrackingType(ex.tracking_type);
+  if (explicit !== 'WEIGHT_REPS') return explicit;
+
+  const sets = ex.sets || [];
+  const hasTreadmillMetrics = sets.some((s) => s?.metrics && (s.metrics.incline != null || s.metrics.speed != null));
+  if (hasTreadmillMetrics) return 'TREADMILL';
+
+  const hasStairMetrics = sets.some((s) => s?.metrics && s.metrics.floors != null);
+  if (hasStairMetrics) return 'STAIRMASTER';
+
+  const hasDistanceMetrics = sets.some((s) => s?.metrics && s.metrics.distance != null);
+  if (hasDistanceMetrics) return 'CARDIO_DISTANCE';
+
+  const inferred = inferTrackingType(ex.exercise_name, ex.target_muscle, ex.equipment);
+  const hasLevelMetrics = sets.some((s) => s?.metrics && s.metrics.level != null);
+  if (hasLevelMetrics) {
+    return inferred === 'STAIRMASTER' || inferred === 'CARDIO_DISTANCE' ? inferred : 'STAIRMASTER';
+  }
+
+  const hasDuration = sets.some((s) => Number(s?.duration_seconds || 0) > 0);
+  if (hasDuration) {
+    return inferred !== 'WEIGHT_REPS' ? inferred : 'DURATION';
+  }
+
+  // Si tracking_type no vino guardado en BD (null/undefined), inferir por nombre/músculo/equipo
+  if (!ex.tracking_type && inferred !== 'WEIGHT_REPS') {
+    return inferred;
+  }
+
+  return 'WEIGHT_REPS';
+}
+
 export function formatDurationSeconds(seconds?: number | null): string {
   const total = Math.max(0, Math.round(Number(seconds || 0)));
   if (total <= 0) return '-';

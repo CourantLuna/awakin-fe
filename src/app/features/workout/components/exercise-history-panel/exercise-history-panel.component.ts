@@ -9,6 +9,12 @@ import {
   ExerciseHistorySet,
   WorkoutSupabaseService,
 } from '../../services/workout-supabase.service';
+import {
+  ExerciseTrackingType,
+  formatDurationSeconds,
+  formatTrackedSetSummary,
+  resolveExerciseTrackingType,
+} from '../../models/workout.models';
 
 type HistoryChartMetric = 'weight_reps' | 'max_weight' | 'est_1rm' | 'volume';
 
@@ -45,6 +51,28 @@ type HistoryChartMetric = 'weight_reps' | 'max_weight' | 'est_1rm' | 'volume';
         </div>
       } @else {
         <!-- 1. TARJETAS DE RÉCORDS PERSONALES (PRs) -->
+        @if (isCardioOrTime()) {
+        <div class="grid grid-cols-3 gap-2">
+          <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/70 text-center">
+            <span class="text-[9px] font-black uppercase tracking-wider text-amber-700 block">Tiempo Máx</span>
+            <span class="text-base font-black text-stone-900 mt-0.5 block">
+              {{ formatDurationSeconds(cardioRecords().maxDurationSec) }}
+            </span>
+          </div>
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/80 text-center">
+            <span class="text-[9px] font-black uppercase tracking-wider text-stone-500 block">{{ cardioRecords().thirdLabel }}</span>
+            <span class="text-base font-black text-stone-900 mt-0.5 block">
+              {{ cardioRecords().thirdValue }}
+            </span>
+          </div>
+          <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/70 text-center">
+            <span class="text-[9px] font-black uppercase tracking-wider text-emerald-700 block">Tiempo Total</span>
+            <span class="text-base font-black text-stone-900 mt-0.5 block">
+              {{ formatDurationSeconds(cardioRecords().totalDurationSec) }}
+            </span>
+          </div>
+        </div>
+        } @else {
         <div class="grid grid-cols-3 gap-2">
           <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-200/70 text-center">
             <span class="text-[9px] font-black uppercase tracking-wider text-amber-700 block">Peso Máx</span>
@@ -68,9 +96,11 @@ type HistoryChartMetric = 'weight_reps' | 'max_weight' | 'est_1rm' | 'volume';
             </span>
           </div>
         </div>
+        }
 
         <!-- 2. GRÁFICO DE PROGRESIÓN CONTRA EL TIEMPO -->
         <div class="p-3.5 rounded-2xl bg-white border border-stone-200/90 shadow-2xs space-y-3">
+          @if (!isCardioOrTime()) {
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1 flex-wrap">
               @for (m of metricOptions; track m.id) {
@@ -97,6 +127,13 @@ type HistoryChartMetric = 'weight_reps' | 'max_weight' | 'est_1rm' | 'volume';
               </button>
             </div>
           </div>
+          } @else {
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-black uppercase tracking-wider text-stone-500">
+              Evolución de {{ effectiveTrackingType() === 'DURATION' ? 'Tiempo (seg)' : 'Tiempo (min)' }}
+            </span>
+          </div>
+          }
 
           <div class="h-48 w-full">
             <p-chart type="line" [data]="chartData()" [options]="chartOptions()" height="190px" />
@@ -112,6 +149,7 @@ type HistoryChartMetric = 'weight_reps' | 'max_weight' | 'est_1rm' | 'volume';
           </div>
 
           @for (sess of sessions(); track sess.log_id + '_' + sess.workout_date) {
+            @let sessMode = getSessionTrackingType(sess);
             <div class="p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80 space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
@@ -132,7 +170,9 @@ type HistoryChartMetric = 'weight_reps' | 'max_weight' | 'est_1rm' | 'volume';
                       <span class="w-5 h-5 rounded-md bg-white border border-stone-200 text-[10px] font-black text-stone-600 flex items-center justify-center">
                         {{ s.set_number }}
                       </span>
-                      @if (s.duration_seconds && !s.reps_completed) {
+                      @if (sessMode !== 'WEIGHT_REPS') {
+                        <span class="font-black text-stone-900">{{ formatTrackedSetSummary(sessMode, s) }}</span>
+                      } @else if (s.duration_seconds && !s.reps_completed) {
                         <span class="font-bold text-stone-800">{{ formatDuration(s.duration_seconds) }}</span>
                       } @else {
                         <span class="font-black text-stone-900">
@@ -173,6 +213,30 @@ export class ExerciseHistoryPanelComponent {
   exerciseApiId = input<string | null>(null);
   exerciseName = input<string | null>(null);
   preferredUnit = input<'lb' | 'kg'>('lb');
+
+  formatDurationSeconds = formatDurationSeconds;
+  formatTrackedSetSummary = formatTrackedSetSummary;
+
+  effectiveTrackingType = computed<ExerciseTrackingType>(() => {
+    const list = this.sessions();
+    const allSets = list.flatMap((sess) => this.getCompletedSets(sess));
+    const explicitType = list.find((s) => s.tracking_type && s.tracking_type !== 'WEIGHT_REPS')?.tracking_type || null;
+    return resolveExerciseTrackingType({
+      tracking_type: explicitType,
+      exercise_name: this.exerciseName(),
+      sets: allSets,
+    });
+  });
+
+  isCardioOrTime = computed<boolean>(() => this.effectiveTrackingType() !== 'WEIGHT_REPS');
+
+  getSessionTrackingType(sess: ExerciseHistorySession): ExerciseTrackingType {
+    return resolveExerciseTrackingType({
+      tracking_type: sess.tracking_type || (this.effectiveTrackingType() !== 'WEIGHT_REPS' ? this.effectiveTrackingType() : null),
+      exercise_name: this.exerciseName(),
+      sets: sess.sets,
+    });
+  }
 
   isLoading = signal<boolean>(false);
   sessions = signal<ExerciseHistorySession[]>([]);
@@ -269,7 +333,51 @@ export class ExerciseHistoryPanelComponent {
     };
   });
 
+  cardioRecords = computed(() => {
+    const mode = this.effectiveTrackingType();
+    let maxDurationSec = 0;
+    let totalDurationSec = 0;
+    let maxLevel = 0;
+    let maxSpeed = 0;
+    let maxDistance = 0;
+    let distanceUnit = 'km';
+
+    for (const sess of this.sessions()) {
+      for (const s of this.getCompletedSets(sess)) {
+        const dur = Number(s.duration_seconds || 0);
+        if (dur > maxDurationSec) maxDurationSec = dur;
+        totalDurationSec += dur;
+        const m = s.metrics || {};
+        if (m['level'] != null && Number(m['level']) > maxLevel) maxLevel = Number(m['level']);
+        if (m['speed'] != null && Number(m['speed']) > maxSpeed) maxSpeed = Number(m['speed']);
+        if (m['distance'] != null && Number(m['distance']) > maxDistance) {
+          maxDistance = Number(m['distance']);
+          if (m['distance_unit']) distanceUnit = String(m['distance_unit']);
+        }
+      }
+    }
+
+    let thirdLabel = 'Sesiones';
+    let thirdValue = `${this.sessions().length}`;
+    if (mode === 'STAIRMASTER' && maxLevel > 0) {
+      thirdLabel = 'Nivel Máx';
+      thirdValue = `Niv. ${maxLevel}`;
+    } else if (mode === 'TREADMILL' && maxSpeed > 0) {
+      thirdLabel = 'Vel. Máx';
+      thirdValue = `${maxSpeed}`;
+    } else if (mode === 'CARDIO_DISTANCE' && maxDistance > 0) {
+      thirdLabel = 'Dist. Máx';
+      thirdValue = `${maxDistance} ${distanceUnit}`;
+    }
+
+    return { maxDurationSec, totalDurationSec, thirdLabel, thirdValue };
+  });
+
   isPersonalRecordSet(s: ExerciseHistorySet): boolean {
+    if (this.isCardioOrTime()) {
+      const prDur = this.cardioRecords().maxDurationSec;
+      return prDur > 0 && Number(s.duration_seconds || 0) >= prDur;
+    }
     const pr = this.personalRecords().maxWeight;
     if (pr <= 0) return false;
     const w = Math.round(this.convertWeight(s.weight_used, s.weight_unit) * 10) / 10;
@@ -277,7 +385,13 @@ export class ExerciseHistoryPanelComponent {
   }
 
   getSessionSummary(sess: ExerciseHistorySession): string {
+    const mode = this.getSessionTrackingType(sess);
     const sets = this.getCompletedSets(sess);
+    if (mode !== 'WEIGHT_REPS') {
+      const totalSec = sets.reduce((acc, s) => acc + Number(s.duration_seconds || 0), 0);
+      if (sets.length === 1) return formatTrackedSetSummary(mode, sets[0]);
+      return totalSec > 0 ? `${sets.length} series · ${formatDurationSeconds(totalSec)}` : `${sets.length} series`;
+    }
     let maxW = 0;
     let totalReps = 0;
     for (const s of sets) {
@@ -303,6 +417,7 @@ export class ExerciseHistoryPanelComponent {
     const list = this.chronologicalSessions();
     const unit = this.displayUnit();
     const metric = this.selectedMetric();
+    const mode = this.effectiveTrackingType();
 
     const labels = list.map((s) => {
       const d = new Date(s.workout_date);
@@ -310,6 +425,30 @@ export class ExerciseHistoryPanelComponent {
         ? s.workout_date.slice(0, 10)
         : d.toLocaleDateString('es-DO', { day: 'numeric', month: 'short' });
     });
+
+    if (mode !== 'WEIGHT_REPS') {
+      const isSecondsMode = mode === 'DURATION';
+      const durationSeries = list.map((sess) => {
+        const totalSec = this.getCompletedSets(sess).reduce((acc, s) => acc + Number(s.duration_seconds || 0), 0);
+        return isSecondsMode ? totalSec : Math.round((totalSec / 60) * 10) / 10;
+      });
+      return {
+        labels,
+        datasets: [
+          {
+            label: isSecondsMode ? 'Tiempo total (seg)' : 'Tiempo total (min)',
+            data: durationSeries,
+            borderColor: '#FE970A',
+            backgroundColor: 'rgba(254, 151, 10, 0.16)',
+            tension: 0.35,
+            fill: true,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            borderWidth: 2.5,
+          },
+        ],
+      };
+    }
 
     const maxWeights = list.map((sess) => {
       const vals = this.getCompletedSets(sess).map((s) => this.convertWeight(s.weight_used, s.weight_unit));
@@ -396,7 +535,7 @@ export class ExerciseHistoryPanelComponent {
   });
 
   chartOptions = computed(() => {
-    const isDual = this.selectedMetric() === 'weight_reps';
+    const isDual = !this.isCardioOrTime() && this.selectedMetric() === 'weight_reps';
     return {
       responsive: true,
       maintainAspectRatio: false,

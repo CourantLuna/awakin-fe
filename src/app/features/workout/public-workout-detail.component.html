@@ -262,14 +262,19 @@
         }
 
         @if (ex.sets && ex.sets.length > 0) {
+        @let exPublicMode = resolveExerciseTrackingType(ex);
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse text-[11px] whitespace-nowrap">
             <thead>
               <tr class="border-b border-stone-200 text-[9px] font-black uppercase tracking-wider text-stone-400">
                 <th class="py-1 px-2 text-center w-12">Serie</th>
+                @if (exPublicMode === 'WEIGHT_REPS') {
                 <th class="py-1 px-2 text-right">Peso</th>
                 <th class="py-1 px-2 text-right">Reps</th>
                 <th class="py-1 px-2 text-center w-12">RPE</th>
+                } @else {
+                <th class="py-1 px-2 text-left">Registro</th>
+                }
                 <th class="py-1 px-2 text-center w-10">Estado</th>
               </tr>
             </thead>
@@ -283,6 +288,7 @@
                     {{ badge.text }}
                   </span>
                 </td>
+                @if (exPublicMode === 'WEIGHT_REPS') {
                 <td class="py-1.5 px-2 text-right font-bold text-stone-900">
                   @if (s.weight_used > 0) {
                   <span>{{ s.weight_used }}</span>
@@ -298,6 +304,11 @@
                 <td class="py-1.5 px-2 text-center font-bold text-stone-600">
                   {{ s.rpe ? '@' + s.rpe : '-' }}
                 </td>
+                } @else {
+                <td class="py-1.5 px-2 text-left font-black text-stone-900">
+                  {{ formatTrackedSetSummary(exPublicMode, s) }}
+                </td>
+                }
                 <td class="py-1.5 px-2 text-center">
                   @if (s.is_completed !== false) {
                   <div class="w-5 h-5 mx-auto rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px]">

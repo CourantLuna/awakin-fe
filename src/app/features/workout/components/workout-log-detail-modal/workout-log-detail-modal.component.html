@@ -295,7 +295,7 @@
               }
 
               @if (ex.sets && ex.sets.length > 0) {
-              @let exDetailMode = normalizeTrackingType(ex.tracking_type);
+              @let exDetailMode = resolveExerciseTrackingType(ex);
               <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-[11px] whitespace-nowrap">
                   <thead>
