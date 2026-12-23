@@ -36,6 +36,11 @@ import { RecipeDetailsModal } from './components/recipe-details-modal/recipe-det
 import { FoodStoryModalComponent, translateMealType } from './components/food-story-modal/food-story-modal.component';
 import { AthleteRecipeBooksModalComponent } from './components/athlete-recipe-books-modal/athlete-recipe-books-modal.component';
 import { SupplementGuideDrawerComponent } from './components/supplement-guide-drawer/supplement-guide-drawer.component';
+import {
+  MealPrepBaseIngredient,
+  MealPrepCalculatorModalComponent,
+  MealPrepSource,
+} from './components/meal-prep-calculator-modal/meal-prep-calculator-modal.component';
 import { ResolvedSupplementItem, SupplementService } from '../../core/services/supplement.service';
 import { supabaseClient } from '../../core/services/supabase.service';
 import { buildMacroExchangeHtml, generateMacroExchangePdfBlob } from '../../core/helpers/macro-exchange-pdf.helper';
@@ -174,6 +179,7 @@ export interface FoodItem {
     FoodStoryModalComponent,
     AthleteRecipeBooksModalComponent,
     SupplementGuideDrawerComponent,
+    MealPrepCalculatorModalComponent,
     FormsModule,
     IntakeTopBar,
     IntakeLoaderComponent,
@@ -190,6 +196,8 @@ export class IntakeUserComponent implements OnInit {
   isLoading = signal(true);
   isRecipeBooksModalOpen = signal(false);
   isSupplementGuideOpen = signal(false);
+  isMealPrepModalOpen = signal(false);
+  mealPrepSource = signal<MealPrepSource | null>(null);
   hasAssignedRecipeBooks = signal(false);
 
   private readonly loadSupplementsGuideEffect = effect(() => {
@@ -1672,6 +1680,159 @@ export class IntakeUserComponent implements OnInit {
       ...dish,
       isOptimizerActive: false,
     });
+  }
+
+  openMealPrepFromPlan(source: MealPrepSource): void {
+    this.mealPrepSource.set(source);
+    this.isMealPrepModalOpen.set(true);
+  }
+
+  openMealPrepFromRecipeBook(dish: DishItem): void {
+    this.isRecipeBooksModalOpen.set(false);
+    const ingredients: MealPrepBaseIngredient[] = (dish.ingredients || []).map((di: any) => {
+      const qty = Number(di.quantity || 0);
+      const mode: 'g' | 'portions' = di.mode === 'portions' ? 'portions' : 'g';
+      const grams = getGramsForQuantity(
+        {
+          id: di.ingredient_id || di.id || '',
+          name: di.name || 'Ingrediente',
+          protein: Number(di.protein || 0),
+          carbs: Number(di.carbs || 0),
+          fats: Number(di.fats || 0),
+          calories: Number(di.calories || 0),
+          unit: di.unit || 'g',
+          serving_size: Number(di.serving_size || 100),
+          unit_weight_grams: di.unit_weight_grams != null ? Number(di.unit_weight_grams) : undefined,
+        },
+        qty,
+        mode
+      );
+      return {
+        name: di.name || 'Ingrediente',
+        gramsPerDay: Math.max(0, grams),
+        quantityPerDay: qty,
+        unit: di.unit || 'g',
+        mode,
+        unitWeightGrams: di.unit_weight_grams != null ? Number(di.unit_weight_grams) : undefined,
+        sourceRecipe: dish.name || 'Receta',
+      };
+    });
+
+    const dishAny: any = dish;
+    const dishPhoto = dish.coverImageUrl || dishAny.cover_image_url || dishAny.image_url || '';
+    this.mealPrepSource.set({
+      title: dish.name || 'Receta',
+      subtitle: 'Desde Mis Recetarios (porciones ajustadas a tus macros)',
+      kcalPerDay: Math.round(Number(dishAny.total_calories ?? dishAny.calories ?? 0)),
+      proteinPerDay: Math.round(Number(dishAny.total_protein ?? dishAny.protein ?? 0)),
+      carbsPerDay: Math.round(Number(dishAny.total_carbs ?? dishAny.carbs ?? 0)),
+      fatPerDay: Math.round(Number(dishAny.total_fats ?? dishAny.fats ?? 0)),
+      ingredients,
+      instructions: Array.isArray(dish.instructions) ? dish.instructions : [],
+      photoItems: dishPhoto ? [{ url: dishPhoto, label: dish.name || 'Receta' }] : [],
+    });
+    this.isMealPrepModalOpen.set(true);
+  }
+
+  openMealPrepForDayMeal(mealType: MealType): void {
+    const foods = this.getFoodsForMeal(mealType);
+    if (!foods || foods.length === 0) return;
+
+    const ingredients: MealPrepBaseIngredient[] = [];
+    const instructions: string[] = [];
+    const photoItems: Array<{ url: string; label?: string }> = [];
+    const seenPhotos = new Set<string>();
+    let kcal = 0;
+    let protein = 0;
+    let carbs = 0;
+    let fat = 0;
+
+    for (const food of foods) {
+      kcal += Number(food.kcal || 0);
+      protein += Number(food.protein || 0);
+      carbs += Number(food.carbs || 0);
+      fat += Number(food.fat || 0);
+
+      const fAny: any = food;
+      const photoUrl =
+        food.dishItem?.coverImageUrl ||
+        fAny.coverImageUrl ||
+        fAny.imageUrl ||
+        fAny.image_url ||
+        '';
+      if (photoUrl && !seenPhotos.has(photoUrl)) {
+        seenPhotos.add(photoUrl);
+        photoItems.push({ url: photoUrl, label: food.name });
+      }
+
+      if (food.dishItem && food.dishItem.ingredients && food.dishItem.ingredients.length > 0) {
+        const resolvedDish =
+          food.dishItem.isOptimizerActive && food.dishItem.optimizerTargets
+            ? applyOptimizationToDish(food.dishItem)
+            : food.dishItem;
+
+        for (const di of resolvedDish.ingredients || []) {
+          const raw = di.rawIngredientObj || {};
+          const qty = Number(di.quantity || 0);
+          const mode: 'g' | 'portions' = di.mode === 'portions' ? 'portions' : 'g';
+          const grams = getGramsForQuantity(
+            {
+              id: di.ingredient_id || di.id || '',
+              name: di.name || raw.name || 'Ingrediente',
+              protein: Number(di.protein ?? raw.protein ?? 0),
+              carbs: Number(di.carbs ?? raw.carbs ?? 0),
+              fats: Number(di.fats ?? raw.fats ?? 0),
+              calories: Number(di.calories ?? raw.calories ?? 0),
+              unit: di.unit || raw.unit || 'g',
+              serving_size: Number(di.serving_size ?? raw.serving_size ?? 100),
+              unit_weight_grams: (di.unit_weight_grams ?? raw.unit_weight_grams) != null
+                ? Number(di.unit_weight_grams ?? raw.unit_weight_grams)
+                : undefined,
+            },
+            qty,
+            mode
+          );
+          ingredients.push({
+            name: di.name || raw.name || 'Ingrediente',
+            gramsPerDay: Math.max(0, grams),
+            quantityPerDay: qty,
+            unit: di.unit || raw.unit || 'g',
+            mode,
+            sourceRecipe: resolvedDish.name || food.name,
+            sourceMealType: MEAL_DEFINITIONS[mealType]?.title || mealType,
+          });
+        }
+        if (Array.isArray(resolvedDish.instructions)) {
+          instructions.push(...resolvedDish.instructions);
+        }
+      } else {
+        const cleanUnit = (food.unit || 'g').toLowerCase().trim();
+        const isGram = cleanUnit === 'g' || cleanUnit === 'gramos' || cleanUnit === 'ml' || cleanUnit === 'mililitros';
+        ingredients.push({
+          name: food.name,
+          gramsPerDay: isGram ? Number(food.portion || 0) : Number(food.portion || 1) * 100,
+          quantityPerDay: Number(food.portion || 1),
+          unit: food.unit || 'porción',
+          mode: isGram ? 'g' : 'portions',
+          sourceRecipe: food.name,
+          sourceMealType: MEAL_DEFINITIONS[mealType]?.title || mealType,
+        });
+      }
+    }
+
+    const mealTitle = MEAL_DEFINITIONS[mealType]?.title || mealType;
+    this.mealPrepSource.set({
+      title: `${mealTitle} del Plan`,
+      subtitle: foods.map((f) => f.name).slice(0, 2).join(' + '),
+      kcalPerDay: Math.round(kcal),
+      proteinPerDay: Math.round(protein),
+      carbsPerDay: Math.round(carbs),
+      fatPerDay: Math.round(fat),
+      ingredients,
+      instructions,
+      photoItems,
+    });
+    this.isMealPrepModalOpen.set(true);
   }
 
   openRegisterMealFromRecipeBook(dish: DishItem): void {

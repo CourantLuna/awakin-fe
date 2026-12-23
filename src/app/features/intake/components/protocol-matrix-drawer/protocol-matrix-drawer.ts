@@ -9,9 +9,16 @@ import { IntakeService } from '../../../../core/services/intake.service';
 import { AthleteService } from '../../../../core/services/athlete.service';
 import { ThemeService } from '../../../../core/services/theme.service';
 import { RecipeImageCacheService, RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
-import { calculateLooseIngredientMacros, formatQuantity, toFraction } from '../../../../core/helpers/nutrition-optimizer';
+import {
+  applyOptimizationToDish,
+  calculateLooseIngredientMacros,
+  formatQuantity,
+  getGramsForQuantity,
+  toFraction,
+} from '../../../../core/helpers/nutrition-optimizer';
 import { exportWeeklyMenusPdf, exportWeeklyScheduleTablePdf } from '../../../../core/helpers/weekly-plan-pdf.helper';
 import { RecipeDetailsModal } from '../recipe-details-modal/recipe-details-modal';
+import { MealPrepBaseIngredient, MealPrepSource } from '../meal-prep-calculator-modal/meal-prep-calculator-modal.component';
 
 @Component({
   selector: 'app-protocol-matrix-drawer',
@@ -39,6 +46,7 @@ export class ProtocolMatrixDrawer {
   availableMenus = input<MenuPlan[]>([]);
   onOpenShoppingList = output<DishItem | { weeklyPlanId: string } | void>();
   onRegisterMeal = output<{ mealType: string; dishes: DishItem[]; looseIngredients: LooseIngredientItem[] }>();
+  onOpenMealPrep = output<MealPrepSource>();
   onSavePlan = output<WeeklyTemplate[]>();
 
   isSaving = signal<boolean>(false);
@@ -72,6 +80,237 @@ export class ProtocolMatrixDrawer {
       mealType,
       dishes: dishes || [],
       looseIngredients: looseIngredients || [],
+    });
+  }
+
+  private extractIngredientsFromItems(
+    dishes: DishItem[],
+    loose: LooseIngredientItem[]
+  ): {
+    ingredients: MealPrepBaseIngredient[];
+    instructions: string[];
+    photoItems: Array<{ url: string; label?: string }>;
+    kcal: number;
+    protein: number;
+    carbs: number;
+    fat: number;
+  } {
+    const ingredients: MealPrepBaseIngredient[] = [];
+    const instructions: string[] = [];
+    const photoItems: Array<{ url: string; label?: string }> = [];
+    const seenPhotos = new Set<string>();
+    let kcal = 0;
+    let protein = 0;
+    let carbs = 0;
+    let fat = 0;
+
+    for (const rawDish of dishes || []) {
+      const dish =
+        rawDish.isOptimizerActive && rawDish.optimizerTargets
+          ? applyOptimizationToDish(rawDish)
+          : rawDish;
+      const dAny: any = dish;
+      const rawImg = dish.coverImageUrl || dAny.cover_image_url || '';
+      if (rawImg) {
+        const resolvedUrl = this.recipeImageCache.getUrl(rawImg, dish.dishId);
+        if (resolvedUrl && !seenPhotos.has(resolvedUrl)) {
+          seenPhotos.add(resolvedUrl);
+          photoItems.push({ url: resolvedUrl, label: dish.name });
+        }
+      }
+      kcal += Number(dAny.totalCalories ?? dAny.total_calories ?? dAny.calories ?? 0);
+      protein += Number(dAny.totalProtein ?? dAny.total_protein ?? dAny.protein ?? 0);
+      carbs += Number(dAny.totalCarbs ?? dAny.total_carbs ?? dAny.carbs ?? 0);
+      fat += Number(dAny.totalFats ?? dAny.total_fats ?? dAny.fats ?? 0);
+
+      for (const di of dish.ingredients || []) {
+        const raw = di.rawIngredientObj || {};
+        const qty = Number(di.quantity || 0);
+        const mode: 'g' | 'portions' = di.mode === 'portions' ? 'portions' : 'g';
+        const grams = getGramsForQuantity(
+          {
+            id: di.ingredient_id || di.id || '',
+            name: di.name || raw.name || 'Ingrediente',
+            protein: Number(di.protein ?? raw.protein ?? 0),
+            carbs: Number(di.carbs ?? raw.carbs ?? 0),
+            fats: Number(di.fats ?? raw.fats ?? 0),
+            calories: Number(di.calories ?? raw.calories ?? 0),
+            unit: di.unit || raw.unit || 'g',
+            serving_size: Number(di.serving_size ?? raw.serving_size ?? 100),
+            unit_weight_grams:
+              (di.unit_weight_grams ?? raw.unit_weight_grams) != null
+                ? Number(di.unit_weight_grams ?? raw.unit_weight_grams)
+                : undefined,
+          },
+          qty,
+          mode
+        );
+        ingredients.push({
+          name: di.name || raw.name || 'Ingrediente',
+          gramsPerDay: Math.max(0, grams),
+          quantityPerDay: qty,
+          unit: di.unit || raw.unit || 'g',
+          mode,
+          sourceRecipe: dish.name || 'Receta',
+          sourceMealType: (this as any).mealTitles?.[dish.mealType || ''] || dish.mealType || undefined,
+        });
+      }
+      if (Array.isArray(dish.instructions)) {
+        instructions.push(...dish.instructions);
+      }
+    }
+
+    for (const ing of loose || []) {
+      const ingAny: any = ing;
+      const raw: any = ingAny.rawIngredientObj || ingAny;
+      const qty = Number(ing.quantity || 0);
+      const mode: 'g' | 'portions' = ing.mode === 'portions' ? 'portions' : 'g';
+      const lm = calculateLooseIngredientMacros(ing);
+      kcal += Number(lm.calories || 0);
+      protein += Number(lm.protein || 0);
+      carbs += Number(lm.carbs || 0);
+      fat += Number(lm.fat || 0);
+
+      const grams = getGramsForQuantity(
+        {
+          id: ing.ingredientId || ing.id || '',
+          name: ing.name || raw.name || 'Ingrediente',
+          protein: Number(raw.protein ?? 0),
+          carbs: Number(raw.carbs ?? 0),
+          fats: Number(raw.fats ?? 0),
+          calories: Number(raw.calories ?? 0),
+          unit: ing.unit || raw.unit || 'g',
+          serving_size: Number(raw.serving_size ?? 100),
+          unit_weight_grams: raw.unit_weight_grams != null ? Number(raw.unit_weight_grams) : undefined,
+        },
+        qty,
+        mode
+      );
+      ingredients.push({
+        name: ing.name || raw.name || 'Ingrediente',
+        gramsPerDay: Math.max(0, grams),
+        quantityPerDay: qty,
+        unit: ing.unit || raw.unit || 'g',
+        mode,
+        sourceRecipe: ing.name || raw.name || 'Ingrediente',
+        sourceMealType: (this as any).mealTitles?.[ing.mealType || ''] || ing.mealType || undefined,
+      });
+      const ingImg = raw.image_url || raw.cover_image_url || '';
+      if (ingImg && !seenPhotos.has(ingImg)) {
+        seenPhotos.add(ingImg);
+        photoItems.push({ url: ingImg, label: ing.name || raw.name });
+      }
+    }
+
+    return { ingredients, instructions, photoItems, kcal, protein, carbs, fat };
+  }
+
+  openMealPrepForMeal(
+    mType: string,
+    dishes: DishItem[],
+    loose: LooseIngredientItem[],
+    dayName: string
+  ): void {
+    const ext = this.extractIngredientsFromItems(dishes, loose);
+    if (ext.ingredients.length === 0) return;
+    const mealLabel = (this as any).mealTitles?.[mType] || mType;
+    this.onOpenMealPrep.emit({
+      title: `${mealLabel} · ${dayName}`,
+      subtitle: 'Desde Plan Nutricional (comida individual)',
+      kcalPerDay: Math.round(ext.kcal),
+      proteinPerDay: Math.round(ext.protein),
+      carbsPerDay: Math.round(ext.carbs),
+      fatPerDay: Math.round(ext.fat),
+      defaultDays: 4,
+      ingredients: ext.ingredients,
+      instructions: ext.instructions,
+      photoItems: ext.photoItems,
+    });
+  }
+
+  openMealPrepForDay(assignedMenu: MenuPlan, dayName: string): void {
+    const ext = this.extractIngredientsFromItems(
+      assignedMenu.dishes || [],
+      assignedMenu.looseIngredients || []
+    );
+    if (ext.ingredients.length === 0) return;
+    const photos =
+      ext.photoItems.length > 0
+        ? ext.photoItems
+        : assignedMenu.coverImageUrl
+          ? [{ url: this.recipeImageCache.getUrl(assignedMenu.coverImageUrl), label: assignedMenu.name }]
+          : [];
+    this.onOpenMealPrep.emit({
+      title: `Día completo · ${dayName}`,
+      subtitle: assignedMenu.name || 'Todas las comidas del día',
+      kcalPerDay: Math.round(ext.kcal || Number(assignedMenu.kcal || 0)),
+      proteinPerDay: Math.round(ext.protein),
+      carbsPerDay: Math.round(ext.carbs),
+      fatPerDay: Math.round(ext.fat),
+      defaultDays: 4,
+      ingredients: ext.ingredients,
+      instructions: ext.instructions,
+      photoItems: photos,
+    });
+  }
+
+  openMealPrepForWeek(plan: WeeklyTemplate, event?: Event): void {
+    if (event) event.stopPropagation();
+    const menus = this.availableMenus();
+    const dayShorts = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const allIngredients: MealPrepBaseIngredient[] = [];
+    const allPhotos: Array<{ url: string; label?: string; sourceDay?: number }> = [];
+    const availableDays: Array<{ day: number; label: string; short: string; kcal?: number; protein?: number; carbs?: number; fat?: number }> = [];
+    let totalKcal = 0;
+    let totalProtein = 0;
+    let totalCarbs = 0;
+    let totalFat = 0;
+
+    (plan.assignments || []).forEach((assignment, idx) => {
+      if (!assignment?.menuId) return;
+      const menu = menus.find((m) => m.id === assignment.menuId);
+      if (!menu) return;
+      const dayNum = idx + 1;
+      const ext = this.extractIngredientsFromItems(menu.dishes || [], menu.looseIngredients || []);
+      const dayKcal = Math.round(ext.kcal || Number(menu.kcal || 0));
+      totalKcal += dayKcal;
+      totalProtein += ext.protein;
+      totalCarbs += ext.carbs;
+      totalFat += ext.fat;
+
+      availableDays.push({
+        day: dayNum,
+        label: this.dayNamesFull[idx] || `Día ${dayNum}`,
+        short: dayShorts[idx] || `D${dayNum}`,
+        kcal: dayKcal,
+        protein: Math.round(ext.protein),
+        carbs: Math.round(ext.carbs),
+        fat: Math.round(ext.fat),
+      });
+
+      for (const ing of ext.ingredients) {
+        allIngredients.push({ ...ing, sourceDay: dayNum });
+      }
+      for (const ph of ext.photoItems) {
+        allPhotos.push({ ...ph, sourceDay: dayNum });
+      }
+    });
+
+    if (allIngredients.length === 0) return;
+    const daysWithMenu = availableDays.length;
+
+    this.onOpenMealPrep.emit({
+      title: `Semana completa · ${plan.name || 'Plan Semanal'}`,
+      subtitle: `${daysWithMenu} día(s) del plan sumados en un solo lote`,
+      kcalPerDay: daysWithMenu > 0 ? Math.round(totalKcal / daysWithMenu) : Math.round(totalKcal),
+      proteinPerDay: daysWithMenu > 0 ? Math.round(totalProtein / daysWithMenu) : Math.round(totalProtein),
+      carbsPerDay: daysWithMenu > 0 ? Math.round(totalCarbs / daysWithMenu) : Math.round(totalCarbs),
+      fatPerDay: daysWithMenu > 0 ? Math.round(totalFat / daysWithMenu) : Math.round(totalFat),
+      defaultDays: 1,
+      isWeeklyBatch: true,
+      ingredients: allIngredients,
+      photoItems: allPhotos,
+      availableDays: availableDays.length > 1 ? availableDays : undefined,
     });
   }
 

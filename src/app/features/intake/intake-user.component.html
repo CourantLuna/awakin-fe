@@ -343,8 +343,15 @@
             @let unloggedCount = getUnloggedCountForMeal(mealType);
             @let loggedCount = getLoggedCountForMeal(mealType);
 
-            @if (foods.length > 0 && (canLogForSelectedDate() || loggedCount > 0)) {
+            @if (foods.length > 0) {
             <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" (click)="openMealPrepForDayMeal(mealType)"
+                class="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-black bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-800 transition-all active:scale-95 cursor-pointer"
+                title="Calculadora Meal Prep para varios días">
+                <i class="pi pi-calculator text-[11px]"></i>
+                <span class="hidden sm:inline">Meal Prep</span>
+              </button>
+              @if (canLogForSelectedDate() || loggedCount > 0) {
               <!-- Botones de Registro (solo disponibles dentro de plazo) -->
               @if (canLogForSelectedDate()) {
               <!-- Caso 1: Todos pendientes -> Registrar todo -->
@@ -393,6 +400,7 @@
                 <i class="pi pi-share-alt text-xs text-kin-primary"></i>
                 <span>Compartir ({{ loggedCount }})</span>
               </button>
+              }
               }
               }
             </div>
@@ -684,7 +692,8 @@
   <app-protocol-matrix-drawer [(isOpen)]="isMatrixOpen" [(weeklyTemplates)]="weeklyTemplates"
     [activeTemplateId]="activeTemplateId()" [athleteId]="currentAthleteId()" [availableMenus]="availableMenus()"
     (onOpenShoppingList)="openShoppingListModal($event)"
-    (onRegisterMeal)="openRegisterMealFromPlan($event)">
+    (onRegisterMeal)="openRegisterMealFromPlan($event)"
+    (onOpenMealPrep)="openMealPrepFromPlan($event)">
   </app-protocol-matrix-drawer>
 
   <app-shopping-list-drawer [(isOpen)]="isShoppingListModalOpen" [weekAssignments]="weeklyTemplates()"
@@ -1493,7 +1502,12 @@
     [(visible)]="isRecipeBooksModalOpen"
     [athlete]="athleteService.currentAthlete()"
     (openShoppingList)="openShoppingListFromRecipeBook($event)"
-    (registerAsMeal)="openRegisterMealFromRecipeBook($event)" />
+    (registerAsMeal)="openRegisterMealFromRecipeBook($event)"
+    (openMealPrep)="openMealPrepFromRecipeBook($event)" />
+
+  <app-meal-prep-calculator-modal
+    [(visible)]="isMealPrepModalOpen"
+    [source]="mealPrepSource()" />
 
   <app-supplement-guide-drawer
     [(visible)]="isSupplementGuideOpen"

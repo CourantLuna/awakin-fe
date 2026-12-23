@@ -110,6 +110,12 @@
                   <i class="pi pi-table text-[10px]"></i>
                   <span>Cronograma</span>
                 </button>
+                <button type="button" (click)="openMealPrepForWeek(plan, $event)"
+                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-black tracking-wide hover:bg-amber-100 active:scale-95 transition-all cursor-pointer"
+                  title="Calcular Meal Prep de la semana completa">
+                  <i class="pi pi-calculator text-[10px]"></i>
+                  <span>Meal Prep Semana</span>
+                </button>
               </div>
             </div>
 
@@ -182,11 +188,19 @@
                     </div>
                   </div>
 
-                  <!-- Badge de Calorías del Día -->
+                  <!-- Badge de Calorías del Día + Meal Prep Día -->
                   @if (assignedMenu) {
-                  <div
-                    class="bg-white border border-stone-200/90 px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold text-stone-800 shadow-2xs shrink-0 whitespace-nowrap">
-                    {{ assignedMenu.kcal }} kcal
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" (click)="openMealPrepForDay(assignedMenu, dayNamesFull[dayIdx])"
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-800 text-[10px] font-black cursor-pointer transition-colors active:scale-95"
+                      title="Calcular Meal Prep de todo este día">
+                      <i class="pi pi-calculator text-[10px]"></i>
+                      <span>Prep Día</span>
+                    </button>
+                    <div
+                      class="bg-white border border-stone-200/90 px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold text-stone-800 shadow-2xs shrink-0 whitespace-nowrap">
+                      {{ assignedMenu.kcal }} kcal
+                    </div>
                   </div>
                   } @else {
                   <div
@@ -274,11 +288,18 @@
                           {{ totalItems }} item{{ totalItems > 1 ? 's' : '' }}
                         </span>
                       </div>
-                      <button type="button" (click)="registerMealFromPlan(mType, dishes, loose)"
-                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-emerald-700 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors active:scale-95 shrink-0">
-                        <i class="pi pi-plus-circle text-[10px]"></i>
-                        <span>Registrar comida</span>
-                      </button>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" (click)="openMealPrepForMeal(mType, dishes, loose, dayNamesFull[dayIdx])"
+                          class="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-700 cursor-pointer transition-colors active:scale-95"
+                          title="Calculadora Meal Prep para esta comida">
+                          <i class="pi pi-calculator text-[11px]"></i>
+                        </button>
+                        <button type="button" (click)="registerMealFromPlan(mType, dishes, loose)"
+                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 text-emerald-700 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors active:scale-95 shrink-0">
+                          <i class="pi pi-plus-circle text-[10px]"></i>
+                          <span>Registrar comida</span>
+                        </button>
+                      </div>
                     </div>
 
                     <!-- Platillos de esta comida (de intake_menu_dishes_new) -->

@@ -254,6 +254,14 @@ export interface HydratedRecipeBook {
                                 <i class="pi pi-shopping-cart text-xs text-emerald-600"></i>
                                 <span>Lista de compras</span>
                               </button>
+                              <button
+                                type="button"
+                                (click)="onOpenRecipeMealPrep(d, $event)"
+                                class="w-full px-3.5 py-2.5 text-left text-xs font-bold text-amber-800 hover:bg-amber-50 flex items-center gap-2.5 cursor-pointer transition-colors border-t border-stone-100"
+                              >
+                                <i class="pi pi-calculator text-xs text-amber-600"></i>
+                                <span>Calculadora Meal Prep</span>
+                              </button>
                             </div>
                           }
                         </div>
@@ -335,6 +343,7 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
   @Output() visibleChange = new EventEmitter<boolean>();
   @Output() openShoppingList = new EventEmitter<DishItem>();
   @Output() registerAsMeal = new EventEmitter<DishItem>();
+  @Output() openMealPrep = new EventEmitter<DishItem>();
 
   loading = signal(false);
   books = signal<HydratedRecipeBook[]>([]);
@@ -382,6 +391,12 @@ export class AthleteRecipeBooksModalComponent implements OnChanges {
     event.stopPropagation();
     this.openCardMenuKey.set(null);
     this.registerAsMeal.emit(dish);
+  }
+
+  onOpenRecipeMealPrep(dish: DishItem, event: Event): void {
+    event.stopPropagation();
+    this.openCardMenuKey.set(null);
+    this.openMealPrep.emit(dish);
   }
 
   selectBook(id: string): void {
