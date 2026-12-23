@@ -403,6 +403,7 @@ export class KinService {
     image_base64: string;
     caption?: string;
     record_id?: string;
+    athlete_id?: string;
     athlete_name?: string;
     meal_type?: string;
     dish_name?: string;
