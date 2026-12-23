@@ -31,6 +31,10 @@ export interface ClientAppManual {
   is_published: boolean;
 }
 
+function isGoogleDrivePreviewUrl(rawUrl: string | null | undefined): boolean {
+  return /drive\.google\.com\/(file\/d\/|open\?id=)/i.test(String(rawUrl || ''));
+}
+
 function normalizeManualEmbedUrl(rawUrl: string | null | undefined): string {
   const url = String(rawUrl || '').trim();
   if (!url) return '';
@@ -83,7 +87,7 @@ const MODULE_LABELS: Record<string, string> = {
               @if (selectedManual()) {
                 <button
                   type="button"
-                  (click)="selectedManual.set(null); resetPdfZoom()"
+                  (click)="backToIndex()"
                   class="w-9 h-9 rounded-xl bg-stone-200/80 hover:bg-stone-300 text-stone-700 flex items-center justify-center cursor-pointer shrink-0"
                   title="Volver al índice"
                 >
@@ -99,7 +103,14 @@ const MODULE_LABELS: Record<string, string> = {
                   {{ selectedManual() ? selectedManual()!.title : 'Guías y Manuales' }}
                 </h2>
                 <p class="text-[11px] text-stone-500 truncate">
-                  {{ selectedManual() ? (getModuleLabel(selectedManual()!.module) + ' · ' + selectedManual()!.version) : 'Aprende a sacarle el máximo provecho a AWAKIN' }}
+                  @if (selectedManual(); as cur) {
+                    {{ getModuleLabel(cur.module) }} · {{ cur.version }}
+                    @if (pdfPageCount() > 0) {
+                      <span> · {{ pdfPageCount() }} {{ pdfPageCount() === 1 ? 'página' : 'páginas' }}</span>
+                    }
+                  } @else {
+                    Aprende a sacarle el máximo provecho a AWAKIN
+                  }
                 </p>
               </div>
             </div>
@@ -168,26 +179,37 @@ const MODULE_LABELS: Record<string, string> = {
             <div
               #pdfScrollContainer
               (wheel)="onPdfWheel($event)"
+              (mousedown)="startPan($event)"
               class="flex-1 bg-stone-900 relative overflow-auto select-none"
-              style="-webkit-overflow-scrolling: touch; touch-action: pan-x pan-y pinch-zoom;"
+              [ngClass]="panMode() && pdfZoom() > 100 ? (isPanning() ? 'sm:cursor-grabbing' : 'sm:cursor-grab') : ''"
+              style="-webkit-overflow-scrolling: touch; touch-action: pan-x pan-y;"
             >
-              <iframe
-                [src]="getSafeEmbedUrl(cur.pdf_url)"
-                [style.width.%]="pdfZoom()"
-                [style.height.%]="pdfZoom()"
-                [class.pointer-events-none]="isCtrlPressed() || isPanning() || (panMode() && pdfZoom() > 100)"
-                class="border-0 block"
-                allow="autoplay"
-                title="Vista previa del manual"
-              ></iframe>
-              @if (isCtrlPressed() || (panMode() && pdfZoom() > 100)) {
-                <div
-                  (mousedown)="startPan($event)"
-                  class="hidden sm:block absolute inset-0 z-10"
+              @if (useIframeFallback()) {
+                <iframe
+                  [src]="getSafeEmbedUrl(cur.pdf_url)"
                   [style.width.%]="pdfZoom()"
                   [style.height.%]="pdfZoom()"
-                  [ngClass]="isPanning() ? 'cursor-grabbing' : 'cursor-grab'"
-                ></div>
+                  [class.pointer-events-none]="isCtrlPressed() || isPanning() || (panMode() && pdfZoom() > 100)"
+                  class="border-0 block"
+                  allow="autoplay"
+                  title="Vista previa del manual"
+                ></iframe>
+              } @else {
+                @if (pdfLoading()) {
+                  <div class="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2.5 text-stone-300 bg-stone-900/90">
+                    <i class="pi pi-spin pi-spinner text-2xl text-kin-primary"></i>
+                    <span class="text-xs font-bold tracking-wide">Cargando manual PDF...</span>
+                  </div>
+                }
+                <div
+                  class="min-h-full mx-auto transition-[width] duration-150"
+                  [style.width.%]="pdfZoom()"
+                >
+                  <div
+                    #pdfCanvasHost
+                    class="flex flex-col items-center gap-3 p-3 sm:p-5 w-full"
+                  ></div>
+                </div>
               }
             </div>
           } @else {
@@ -310,8 +332,13 @@ export class HelpManualsModalComponent implements OnChanges {
   searchQuery = signal('');
   selectedModule = signal<string>('ALL');
   @ViewChild('pdfScrollContainer') pdfScrollContainerRef?: ElementRef<HTMLDivElement>;
+  @ViewChild('pdfCanvasHost') pdfCanvasHostRef?: ElementRef<HTMLDivElement>;
   selectedManual = signal<ClientAppManual | null>(null);
   pdfZoom = signal<number>(100);
+  pdfLoading = signal<boolean>(false);
+  pdfPageCount = signal<number>(0);
+  useIframeFallback = signal<boolean>(false);
+  private pdfRenderSeq = 0;
   panMode = signal<boolean>(true);
   isCtrlPressed = signal<boolean>(false);
   isPanning = signal<boolean>(false);
@@ -410,18 +437,115 @@ export class HelpManualsModalComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['visible'] && this.visible) {
+      this.pdfRenderSeq++;
       this.selectedManual.set(null);
+      this.pdfPageCount.set(0);
+      this.pdfLoading.set(false);
+      this.useIframeFallback.set(false);
       void this.loadManuals();
+    } else if (changes['visible'] && !this.visible) {
+      this.pdfRenderSeq++;
     }
   }
 
   close(): void {
+    this.pdfRenderSeq++;
     this.visible = false;
     this.visibleChange.emit(false);
   }
 
+  backToIndex(): void {
+    this.pdfRenderSeq++;
+    this.selectedManual.set(null);
+    this.pdfPageCount.set(0);
+    this.pdfLoading.set(false);
+    this.useIframeFallback.set(false);
+    this.resetPdfZoom();
+  }
+
   openManual(m: ClientAppManual): void {
+    this.resetPdfZoom();
+    this.pdfPageCount.set(0);
     this.selectedManual.set(m);
+
+    if (isGoogleDrivePreviewUrl(m.pdf_url)) {
+      this.useIframeFallback.set(true);
+      this.pdfLoading.set(false);
+      return;
+    }
+
+    this.useIframeFallback.set(false);
+    const seq = ++this.pdfRenderSeq;
+    setTimeout(() => {
+      void this.renderPdfWithPdfJs(m.pdf_url, seq);
+    }, 0);
+  }
+
+  private async renderPdfWithPdfJs(pdfUrl: string, seq: number): Promise<void> {
+    const host = this.pdfCanvasHostRef?.nativeElement;
+    if (!host || seq !== this.pdfRenderSeq) return;
+
+    host.innerHTML = '';
+    this.pdfLoading.set(true);
+
+    try {
+      const pdfjsLib = await import('pdfjs-dist');
+      if (seq !== this.pdfRenderSeq) return;
+
+      pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+
+      const loadingTask = pdfjsLib.getDocument({
+        url: pdfUrl,
+        withCredentials: false,
+      });
+      const pdfDoc = await loadingTask.promise;
+      if (seq !== this.pdfRenderSeq) {
+        void loadingTask.destroy();
+        return;
+      }
+
+      this.pdfPageCount.set(pdfDoc.numPages);
+      const containerW = Math.max(280, Math.min(780, (this.pdfScrollContainerRef?.nativeElement?.clientWidth || 380) - 24));
+      const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2.5);
+
+      for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+        if (seq !== this.pdfRenderSeq) {
+          void loadingTask.destroy();
+          return;
+        }
+        const page = await pdfDoc.getPage(pageNum);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const fitScale = containerW / baseViewport.width;
+        const renderViewport = page.getViewport({ scale: fitScale * dpr });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(renderViewport.width);
+        canvas.height = Math.floor(renderViewport.height);
+        canvas.style.width = '100%';
+        canvas.style.maxWidth = '780px';
+        canvas.style.height = 'auto';
+        canvas.className = 'block rounded-xl shadow-lg bg-white';
+
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          await page.render({ canvasContext: ctx, viewport: renderViewport, canvas }).promise;
+        }
+
+        if (seq !== this.pdfRenderSeq) {
+          void loadingTask.destroy();
+          return;
+        }
+        host.appendChild(canvas);
+      }
+    } catch (err) {
+      if (seq !== this.pdfRenderSeq) return;
+      console.warn('Error renderizando PDF con pdfjs-dist, usando fallback iframe:', err);
+      this.useIframeFallback.set(true);
+    } finally {
+      if (seq === this.pdfRenderSeq) {
+        this.pdfLoading.set(false);
+      }
+    }
   }
 
   getModuleLabel(mod: string): string {
