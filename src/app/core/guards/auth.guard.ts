@@ -6,8 +6,12 @@ export const authGuard: CanActivateFn = (route, state) => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
-  // Acceso permitido únicamente si tiene sesión Y athletes.is_active === true
+  // Acceso permitido únicamente si tiene sesión, athletes.is_active === true Y pertenece a un Kin (o es instructor)
   if (authService.isAuthenticated()) {
+    if (!authService.hasKinOrInstructorAccess()) {
+      router.navigate(['/pending-access']);
+      return false;
+    }
     // Obligatorio completar onboarding antes de acceder a cualquier módulo de la app
     if (!authService.hasCompletedOnboarding()) {
       router.navigate(['/onboarding']);

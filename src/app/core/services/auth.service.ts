@@ -1,5 +1,5 @@
 // src/app/core/services/auth.service.ts
-import { Injectable, inject, signal, computed } from '@angular/core';
+import { Injectable, inject, signal, computed, effect } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Observable, tap, catchError, throwError, firstValueFrom, timeout } from 'rxjs';
@@ -42,6 +42,8 @@ export interface AthleteSession {
   token: string;
   isActive?: boolean;
   hasCompletedOnboarding?: boolean;
+  kinId?: string | null;
+  isInstructor?: boolean;
   avatar: {
     id: string;
     email: string;
@@ -85,6 +87,34 @@ export class AuthService {
       this.verifyCurrentAccountAccess();
       void this.recipeImageCache.warmUpAll();
     }
+
+    // Si el perfil del atleta cargado no tiene kin_id (y no es instructor), bloquear acceso y enviar a /pending-access
+    effect(() => {
+      const ath = this.athleteService.currentAthlete();
+      const sess = this.#sessionState();
+      if (!ath || !sess) return;
+      if (!ath.kin_id && !this.hasInstructorRole(ath.roles) && sess.isInstructor !== true) {
+        if (this.#isActiveAccount()) {
+          this.#isActiveAccount.set(false);
+          const updatedSession: AthleteSession = { ...sess, isActive: false, kinId: null };
+          try {
+            localStorage.setItem('awakin_session', JSON.stringify(updatedSession));
+          } catch {
+            // Ignorar errores de almacenamiento
+          }
+          this.#sessionState.set(updatedSession);
+        }
+        const currentPath = typeof window !== 'undefined' ? window.location.pathname : this.router.url;
+        if (
+          !currentPath.startsWith('/pending-access') &&
+          !currentPath.startsWith('/join/') &&
+          !currentPath.includes('/login') &&
+          !currentPath.includes('/callback')
+        ) {
+          this.router.navigate(['/pending-access']);
+        }
+      }
+    });
     
     // Escuchar cambios de sesión de Supabase
     this.supabase.auth.onAuthStateChange((event, session) => {
@@ -117,8 +147,9 @@ export class AuthService {
       try {
         const parsed = JSON.parse(savedSession) as AthleteSession;
         if (parsed && parsed.token && parsed.avatar) {
+          const explicitlyNoKin = parsed.kinId === null && parsed.isInstructor !== true;
           this.#sessionState.set(parsed);
-          this.#isActiveAccount.set(parsed.isActive === true);
+          this.#isActiveAccount.set(parsed.isActive === true && !explicitlyNoKin);
           this.#hasCompletedOnboarding.set(parsed.hasCompletedOnboarding !== false);
           return;
         }
@@ -298,6 +329,24 @@ export class AuthService {
     return match ? match[1] : trimmed;
   }
 
+  public hasInstructorRole(roles?: string[] | null): boolean {
+    if (!Array.isArray(roles)) return false;
+    return roles.some((r) =>
+      ['INSTRUCTOR', 'ADMINISTRATOR', 'ADMIN', 'COACH', 'HEAD_COACH'].includes(String(r || '').toUpperCase().trim())
+    );
+  }
+
+  public hasKinOrInstructorAccess(): boolean {
+    const sess = this.#sessionState();
+    if (sess?.isInstructor === true) return true;
+    const ath = this.athleteService.currentAthlete();
+    if (ath) {
+      return !!ath.kin_id || this.hasInstructorRole(ath.roles);
+    }
+    if (sess && sess.kinId === null) return false;
+    return this.#isActiveAccount();
+  }
+
   /**
    * Consulta en tiempo real si athletes.is_active === true; si es false, bloquea y redirige a /pending-access
    */
@@ -355,6 +404,7 @@ export class AuthService {
           statusRes = {
             exists: true,
             is_active: (data.is_active === true && !!data.kin_id) || isInstructor,
+            is_instructor: isInstructor,
             has_completed_onboarding: data.has_completed_onboarding === true,
             athlete_id: data.id,
             kin_id: data.kin_id,
@@ -366,28 +416,38 @@ export class AuthService {
       }
     }
 
-    // Si no hubo conexión ni respuesta del servidor, preservar el estado local cacheado
-    if (!fetchedFromServer && sess.isActive === true) {
+    // Si no hubo conexión ni respuesta del servidor, preservar el estado local cacheado solo si tenía Kin o era instructor
+    const cachedHasAccess = sess.isActive === true && (sess.kinId !== null || sess.isInstructor === true);
+    if (!fetchedFromServer && cachedHasAccess) {
       const cachedOnboarding = sess.hasCompletedOnboarding !== false;
       this.#isActiveAccount.set(true);
       this.#hasCompletedOnboarding.set(cachedOnboarding);
       return {
         exists: true,
         is_active: true,
+        is_instructor: sess.isInstructor,
         has_completed_onboarding: cachedOnboarding,
         athlete_id: sess.avatar.id,
+        kin_id: sess.kinId,
         pending_request: null,
       };
     }
 
-    const isActive = statusRes.is_active === true;
+    const hasKinOrInstructor = !!statusRes.kin_id || statusRes.is_instructor === true;
+    const isActive = statusRes.is_active === true && hasKinOrInstructor;
     const hasCompletedOnboarding = statusRes.has_completed_onboarding === true;
     this.#isActiveAccount.set(isActive);
     this.#hasCompletedOnboarding.set(hasCompletedOnboarding);
     this.#pendingJoinRequest.set(statusRes.pending_request || null);
 
-    // Persistir banderas isActive y hasCompletedOnboarding actualizadas en sesión local
-    const updatedSession: AthleteSession = { ...sess, isActive, hasCompletedOnboarding };
+    // Persistir banderas isActive, kinId, isInstructor y hasCompletedOnboarding actualizadas en sesión local
+    const updatedSession: AthleteSession = {
+      ...sess,
+      isActive,
+      hasCompletedOnboarding,
+      kinId: statusRes.kin_id ?? null,
+      isInstructor: statusRes.is_instructor === true,
+    };
     localStorage.setItem('awakin_session', JSON.stringify(updatedSession));
     this.#sessionState.set(updatedSession);
 
