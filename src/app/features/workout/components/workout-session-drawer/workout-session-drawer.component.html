@@ -195,6 +195,12 @@
         </div>
 
         <div class="flex items-center gap-1.5">
+          <button type="button" (click)="activeSession.toggleRestSound()"
+            [title]="activeSession.restSoundEnabled() ? 'Silenciar aviso de descanso' : 'Activar sonido de descanso'"
+            class="w-7 h-7 rounded-lg bg-stone-800 hover:bg-stone-700 flex items-center justify-center text-xs cursor-pointer transition-colors"
+            [ngClass]="activeSession.restSoundEnabled() ? 'text-awakin-sun' : 'text-stone-500'">
+            <i class="pi" [ngClass]="activeSession.restSoundEnabled() ? 'pi-volume-up' : 'pi-volume-off'"></i>
+          </button>
           <button type="button" (click)="activeSession.adjustRest(-15)"
             class="px-2.5 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold cursor-pointer">
             -15s
@@ -756,6 +762,12 @@
         </div>
 
         <div class="flex items-center gap-1.5">
+          <button type="button" (click)="activeSession.toggleRestSound()"
+            [title]="activeSession.restSoundEnabled() ? 'Silenciar aviso de descanso' : 'Activar sonido de descanso'"
+            class="w-7 h-7 rounded-lg bg-stone-800 hover:bg-stone-700 flex items-center justify-center text-[11px] cursor-pointer transition-colors"
+            [ngClass]="activeSession.restSoundEnabled() ? 'text-awakin-sun' : 'text-stone-500'">
+            <i class="pi" [ngClass]="activeSession.restSoundEnabled() ? 'pi-volume-up' : 'pi-volume-off'"></i>
+          </button>
           <button type="button" (click)="activeSession.adjustRest(-15)"
             class="px-2 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-[11px] font-bold cursor-pointer">
             -15s

@@ -59,8 +59,10 @@ export class ActiveWorkoutSessionService {
   private pausedAtMs = signal<number | null>(null);
   public restRemaining = signal<number>(0);
   public restTotal = signal<number>(90);
+  public restSoundEnabled = signal<boolean>(this.readRestSoundPref());
   private restEndAtMs = signal<number | null>(null);
   private tickerInterval: any = null;
+  private restAudioCtx: AudioContext | null = null;
 
   constructor() {
     this.restoreFromStorage();
@@ -820,8 +822,104 @@ export class ActiveWorkoutSessionService {
   }
 
   // Control de descanso
+  public toggleRestSound(): void {
+    const next = !this.restSoundEnabled();
+    this.restSoundEnabled.set(next);
+    try {
+      localStorage.setItem('awakin_rest_sound_enabled', next ? '1' : '0');
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+    if (next) {
+      this.unlockRestAudio();
+    }
+  }
+
+  private readRestSoundPref(): boolean {
+    try {
+      return localStorage.getItem('awakin_rest_sound_enabled') !== '0';
+    } catch {
+      return true;
+    }
+  }
+
+  private getOrCreateAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return null;
+    if (!this.restAudioCtx || this.restAudioCtx.state === 'closed') {
+      this.restAudioCtx = new Ctx();
+    }
+    return this.restAudioCtx;
+  }
+
+  private unlockRestAudio(): void {
+    if (!this.restSoundEnabled()) return;
+    try {
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+      // Pulso silencioso de 1 sample para desbloquear audio en iOS/Android
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+    } catch {
+      // Ignorar si el navegador restringe audio
+    }
+  }
+
+  private notifyRestComplete(): void {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([180, 90, 180, 90, 260]);
+      }
+    } catch {
+      // Ignorar si no soporta vibración
+    }
+
+    if (!this.restSoundEnabled()) return;
+    try {
+      const ctx = this.getOrCreateAudioContext();
+      if (!ctx) return;
+      const playChime = () => {
+        const now = ctx.currentTime;
+        const notes = [
+          { freq: 880, start: 0, dur: 0.14 },
+          { freq: 880, start: 0.18, dur: 0.14 },
+          { freq: 1318.5, start: 0.36, dur: 0.28 },
+        ];
+        for (const n of notes) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(n.freq, now + n.start);
+          gain.gain.setValueAtTime(0.0001, now + n.start);
+          gain.gain.exponentialRampToValueAtTime(0.28, now + n.start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + n.start);
+          osc.stop(now + n.start + n.dur + 0.02);
+        }
+      };
+
+      if (ctx.state === 'suspended') {
+        void ctx.resume().then(playChime).catch(() => {});
+      } else {
+        playChime();
+      }
+    } catch {
+      // Ignorar errores de audio
+    }
+  }
+
   public startRestTimer(seconds: number): void {
     if (seconds <= 0) return;
+    this.unlockRestAudio();
     this.restTotal.set(seconds);
     this.restEndAtMs.set(Date.now() + seconds * 1000);
     this.restRemaining.set(seconds);
@@ -871,6 +969,7 @@ export class ActiveWorkoutSessionService {
       if (rem <= 0) {
         this.restEndAtMs.set(null);
         this.restRemaining.set(0);
+        this.notifyRestComplete();
       } else {
         this.restRemaining.set(rem);
       }
