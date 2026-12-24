@@ -1,5 +1,7 @@
 import { Injectable, inject, signal, computed, effect } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../../environments/environment';
 import { ExerciseApiService } from './exercise-api.service';
 import { ExerciseHistorySet, WorkoutSupabaseService } from './workout-supabase.service';
 import { ExerciseSummary } from '../models/exercises.models';
@@ -37,6 +39,9 @@ const STORAGE_KEY = 'awakin_active_workout_session';
 export class ActiveWorkoutSessionService {
   private readonly exerciseApi = inject(ExerciseApiService);
   private readonly workoutService = inject(WorkoutSupabaseService);
+  private readonly http = inject(HttpClient);
+  private readonly NOTIF_API_URL = `${environment.apiUrl}/notifications`;
+  private readonly ACTIVE_WORKOUT_TAG = 'awakin-active-workout';
 
   // Estado global de la sesión
   public hasActiveSession = signal<boolean>(false);
@@ -92,6 +97,39 @@ export class ActiveWorkoutSessionService {
         console.warn('No se pudo persistir sesión en localStorage:', e);
       }
     });
+
+    // Sincronizar notificación persistente de sesión activa en PWA (Android / Desktop)
+    effect(() => {
+      const active = this.hasActiveSession();
+      // Leer señales clave para actualizar solo en cambios de estado (series, pausa, descanso, título)
+      this.completedSetsCount();
+      this.totalSetsCount();
+      this.isPaused();
+      this.restEndAtMs();
+      this.sessionName();
+
+      if (active) {
+        void this.syncActiveWorkoutNotification();
+      } else {
+        void this.closeActiveWorkoutNotification();
+      }
+    });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && this.hasActiveSession()) {
+          void this.syncActiveWorkoutNotification();
+        }
+      });
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('awakin:open-active-workout', () => {
+        if (this.hasActiveSession()) {
+          this.isDrawerOpen.set(true);
+        }
+      });
+    }
   }
 
   // Métricas en vivo
@@ -923,6 +961,7 @@ export class ActiveWorkoutSessionService {
     this.restTotal.set(seconds);
     this.restEndAtMs.set(Date.now() + seconds * 1000);
     this.restRemaining.set(seconds);
+    void this.scheduleRestPushNotification(seconds);
   }
 
   public adjustRest(deltaSeconds: number): void {
@@ -932,14 +971,17 @@ export class ActiveWorkoutSessionService {
     if (nextEnd <= Date.now()) {
       this.skipRest();
     } else {
+      const rem = Math.ceil((nextEnd - Date.now()) / 1000);
       this.restEndAtMs.set(nextEnd);
-      this.restRemaining.set(Math.ceil((nextEnd - Date.now()) / 1000));
+      this.restRemaining.set(rem);
+      void this.scheduleRestPushNotification(rem);
     }
   }
 
   public skipRest(): void {
     this.restEndAtMs.set(null);
     this.restRemaining.set(0);
+    void this.cancelRestPushNotification();
   }
 
   private startTicker(): void {
@@ -970,6 +1012,7 @@ export class ActiveWorkoutSessionService {
         this.restEndAtMs.set(null);
         this.restRemaining.set(0);
         this.notifyRestComplete();
+        void this.cancelRestPushNotification();
       } else {
         this.restRemaining.set(rem);
       }
@@ -1023,6 +1066,133 @@ export class ActiveWorkoutSessionService {
     this.isPaused.set(false);
     this.pausedAtMs.set(null);
     localStorage.removeItem(STORAGE_KEY);
+    void this.closeActiveWorkoutNotification();
+    void this.cancelRestPushNotification();
+  }
+
+  private async syncActiveWorkoutNotification(): Promise<void> {
+    if (
+      typeof window === 'undefined' ||
+      typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted' ||
+      !('serviceWorker' in navigator)
+    ) {
+      return;
+    }
+
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if (!reg || !this.hasActiveSession()) return;
+
+      const completed = this.completedSetsCount();
+      const total = this.totalSetsCount();
+      const titleBase = this.sessionName() || 'Entrenamiento';
+      const title = this.isPaused() ? `⏸️ ${titleBase} (En pausa)` : `🏋️ ${titleBase}`;
+
+      const restEnd = this.restEndAtMs();
+      let statusLine = 'Entrenamiento en curso · Toca para volver';
+      if (this.isPaused()) {
+        statusLine = 'Sesión en pausa · Toca para reanudar';
+      } else if (restEnd && restEnd > Date.now()) {
+        const remSec = Math.max(1, Math.ceil((restEnd - Date.now()) / 1000));
+        const endStr = new Date(restEnd).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        statusLine = `Descanso ${this.formatSecShort(remSec)} (hasta ${endStr})`;
+      }
+
+      const body = `${completed}/${total} series · ${statusLine}`;
+      const targetUrl = '/workout?openSession=1';
+      const baseOptions: NotificationOptions = {
+        body,
+        icon: '/icons/icon-192x192.png',
+        badge: '/icons/icon-72x72.png',
+        tag: this.ACTIVE_WORKOUT_TAG,
+        silent: true,
+        requireInteraction: true,
+        data: {
+          url: targetUrl,
+          openActiveWorkout: true,
+          onActionClick: {
+            default: { operation: 'navigateLastFocusedOrOpen', url: targetUrl },
+            open: { operation: 'navigateLastFocusedOrOpen', url: targetUrl },
+          },
+        },
+      };
+
+      try {
+        await reg.showNotification(title, {
+          ...baseOptions,
+          renotify: false,
+          actions: [{ action: 'open', title: 'Volver al entreno' }],
+        } as NotificationOptions);
+      } catch {
+        await reg.showNotification(title, baseOptions);
+      }
+    } catch {
+      // Ignorar si el navegador no soporta showNotification desde SW
+    }
+  }
+
+  private async closeActiveWorkoutNotification(): Promise<void> {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const existing = await reg.getNotifications({ tag: this.ACTIVE_WORKOUT_TAG });
+      for (const n of existing) {
+        n.close();
+      }
+    } catch {
+      // Ignorar
+    }
+  }
+
+  private formatSecShort(sec: number): string {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
+  }
+
+  private getActiveExerciseName(): string | null {
+    const list = this.sessionExercises();
+    const pending = list.find((ex) => ex.sets.some((s) => !s.is_completed));
+    return pending?.exercise_name || list[0]?.exercise_name || null;
+  }
+
+  private async scheduleRestPushNotification(delaySeconds: number): Promise<void> {
+    const athleteId = this.athleteId();
+    if (
+      !athleteId ||
+      delaySeconds < 1 ||
+      typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted'
+    ) {
+      return;
+    }
+    try {
+      await firstValueFrom(
+        this.http.post(`${this.NOTIF_API_URL}/workout-rest/schedule`, {
+          athlete_id: athleteId,
+          delay_seconds: Math.min(1800, Math.max(1, Math.round(delaySeconds))),
+          routine_name: this.sessionName() || 'Entrenamiento',
+          exercise_name: this.getActiveExerciseName(),
+        })
+      );
+    } catch {
+      // Ignorar si está offline o falla red
+    }
+  }
+
+  private async cancelRestPushNotification(): Promise<void> {
+    const athleteId = this.athleteId();
+    if (!athleteId) return;
+    try {
+      await firstValueFrom(
+        this.http.post(`${this.NOTIF_API_URL}/workout-rest/cancel`, {
+          athlete_id: athleteId,
+        })
+      );
+    } catch {
+      // Ignorar si está offline
+    }
   }
 
   private convertWeight(val: number, fromUnit: 'lb' | 'kg', toUnit: 'lb' | 'kg'): number {

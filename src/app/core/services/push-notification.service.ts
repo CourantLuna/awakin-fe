@@ -85,6 +85,9 @@ export class PushNotificationService {
         if (annId) {
           this.requestedAnnouncementId.set(String(annId));
         }
+        if (data['openActiveWorkout'] && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('awakin:open-active-workout'));
+        }
         void this.router.navigateByUrl(targetUrl);
       });
 

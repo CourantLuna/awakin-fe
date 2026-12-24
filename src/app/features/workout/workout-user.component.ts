@@ -833,6 +833,9 @@ export class WorkoutUserComponent implements OnInit {
     if (athleteId) {
       this.workoutService.loadAthleteWorkoutData(athleteId);
     }
+    if (typeof window !== 'undefined' && window.location.search.includes('openSession=1') && this.activeSession.hasActiveSession()) {
+      this.activeSession.isDrawerOpen.set(true);
+    }
   }
 
   // Navegación del calendario
