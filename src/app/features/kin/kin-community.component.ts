@@ -341,6 +341,116 @@ export class KinCommunityComponent {
   private prefetchedMealPages = signal<Record<number, { items: KinMealPhotoItem[]; has_more: boolean }>>({});
   private prefetchingKinId = signal<string | null>(null);
   private prefetchToken = 0;
+  private photoFingerprints = signal<Record<string, string>>({});
+  private inFlightFingerprints = new Set<string>();
+  private failedFingerprints = new Set<string>();
+
+  private normalizePhotoUrl(url: string): string {
+    const clean = String(url || '').trim();
+    if (!clean) return '';
+    return clean.split('?')[0].split('#')[0].replace(/\/+$/, '').toLowerCase();
+  }
+
+  private hammingDistance(a: string, b: string): number {
+    const len = Math.min(a.length, b.length);
+    let diff = Math.abs(a.length - b.length);
+    for (let i = 0; i < len; i++) {
+      if (a[i] !== b[i]) diff++;
+    }
+    return diff;
+  }
+
+  private dedupeUrlsByFingerprint(urls: string[], fingerprints: Record<string, string>): string[] {
+    if (urls.length <= 1) return urls;
+    const kept: string[] = [];
+    const keptHashes: string[] = [];
+    for (const u of urls) {
+      const hash = fingerprints[u];
+      if (!hash) {
+        kept.push(u);
+        continue;
+      }
+      const isVisualDuplicate = keptHashes.some((existing) => this.hammingDistance(existing, hash) <= 4);
+      if (!isVisualDuplicate) {
+        kept.push(u);
+        keptHashes.push(hash);
+      }
+    }
+    return kept.length > 0 ? kept : [urls[0]];
+  }
+
+  public getMealVisiblePhotos(meal: KinMealPhotoItem): string[] {
+    const raw = Array.isArray(meal.foto_urls) && meal.foto_urls.length > 0
+      ? meal.foto_urls
+      : (meal.foto_url ? [meal.foto_url] : []);
+    return this.dedupeUrlsByFingerprint(raw, this.photoFingerprints());
+  }
+
+  private computePhotoDHash(url: string): Promise<string | null> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      const timer = setTimeout(() => resolve(null), 6000);
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 9;
+          canvas.height = 8;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) {
+            resolve(null);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, 9, 8);
+          const data = ctx.getImageData(0, 0, 9, 8).data;
+          let bits = '';
+          for (let y = 0; y < 8; y++) {
+            for (let x = 0; x < 8; x++) {
+              const i1 = (y * 9 + x) * 4;
+              const i2 = (y * 9 + x + 1) * 4;
+              const g1 = data[i1] * 0.299 + data[i1 + 1] * 0.587 + data[i1 + 2] * 0.114;
+              const g2 = data[i2] * 0.299 + data[i2 + 1] * 0.587 + data[i2 + 2] * 0.114;
+              bits += g1 > g2 ? '1' : '0';
+            }
+          }
+          resolve(bits);
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(null);
+      };
+      img.src = url;
+    });
+  }
+
+  private schedulePhotoFingerprinting(urls: string[]): void {
+    const existing = untracked(() => this.photoFingerprints());
+    const pending = urls.filter(
+      (u) => u && !existing[u] && !this.inFlightFingerprints.has(u) && !this.failedFingerprints.has(u)
+    );
+    if (pending.length === 0) return;
+
+    for (const url of pending) {
+      this.inFlightFingerprints.add(url);
+      this.computePhotoDHash(url)
+        .then((hash) => {
+          this.inFlightFingerprints.delete(url);
+          if (hash) {
+            this.photoFingerprints.update((curr) => ({ ...curr, [url]: hash }));
+          } else {
+            this.failedFingerprints.add(url);
+          }
+        })
+        .catch(() => {
+          this.inFlightFingerprints.delete(url);
+          this.failedFingerprints.add(url);
+        });
+    }
+  }
 
   public hasMoreMealPhotos = computed(() => {
     const extraFlag = this.extraHasMoreMeals();
@@ -404,23 +514,34 @@ export class KinCommunityComponent {
       groups.set(key, list);
     }
 
+    const fingerprints = this.photoFingerprints();
+    const urlsToFingerprint: string[] = [];
     const result: KinMealPhotoItem[] = [];
     for (const [, groupItems] of groups.entries()) {
       const first = groupItems[0];
       const uniquePhotos: string[] = [];
+      const seenNormalized = new Set<string>();
       for (const item of groupItems) {
         const urls = Array.isArray(item.foto_urls) && item.foto_urls.length > 0
           ? item.foto_urls
           : (item.foto_url ? [item.foto_url] : []);
         for (const u of urls) {
           const clean = String(u || '').trim();
-          if (clean && !uniquePhotos.includes(clean)) {
+          const norm = this.normalizePhotoUrl(clean);
+          if (clean && norm && !seenNormalized.has(norm)) {
+            seenNormalized.add(norm);
             uniquePhotos.push(clean);
           }
         }
       }
 
       if (uniquePhotos.length === 0) continue;
+
+      let dedupedPhotos = uniquePhotos;
+      if (uniquePhotos.length > 1) {
+        urlsToFingerprint.push(...uniquePhotos);
+        dedupedPhotos = this.dedupeUrlsByFingerprint(uniquePhotos, fingerprints);
+      }
 
       const dishNames: string[] = [];
       let totalKcal = 0;
@@ -441,8 +562,8 @@ export class KinCommunityComponent {
 
       result.push({
         ...first,
-        foto_url: uniquePhotos[0],
-        foto_urls: uniquePhotos,
+        foto_url: dedupedPhotos[0],
+        foto_urls: dedupedPhotos,
         nombre: dishNames.join(' + ') || first.nombre || 'Comida Kin',
         plato_estimado: dishNames.join(' + ') || first.plato_estimado,
         calorias: Math.round(totalKcal),
@@ -453,6 +574,10 @@ export class KinCommunityComponent {
         dishes: dishNames,
         items: groupItems,
       });
+    }
+
+    if (urlsToFingerprint.length > 0 && typeof Image !== 'undefined' && typeof document !== 'undefined') {
+      queueMicrotask(() => this.schedulePhotoFingerprinting(urlsToFingerprint));
     }
 
     return result;

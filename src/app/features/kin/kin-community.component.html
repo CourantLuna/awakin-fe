@@ -1098,7 +1098,7 @@
         </button>
       </div>
 
-      @let modalPhotos = meal.foto_urls && meal.foto_urls.length > 0 ? meal.foto_urls : [meal.foto_url];
+      @let modalPhotos = getMealVisiblePhotos(meal);
       @if (modalPhotos.length === 1) {
       <div class="bg-stone-950 max-h-[360px] flex items-center justify-center overflow-hidden">
         <img [src]="modalPhotos[0]" [alt]="meal.nombre || 'Comida'" class="w-full max-h-[360px] object-contain" />

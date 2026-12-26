@@ -871,7 +871,22 @@ export class IntakeService {
   public async uploadFoodReportImage(file: File, athleteId?: string): Promise<string> {
     // Compresión y redimensionamiento en el cliente para ahorro de datos y subida ultrarrápida
     const compressedBlob = await compressImage(file, 1200, 0.82);
-    const filename = `food_${athleteId || 'ath'}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.jpg`;
+    let filename = `food_${athleteId || 'ath'}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.jpg`;
+    try {
+      if (typeof crypto !== 'undefined' && crypto.subtle) {
+        const buffer = await compressedBlob.arrayBuffer();
+        const digest = await crypto.subtle.digest('SHA-256', buffer);
+        const hashHex = Array.from(new Uint8Array(digest))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('')
+          .slice(0, 20);
+        if (hashHex) {
+          filename = `food_${hashHex}.jpg`;
+        }
+      }
+    } catch {
+      // Fallback al nombre aleatorio si crypto.subtle no está disponible
+    }
     
     let backendDetail: string | null = null;
     // 1. Intentar subir mediante endpoint de backend

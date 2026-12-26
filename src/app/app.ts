@@ -139,12 +139,18 @@ export class App {
     try {
       let { data, error } = await supabaseClient
         .from('app_announcements')
-        .select('id, title, image_url, cta_label, dispatch_version')
+        .select('id, title, image_url, cta_label, dispatch_version, target_app')
         .eq('is_active', true)
+        .in('target_app', ['client', 'both'])
         .gt('expires_at', new Date().toISOString())
         .order('last_sent_at', { ascending: false })
         .limit(10);
-      if (error && (error.message?.includes('dispatch_version') || error.message?.includes('last_sent_at'))) {
+      if (
+        error &&
+        (error.message?.includes('target_app') ||
+          error.message?.includes('dispatch_version') ||
+          error.message?.includes('last_sent_at'))
+      ) {
         const fallback = await supabaseClient
           .from('app_announcements')
           .select('id, title, image_url, cta_label')
