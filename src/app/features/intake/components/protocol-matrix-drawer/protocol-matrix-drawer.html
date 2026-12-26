@@ -58,7 +58,7 @@
     </div>
   </ng-template>
 
-  <div class="flex flex-col h-full max-w-full overflow-x-hidden">
+  <div class="flex flex-col h-full max-w-full overflow-x-clip">
     @if (openDropdownKey() !== null) {
     <div class="fixed inset-0 z-20" (click)="openDropdownKey.set(null)"></div>
     }
@@ -81,7 +81,7 @@
     <div class="mb-3.5 p-3 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
       <!-- Fila de acciones (Preferencias + PDFs + Lista + Meal Prep) -->
       <div class="flex items-center gap-2 overflow-x-auto pb-0.5 hide-scrollbar">
-        <button type="button" (click)="prefsModalOpen.set(true)"
+        <button type="button" (click)="openPreferencesModal()"
           title="Ver mis preferencias nutricionales"
           class="h-8 w-8 rounded-xl bg-white border border-stone-200 hover:border-kin-primary/60 text-stone-700 hover:text-kin-primary flex items-center justify-center cursor-pointer shadow-2xs shrink-0 transition-colors">
           <i class="pi pi-sliders-h text-xs"></i>
@@ -234,7 +234,7 @@
     <!-- =========================================================== -->
     <!-- VISTA 2: VISTA POR DÍA (EXACTAMENTE COMO ESTABA ANTES)      -->
     <!-- =========================================================== -->
-    <div class="pt-1 pb-4 px-0 w-full max-w-full overflow-x-hidden">
+    <div class="pt-1 pb-4 px-0 w-full max-w-full overflow-x-clip">
 
 
 
@@ -242,17 +242,19 @@
             @let currentDay = plan.assignments[dayIdx];
             @let assignedMenu = getAssignedMenu(currentDay);
 
-            <!-- Selector de Días (Grid 7 columnas exactas sin overflow en móvil) -->
-            <div class="grid grid-cols-7 gap-1 mb-3 w-full max-w-[450px] mx-auto">
-              @for (day of plan.assignments; track $index; let i = $index) {
-              <button type="button" (click)="setDayIndex(plan.id, i, $event)"
-                class="min-w-0 py-1.5 px-0.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase transition-all cursor-pointer text-center truncate"
-                [ngClass]="i === dayIdx
-                      ? 'bg-stone-900 text-white shadow-xs font-black'
-                      : 'bg-stone-100/80 text-stone-500 hover:bg-stone-200/60 hover:text-stone-800 font-bold'">
-                {{ day.dayName }}
-              </button>
-              }
+            <!-- Selector de Días (único elemento fijo al hacer scroll hacia abajo) -->
+            <div class="sticky top-0 z-30 bg-[var(--app-bg)]/95 backdrop-blur-xs py-2 -mx-1 px-1 mb-2">
+              <div class="grid grid-cols-7 gap-1 w-full max-w-[450px] mx-auto">
+                @for (day of plan.assignments; track $index; let i = $index) {
+                <button type="button" (click)="setDayIndex(plan.id, i, $event)"
+                  class="min-w-0 py-1.5 px-0.5 rounded-xl text-[10px] sm:text-[11px] font-black uppercase transition-all cursor-pointer text-center truncate"
+                  [ngClass]="i === dayIdx
+                        ? 'bg-stone-900 text-white shadow-xs font-black'
+                        : 'bg-stone-100/80 text-stone-500 hover:bg-stone-200/60 hover:text-stone-800 font-bold'">
+                  {{ day.dayName }}
+                </button>
+                }
+              </div>
             </div>
 
             <!-- Carrusel con Flechas de Navegación Lateral y Card del Día -->
@@ -597,10 +599,15 @@
       </div>
 
       <div class="p-4 overflow-y-auto space-y-2.5">
-        @if (athleteOnboarding(); as ob) {
+        @if (prefsLoading()) {
+          <div class="py-10 text-center text-xs font-bold text-stone-400 flex flex-col items-center gap-2">
+            <i class="pi pi-spin pi-spinner text-lg text-kin-primary"></i>
+            <span>Cargando tus preferencias...</span>
+          </div>
+        } @else if (athleteOnboarding(); as ob) {
           <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
             <p class="text-[10px] font-black uppercase tracking-wider text-stone-400">Tipo de dieta preferida</p>
-            <p class="text-xs font-bold text-stone-900 mt-0.5">{{ ob.preferred_diet || 'Estándar / No especificada' }}</p>
+            <p class="text-xs font-bold text-stone-900 mt-0.5">{{ preferredDietLabel() || ob.preferred_diet || 'Estándar / No especificada' }}</p>
           </div>
           <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
             <p class="text-[10px] font-black uppercase tracking-wider text-stone-400">Comidas al día</p>

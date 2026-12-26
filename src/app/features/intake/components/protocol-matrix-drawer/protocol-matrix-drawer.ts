@@ -9,7 +9,8 @@ import { IntakeService } from '../../../../core/services/intake.service';
 import { AthleteService } from '../../../../core/services/athlete.service';
 import { ThemeService } from '../../../../core/services/theme.service';
 import { RecipeImageCacheService, RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
-import { supabaseClient } from '../../../../core/services/supabase.service';
+import { OnboardingService } from '../../../../core/services/onboarding.service';
+import { firstValueFrom } from 'rxjs';
 import {
   applyOptimizationToDish,
   calculateLooseIngredientMacros,
@@ -33,6 +34,7 @@ export class ProtocolMatrixDrawer {
   private athleteService = inject(AthleteService);
   private themeService = inject(ThemeService);
   private recipeImageCache = inject(RecipeImageCacheService);
+  private onboardingService = inject(OnboardingService);
 
   isOpen = model<boolean>(false);
   athleteId = input<string | null>(null);
@@ -56,7 +58,9 @@ export class ProtocolMatrixDrawer {
   openDropdownKey = signal<string | null>(null);
   viewMode = signal<'week' | 'day'>('week');
   prefsModalOpen = signal<boolean>(false);
+  prefsLoading = signal<boolean>(false);
   athleteOnboarding = signal<any | null>(null);
+  preferredDietLabel = signal<string | null>(null);
   canAddMore = computed(() => this.weeklyTemplates().length < this.maxTemplates());
 
   activeKin = computed(() => this.themeService.activeKin());
@@ -139,21 +143,38 @@ export class ProtocolMatrixDrawer {
     });
   }
 
+  openPreferencesModal(): void {
+    this.prefsModalOpen.set(true);
+    if (!this.athleteOnboarding()) {
+      void this.loadAthleteOnboarding();
+    }
+  }
+
   private async loadAthleteOnboarding(): Promise<void> {
     const athId = this.athleteId() || this.athleteService.currentAthlete()?.id;
     if (!athId) return;
+    this.prefsLoading.set(true);
     try {
-      const { data } = await supabaseClient
-        .from('athlete_onboarding')
-        .select('*')
-        .eq('athlete_id', athId)
-        .limit(1)
-        .maybeSingle();
-      if (data) {
-        this.athleteOnboarding.set(data);
+      const res: any = await firstValueFrom(this.onboardingService.getPrefill(athId));
+      const ob = res?.onboarding || res?.data || res;
+      if (ob && typeof ob === 'object') {
+        this.athleteOnboarding.set(ob);
+        if (ob.diet_type_id) {
+          try {
+            const diets = await firstValueFrom(this.onboardingService.getDietTypes());
+            const found = (diets || []).find((d) => String(d.id) === String(ob.diet_type_id));
+            this.preferredDietLabel.set(found?.name || null);
+          } catch {
+            this.preferredDietLabel.set(null);
+          }
+        } else {
+          this.preferredDietLabel.set(ob.preferred_diet || null);
+        }
       }
     } catch {
-      // Silencioso si no hay conexión
+      // Silencioso si no hay preferencias o conexión
+    } finally {
+      this.prefsLoading.set(false);
     }
   }
 
@@ -164,13 +185,13 @@ export class ProtocolMatrixDrawer {
 
   getMenuVarietyLabel(pref?: string | null): string {
     const val = String(pref || '').toUpperCase().trim();
-    if (val === 'ONE_MENU' || val === 'SINGLE' || val === '1_MENU') {
+    if (val === 'PLAN_1_MENU' || val === 'ONE_MENU' || val === 'SINGLE' || val === '1_MENU') {
       return 'Plan de 1 menú: Repetir 1 menú para toda la semana';
     }
-    if (val === 'TWO_MENUS' || val === '2_MENUS') {
+    if (val === 'PLAN_2_MENUS' || val === 'TWO_MENUS' || val === '2_MENUS') {
       return 'Plan de 2 menús alternados';
     }
-    if (val === 'THREE_MENUS' || val === '3_MENUS') {
+    if (val === 'PLAN_3_MENUS' || val === 'THREE_MENUS' || val === '3_MENUS') {
       return 'Plan de 3 menús variados';
     }
     if (val === 'HIGH_VARIETY' || val === 'ALL_DIFFERENT' || val === 'DAILY') {

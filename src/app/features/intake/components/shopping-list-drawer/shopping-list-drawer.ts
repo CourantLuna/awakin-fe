@@ -54,6 +54,16 @@ export class ShoppingListDrawer {
   weeklyPlanSelections = signal<WeeklyPlanSelection[]>([
     { rowId: 'row-init', templateId: null, quantity: 1 },
   ]);
+  readonly dayChips = [
+    { idx: 0, label: 'Lun' },
+    { idx: 1, label: 'Mar' },
+    { idx: 2, label: 'Mié' },
+    { idx: 3, label: 'Jue' },
+    { idx: 4, label: 'Vie' },
+    { idx: 5, label: 'Sáb' },
+    { idx: 6, label: 'Dom' },
+  ];
+  selectedDays = signal<number[]>([0, 1, 2, 3, 4, 5, 6]);
 
   // Estado para Selección por Receta
   selectedDish = signal<DishItem | null>(null);
@@ -76,7 +86,10 @@ export class ShoppingListDrawer {
 
   hasValidSelection = computed(() => {
     if (this.selectedMode() === 'semanal') {
-      return this.weeklyPlanSelections().some((s) => s.templateId !== null && s.quantity > 0);
+      return (
+        this.selectedDays().length > 0 &&
+        this.weeklyPlanSelections().some((s) => s.templateId !== null && s.quantity > 0)
+      );
     }
     if (this.selectedMode() === 'receta') {
       return !!this.selectedDish() && this.dishPortions() > 0;
@@ -97,20 +110,27 @@ export class ShoppingListDrawer {
       }
     });
 
-    // Reaccionar si se pasa initialDish o initialWeeklyPlanId al abrir el drawer
+    // Reaccionar si se pasa initialDish o initialWeeklyPlanId al abrir el drawer:
+    // Siempre mostrar primero la pantalla de configuración (semanas, días o porciones)
     effect(() => {
       const open = this.isOpen();
       const d = this.initialDish();
       const planId = this.initialWeeklyPlanId();
       if (open && d) {
         this.selectedDish.set(d);
+        this.dishPortions.set(1);
         this.selectedMode.set('receta');
-        this.generateFromSingleDish(d, this.dishPortions());
+        this.currentStep.set('configure');
       } else if (open && planId) {
         this.selectedDish.set(null);
         this.selectedMode.set('semanal');
         this.weeklyPlanSelections.set([{ rowId: 'row-init', templateId: planId, quantity: 1 }]);
-        this.generateFromWeekly();
+        this.selectedDays.set([0, 1, 2, 3, 4, 5, 6]);
+        this.currentStep.set('configure');
+      } else if (open) {
+        this.selectedDish.set(null);
+        this.selectedMode.set('semanal');
+        this.currentStep.set('configure');
       } else if (!d) {
         this.selectedDish.set(null);
         if (this.selectedMode() === 'receta') {
@@ -179,6 +199,32 @@ export class ShoppingListDrawer {
   }
 
   // ==========================================
+  // SELECTOR DE DÍAS (CHIPS + PRESETS)
+  // ==========================================
+  isDaySelected(idx: number): boolean {
+    return this.selectedDays().includes(idx);
+  }
+
+  toggleDay(idx: number): void {
+    const curr = this.selectedDays();
+    if (curr.includes(idx)) {
+      if (curr.length <= 1) return;
+      this.selectedDays.set(curr.filter((d) => d !== idx));
+    } else {
+      this.selectedDays.set([...curr, idx].sort((a, b) => a - b));
+    }
+  }
+
+  setDaysPreset(days: number[]): void {
+    this.selectedDays.set([...days].sort((a, b) => a - b));
+  }
+
+  isPresetActive(days: number[]): boolean {
+    const curr = this.selectedDays();
+    return curr.length === days.length && days.every((d) => curr.includes(d));
+  }
+
+  // ==========================================
   // GENERACIÓN DE LISTAS
   // ==========================================
   generateList() {
@@ -193,11 +239,25 @@ export class ShoppingListDrawer {
     const validSelections = this.weeklyPlanSelections().filter((s) => s.templateId !== null);
     if (validSelections.length === 0) return;
 
+    const activeDaySet = new Set(this.selectedDays());
+    const filteredPlans: WeeklyTemplate[] = this.weekAssignments().map((plan) => ({
+      ...plan,
+      assignments: (plan.assignments || []).filter((_, idx) => activeDaySet.has(idx)),
+    }));
+
     const result = generateShoppingListFromWeeklyPlans(
-      this.weekAssignments(),
+      filteredPlans,
       validSelections as WeeklyPlanSelectionInput[],
       this.availableMenus()
     );
+
+    if (activeDaySet.size < 7) {
+      const daysLabel = this.dayChips
+        .filter((c) => activeDaySet.has(c.idx))
+        .map((c) => c.label)
+        .join(', ');
+      result.subtitle = `${result.subtitle || 'Plan semanal'} · ${activeDaySet.size} días (${daysLabel})`;
+    }
 
     this.activeResult.set(result);
     this.selectedCategoryFilter.set('TODOS');
