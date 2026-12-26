@@ -9,6 +9,7 @@ import { IntakeService } from '../../../../core/services/intake.service';
 import { AthleteService } from '../../../../core/services/athlete.service';
 import { ThemeService } from '../../../../core/services/theme.service';
 import { RecipeImageCacheService, RecipeImagePipe } from '../../../../core/services/recipe-image-cache.service';
+import { supabaseClient } from '../../../../core/services/supabase.service';
 import {
   applyOptimizationToDish,
   calculateLooseIngredientMacros,
@@ -53,7 +54,64 @@ export class ProtocolMatrixDrawer {
   isExportingPdf = signal<string | null>(null);
   expandedPlanIds = signal<string[]>([]);
   openDropdownKey = signal<string | null>(null);
+  viewMode = signal<'week' | 'day'>('week');
+  prefsModalOpen = signal<boolean>(false);
+  athleteOnboarding = signal<any | null>(null);
   canAddMore = computed(() => this.weeklyTemplates().length < this.maxTemplates());
+
+  activeKin = computed(() => this.themeService.activeKin());
+
+  activePlan = computed<WeeklyTemplate | null>(() => {
+    const plans = this.weeklyTemplates();
+    if (!plans || plans.length === 0) return null;
+    const activeId = this.activeTemplateId();
+    return (
+      plans.find((p) => this.isPlanRunningThisWeek(p)) ||
+      (activeId ? plans.find((p) => p.id === activeId) : undefined) ||
+      plans.find((p) => p.isActive) ||
+      plans[0]
+    );
+  });
+
+  dailyTarget = computed<{ kcal: number; protein_g: number; carbs_g: number; fats_g: number } | null>(() => {
+    const proto = this.athleteService.currentNutritionProtocol();
+    if (!proto || !proto.goal_kcal) return null;
+    return {
+      kcal: Math.round(Number(proto.goal_kcal || 0)),
+      protein_g: Math.round(Number(proto.protein_target_g || 0)),
+      carbs_g: Math.round(Number(proto.carbs_target_g || 0)),
+      fats_g: Math.round(Number(proto.fats_target_g || 0)),
+    };
+  });
+
+  planAverageMacros = computed<{ kcal: number; protein: number; carbs: number; fats: number; daysCount: number } | null>(() => {
+    const plan = this.activePlan();
+    if (!plan || !plan.assignments?.length) return null;
+    let sumKcal = 0;
+    let sumP = 0;
+    let sumC = 0;
+    let sumF = 0;
+    let count = 0;
+    for (const day of plan.assignments) {
+      const m = this.getAssignedMenu(day);
+      if (!m) continue;
+      const macros = this.getMenuMacros(m);
+      if (macros.calories <= 0 && macros.protein <= 0 && macros.carbs <= 0 && macros.fats <= 0) continue;
+      sumKcal += macros.calories;
+      sumP += macros.protein;
+      sumC += macros.carbs;
+      sumF += macros.fats;
+      count++;
+    }
+    if (count === 0) return null;
+    return {
+      kcal: Math.round(sumKcal / count),
+      protein: Math.round(sumP / count),
+      carbs: Math.round(sumC / count),
+      fats: Math.round(sumF / count),
+      daysCount: count,
+    };
+  });
 
   constructor() {
     effect(() => {
@@ -70,9 +128,125 @@ export class ProtocolMatrixDrawer {
           (activeId ? plans.find((p) => p.id === activeId) : undefined) ||
           plans.find((p) => p.isActive) ||
           plans[0];
-        untracked(() => this.expandedPlanIds.set(running ? [running.id] : []));
+        untracked(() => {
+          this.expandedPlanIds.set(running ? [running.id] : []);
+          if (open) {
+            this.viewMode.set('week');
+            void this.loadAthleteOnboarding();
+          }
+        });
       }
     });
+  }
+
+  private async loadAthleteOnboarding(): Promise<void> {
+    const athId = this.athleteId() || this.athleteService.currentAthlete()?.id;
+    if (!athId) return;
+    try {
+      const { data } = await supabaseClient
+        .from('athlete_onboarding')
+        .select('*')
+        .eq('athlete_id', athId)
+        .limit(1)
+        .maybeSingle();
+      if (data) {
+        this.athleteOnboarding.set(data);
+      }
+    } catch {
+      // Silencioso si no hay conexión
+    }
+  }
+
+  openDayView(planId: string, dayIdx: number): void {
+    this.setDayIndex(planId, dayIdx);
+    this.viewMode.set('day');
+  }
+
+  getMenuVarietyLabel(pref?: string | null): string {
+    const val = String(pref || '').toUpperCase().trim();
+    if (val === 'ONE_MENU' || val === 'SINGLE' || val === '1_MENU') {
+      return 'Plan de 1 menú: Repetir 1 menú para toda la semana';
+    }
+    if (val === 'TWO_MENUS' || val === '2_MENUS') {
+      return 'Plan de 2 menús alternados';
+    }
+    if (val === 'THREE_MENUS' || val === '3_MENUS') {
+      return 'Plan de 3 menús variados';
+    }
+    if (val === 'HIGH_VARIETY' || val === 'ALL_DIFFERENT' || val === 'DAILY') {
+      return 'Alta variedad: menú diferente cada día';
+    }
+    return pref || 'No especificada';
+  }
+
+  getMenuCoverUrls(menu: MenuPlan | null | undefined): string[] {
+    if (!menu) return [];
+    const urls: string[] = [];
+    const seen = new Set<string>();
+    const add = (raw?: string | null, dishId?: string) => {
+      if (!raw) return;
+      const resolved = this.recipeImageCache.getUrl(raw, dishId) || raw;
+      if (resolved && !seen.has(resolved)) {
+        seen.add(resolved);
+        urls.push(resolved);
+      }
+    };
+    for (const dish of menu.dishes || []) {
+      const dAny: any = dish;
+      add(dish.coverImageUrl || dAny.cover_image_url, dish.dishId);
+    }
+    for (const li of menu.looseIngredients || []) {
+      const liAny: any = li;
+      add(li.photo_urls?.[0] || liAny.photo_url || liAny.image_url);
+    }
+    return urls.slice(0, 4);
+  }
+
+  getMenuMacros(menu: MenuPlan | null | undefined): { calories: number; protein: number; carbs: number; fats: number } {
+    if (!menu) return { calories: 0, protein: 0, carbs: 0, fats: 0 };
+    let calories = 0;
+    let protein = 0;
+    let carbs = 0;
+    let fats = 0;
+    let hasItems = false;
+
+    for (const rawDish of menu.dishes || []) {
+      hasItems = true;
+      const dish =
+        rawDish.isOptimizerActive && rawDish.optimizerTargets
+          ? applyOptimizationToDish(rawDish)
+          : rawDish;
+      const dAny: any = dish;
+      calories += Number(dAny.totalCalories ?? dAny.total_calories ?? dAny.calories ?? 0);
+      protein += Number(dAny.totalProtein ?? dAny.total_protein ?? dAny.protein ?? 0);
+      carbs += Number(dAny.totalCarbs ?? dAny.total_carbs ?? dAny.carbs ?? 0);
+      fats += Number(dAny.totalFats ?? dAny.total_fats ?? dAny.fats ?? 0);
+    }
+
+    for (const li of menu.looseIngredients || []) {
+      hasItems = true;
+      const m = calculateLooseIngredientMacros(li);
+      calories += Number(m.calories || 0);
+      protein += Number(m.protein || 0);
+      carbs += Number(m.carbs || 0);
+      fats += Number(m.fat || 0);
+    }
+
+    if (!hasItems) {
+      return {
+        calories: Math.round(Number(menu.kcal || 0)),
+        protein: Math.round(Number((menu as any).protein || 0)),
+        carbs: Math.round(Number((menu as any).carbs || 0)),
+        fats: Math.round(Number((menu as any).fats || 0)),
+      };
+    }
+
+    return {
+      calories: Math.round(calories),
+      protein: Math.round(protein),
+      carbs: Math.round(carbs),
+      fats: Math.round(fats),
+    };
   }
 
   registerMealFromPlan(mealType: string, dishes: DishItem[], looseIngredients: LooseIngredientItem[]): void {

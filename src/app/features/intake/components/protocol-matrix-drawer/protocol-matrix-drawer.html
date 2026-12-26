@@ -7,35 +7,63 @@
     backgroundColor: 'var(--app-bg)',
   }" styleClass="awakin-protocol-drawer !h-[100dvh] !max-h-[100dvh] !w-full !max-w-full !rounded-none" [showCloseIcon]="false">
   <ng-template #header>
-    <div>
-      <h2 class="text-lg font-black text-stone-900 uppercase tracking-widest">Plan Nutricional</h2>
-      <p class="text-xs text-stone-500 font-medium">Consulta tus planes semanales</p>
-    </div>
-    <div class="flex gap-2">
-      <button (click)="openActivePlanShoppingList()"
-        class="h-8 px-3 bg-awakin-sun/10 text-awakin-sun rounded-full flex items-center justify-center font-bold text-[10px] tracking-wider hover:bg-awakin-sun/20 transition-colors">
-        <i class="pi pi-shopping-cart mr-1"></i> LISTA
-      </button>
-      <button (click)="isOpen.set(false)"
-        class="w-8 h-8 bg-stone-100 rounded-full flex items-center justify-center text-stone-500 hover:bg-stone-200 transition-colors">
-        <i class="pi pi-times"></i>
-      </button>
+    <div class="w-full flex flex-col gap-2.5">
+      <!-- Fila 1: Logo Team + Título Plan + Nombre Team + Cerrar -->
+      <div class="flex items-center justify-between gap-2.5 min-w-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          @if (activeKin()?.team_logo_url) {
+            <img [src]="activeKin()!.team_logo_url!" [alt]="activeKin()?.team_name || 'Team'"
+              class="w-10 h-10 rounded-full object-contain bg-white border border-stone-200 p-0.5 shrink-0 shadow-2xs" />
+          } @else {
+            <div class="w-10 h-10 rounded-full bg-stone-900 text-white font-black text-sm flex items-center justify-center shrink-0">
+              {{ (activeKin()?.team_name || 'A').charAt(0).toUpperCase() }}
+            </div>
+          }
+          <div class="min-w-0">
+            <h2 class="text-sm sm:text-base font-black text-stone-900 leading-tight truncate">
+              {{ activePlan()?.name || 'Plan Nutricional' }}
+            </h2>
+            <p class="text-[11px] font-bold uppercase tracking-wider text-stone-500 truncate mt-0.5">
+              {{ activeKin()?.team_name || 'AWAKIN' }}
+              @if (activePlan(); as ap) {
+                <span class="font-medium normal-case tracking-normal text-stone-400"> · {{ formatDateRange(ap.startDate, ap.endDate) }}</span>
+              }
+            </p>
+          </div>
+        </div>
+
+        <button type="button" (click)="isOpen.set(false)"
+          class="w-8 h-8 bg-stone-100 hover:bg-stone-200 rounded-full flex items-center justify-center text-stone-500 transition-colors cursor-pointer shrink-0">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+      </div>
+
+      <!-- Fila 2: Segmented Tabs (Vista Semanal | Vista por Día) -->
+      @if (activePlan()) {
+        <div class="bg-stone-200/70 p-1 rounded-xl grid grid-cols-2 gap-1 w-full">
+          <button type="button" (click)="viewMode.set('week')"
+            class="py-1.5 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            [ngClass]="viewMode() === 'week' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-600 hover:text-stone-900'">
+            <i class="pi pi-th-large text-[11px]"></i>
+            <span>Vista Semanal</span>
+          </button>
+          <button type="button" (click)="viewMode.set('day')"
+            class="py-1.5 px-3 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+            [ngClass]="viewMode() === 'day' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-600 hover:text-stone-900'">
+            <i class="pi pi-sliders-h text-[11px]"></i>
+            <span>Vista por Día</span>
+          </button>
+        </div>
+      }
     </div>
   </ng-template>
 
   <div class="flex flex-col h-full max-w-full overflow-x-hidden">
-    <div class="flex items-center justify-between mb-4">
-      <h3 class="text-xs font-bold text-stone-800 uppercase tracking-widest">
-        Mis Planes Semanales
-        <span class="text-stone-400 font-medium lowercase ml-1">({{ weeklyTemplates().length }})</span>
-      </h3>
-    </div>
-
     @if (openDropdownKey() !== null) {
     <div class="fixed inset-0 z-20" (click)="openDropdownKey.set(null)"></div>
     }
 
-    @if (weeklyTemplates().length === 0) {
+    @if (!activePlan()) {
     <div
       class="py-12 px-6 text-center bg-stone-50 border-2 border-dashed border-stone-200 rounded-3xl my-2 flex flex-col items-center justify-center">
       <div class="w-14 h-14 mb-3 rounded-2xl bg-awakin-sun/10 text-awakin-sun flex items-center justify-center">
@@ -46,78 +74,167 @@
         No tienes planes nutricionales asignados aún. Cuando tu coach te asigne un plan semanal, aparecerá aquí.
       </p>
     </div>
-    }
+    } @else {
+    @let plan = activePlan()!;
 
-    <p-accordion [multiple]="true" [(value)]="expandedPlanIds" class="w-full">
-      @for (plan of weeklyTemplates(); track plan.id) {
-      <p-accordion-panel [value]="plan.id" class="w-full overflow-hidden">
-        <p-accordion-header>
-          <div class="flex items-center justify-between gap-2 w-full min-w-0 pr-1 overflow-hidden">
-            <div class="flex items-center gap-2 justify-start min-w-0 flex-1">
-              <i class="pi pi-th-large text-stone-400 shrink-0"></i>
-              <div class="flex flex-col min-w-0">
-                <span class="font-black text-xs uppercase tracking-wider text-stone-800 truncate" [title]="plan.name">{{
-                  plan.name }}</span>
-                <span class="text-[9px] font-medium text-stone-500 flex items-center gap-1 mt-0.5">
-                  <i class="pi pi-calendar text-[8px] text-awakin-sun"></i>
-                  {{ formatDateRange(plan.startDate, plan.endDate) }}
-                  @if (isPlanRunningThisWeek(plan)) {
-                  <span class="text-emerald-600 font-bold ml-0.5">● En curso</span>
-                  }
-                </span>
-              </div>
-            </div>
+    <!-- TARJETA SUPERIOR: ACCIONES + META DIARIA + PROMEDIO DEL PLAN -->
+    <div class="mb-3.5 p-3 rounded-2xl bg-stone-50 border border-stone-200 space-y-2.5">
+      <!-- Fila de acciones (Preferencias + PDFs + Lista + Meal Prep) -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-0.5 hide-scrollbar">
+        <button type="button" (click)="prefsModalOpen.set(true)"
+          title="Ver mis preferencias nutricionales"
+          class="h-8 w-8 rounded-xl bg-white border border-stone-200 hover:border-kin-primary/60 text-stone-700 hover:text-kin-primary flex items-center justify-center cursor-pointer shadow-2xs shrink-0 transition-colors">
+          <i class="pi pi-sliders-h text-xs"></i>
+        </button>
 
-            <div class="flex items-center gap-1.5 shrink-0">
-              @if (plan.isFromCoach) {
-              <span
-                class="bg-[#5057FE] text-white text-[9px] px-2.5 py-0.5 rounded-full flex items-center gap-1 font-bold tracking-wider uppercase shadow-xs whitespace-nowrap">
-                <i class="pi pi-verified text-[8px]"></i> Coach
-              </span>
-              } @else {
-              <span
-                class="bg-[#00C48C] text-white text-[9px] px-2.5 py-0.5 rounded-full flex items-center gap-1 font-bold tracking-wider uppercase shadow-xs whitespace-nowrap">
-                Personal
-              </span>
-              }
-            </div>
+        <button type="button" (click)="exportMenusPdf(plan, $event)"
+          [disabled]="isExportingPdf() === 'menus_' + plan.id"
+          class="px-3 py-1.5 rounded-xl bg-white border border-stone-200 hover:border-stone-400 text-stone-800 text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 shadow-2xs">
+          <i class="pi text-[10px] text-kin-primary" [ngClass]="isExportingPdf() === 'menus_' + plan.id ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
+          <span>Menús PDF</span>
+        </button>
+
+        <button type="button" (click)="exportScheduleTablePdf(plan, $event)"
+          class="px-3 py-1.5 rounded-xl bg-sky-50 border border-sky-200/80 hover:bg-sky-100 text-sky-700 text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+          <i class="pi pi-table text-[10px]"></i>
+          <span>Cronograma PDF</span>
+        </button>
+
+        <button type="button" (click)="openActivePlanShoppingList()"
+          class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/80 hover:bg-emerald-100 text-emerald-700 text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+          <i class="pi pi-shopping-cart text-[10px]"></i>
+          <span>Lista Compras</span>
+        </button>
+
+        <button type="button" (click)="openMealPrepForWeek(plan, $event)"
+          class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/80 hover:bg-amber-100 text-amber-800 text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+          <i class="pi pi-calculator text-[10px]"></i>
+          <span>Meal Prep</span>
+        </button>
+      </div>
+
+      <!-- Meta diaria fijada del cliente -->
+      @if (dailyTarget(); as dt) {
+        <div class="flex items-center gap-2 flex-wrap pt-2 border-t border-stone-200/70">
+          <span class="text-[10px] font-black uppercase tracking-wider text-stone-400 whitespace-nowrap shrink-0">
+            Meta diaria:
+          </span>
+          <div class="inline-flex items-center gap-1.5 flex-wrap text-[11px] font-black">
+            <span class="px-2 py-0.5 rounded-lg bg-white border border-stone-200 text-stone-800 whitespace-nowrap">{{ dt.kcal }} kcal</span>
+            <span class="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200/70 text-blue-700 whitespace-nowrap">{{ dt.protein_g }}g P</span>
+            <span class="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200/70 text-amber-700 whitespace-nowrap">{{ dt.carbs_g }}g C</span>
+            <span class="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200/70 text-rose-700 whitespace-nowrap">{{ dt.fats_g }}g G</span>
           </div>
-        </p-accordion-header>
+        </div>
+      }
 
-        <p-accordion-content class="w-full max-w-full overflow-x-hidden px-0 mx-0 [&_.p-accordioncontent-content]:!px-0"
-          style="--p-accordion-content-padding: 0;">
-          <div class="pt-2 pb-4 px-0 w-full max-w-full overflow-x-hidden">
-            <!-- Barra de Vigencia del Plan y Exportación PDF -->
-            <div class="mb-3 rounded-2xl flex items-center justify-between gap-1.5 flex-wrap w-full min-w-0">
-              @if (isPlanRunningThisWeek(plan)) {
-              <span
-                class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] px-2 py-1 rounded-lg font-bold tracking-wider uppercase flex items-center gap-1 shrink-0">
-                <i class="pi pi-check-circle text-[8px]"></i> En curso
+      <!-- Promedio diario del plan activo -->
+      @if (planAverageMacros(); as avg) {
+        <div class="flex items-center gap-2 flex-wrap pt-1">
+          <span class="text-[10px] font-black uppercase tracking-wider text-stone-400 whitespace-nowrap shrink-0">
+            Promedio plan:
+          </span>
+          <div class="inline-flex items-center gap-1.5 flex-wrap text-[11px] font-black">
+            <span class="px-2 py-0.5 rounded-lg bg-stone-900 text-white whitespace-nowrap">{{ avg.kcal }} kcal</span>
+            <span class="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200/70 text-blue-700 whitespace-nowrap">{{ avg.protein }}g P</span>
+            <span class="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200/70 text-amber-700 whitespace-nowrap">{{ avg.carbs }}g C</span>
+            <span class="px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-200/70 text-rose-700 whitespace-nowrap">{{ avg.fats }}g G</span>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- VISTA 1: VISTA SEMANAL (CARDS DE CADA DÍA, SOLO VER + PREP) -->
+    <!-- =========================================================== -->
+    @if (viewMode() === 'week') {
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pb-4">
+        @for (day of plan.assignments; track $index; let i = $index) {
+          @let dMenu = getAssignedMenu(day);
+          @let coverUrls = getMenuCoverUrls(dMenu);
+          @let dMacros = getMenuMacros(dMenu);
+
+          <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-2xs flex flex-col">
+            <!-- Header del día (SIN chip de PLANTILLA) -->
+            <div class="px-3 py-2 flex items-center gap-2 border-b border-stone-100">
+              <span class="px-2 py-0.5 rounded-lg bg-stone-900 text-white text-[10px] font-black uppercase tracking-wider shrink-0">
+                {{ day.dayName }}
               </span>
-              } @else {
-              <span></span>
-              }
-
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <button type="button" (click)="exportMenusPdf(plan, $event)"
-                  [disabled]="isExportingPdf() === 'menus_' + plan.id"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-stone-900 text-white text-[10px] font-bold tracking-wide hover:bg-stone-800 active:scale-95 transition-all cursor-pointer disabled:opacity-60">
-                  <i class="pi text-[10px]" [ngClass]="isExportingPdf() === 'menus_' + plan.id ? 'pi-spin pi-spinner' : 'pi-file-pdf'"></i>
-                  <span>Menús PDF</span>
-                </button>
-                <button type="button" (click)="exportScheduleTablePdf(plan, $event)"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-awakin-sun/10 text-awakin-sun border border-awakin-sun/25 text-[10px] font-bold tracking-wide hover:bg-awakin-sun/20 active:scale-95 transition-all cursor-pointer">
-                  <i class="pi pi-table text-[10px]"></i>
-                  <span>Cronograma</span>
-                </button>
-                <button type="button" (click)="openMealPrepForWeek(plan, $event)"
-                  class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200/80 text-[10px] font-black tracking-wide hover:bg-amber-100 active:scale-95 transition-all cursor-pointer"
-                  title="Calcular Meal Prep de la semana completa">
-                  <i class="pi pi-calculator text-[10px]"></i>
-                  <span>Meal Prep Semana</span>
-                </button>
-              </div>
+              <span class="text-xs font-black uppercase tracking-wide text-stone-900 truncate">
+                {{ dayNamesFull[i] }}
+              </span>
             </div>
+
+            @if (dMenu) {
+              <!-- Collage portada del menú del día -->
+              <div (click)="openDayView(plan.id, i)" class="relative h-28 w-full bg-stone-100 overflow-hidden cursor-pointer">
+                @if (coverUrls.length === 1) {
+                  <img [src]="coverUrls[0]" [alt]="dMenu.name" class="w-full h-full object-cover" />
+                } @else if (coverUrls.length === 2) {
+                  <div class="grid grid-cols-2 w-full h-full gap-0.5">
+                    @for (u of coverUrls; track u) {
+                      <img [src]="u" [alt]="dMenu.name" class="w-full h-full object-cover" />
+                    }
+                  </div>
+                } @else if (coverUrls.length === 3) {
+                  <div class="grid grid-cols-3 w-full h-full gap-0.5">
+                    @for (u of coverUrls; track u) {
+                      <img [src]="u" [alt]="dMenu.name" class="w-full h-full object-cover" />
+                    }
+                  </div>
+                } @else if (coverUrls.length >= 4) {
+                  <div class="grid grid-cols-2 grid-rows-2 w-full h-full gap-0.5">
+                    @for (u of coverUrls.slice(0, 4); track u) {
+                      <img [src]="u" [alt]="dMenu.name" class="w-full h-full object-cover" />
+                    }
+                  </div>
+                } @else {
+                  <div class="w-full h-full bg-gradient-to-br from-stone-800 to-stone-600 flex items-center justify-center text-white/70 text-xs font-bold">
+                    Sin fotos aún
+                  </div>
+                }
+                <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent pointer-events-none"></div>
+                <div class="absolute bottom-2 left-3 right-3 text-white pointer-events-none">
+                  <p class="text-xs font-black truncate drop-shadow">{{ dMenu.name }}</p>
+                </div>
+              </div>
+
+              <!-- Macros + Acciones (SOLO Ver y Meal Prep del día) -->
+              <div class="p-3 space-y-2.5">
+                <div class="flex flex-wrap gap-1.5 text-[11px] font-black">
+                  <span class="px-2 py-0.5 rounded-md bg-stone-100 text-stone-800">{{ dMacros.calories }} kcal</span>
+                  <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-600">{{ dMacros.protein }}g P</span>
+                  <span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-600">{{ dMacros.carbs }}g C</span>
+                  <span class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600">{{ dMacros.fats }}g G</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                  <button type="button" (click)="openDayView(plan.id, i)"
+                    class="flex-1 py-2 px-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                    <i class="pi pi-eye text-xs"></i>
+                    <span>Ver</span>
+                  </button>
+                  <button type="button" (click)="openMealPrepForDay(dMenu, dayNamesFull[i])"
+                    class="flex-1 py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/80 text-amber-800 text-[11px] font-black uppercase flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                    <i class="pi pi-calculator text-xs"></i>
+                    <span>Meal Prep</span>
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="p-5 flex-1 flex flex-col items-center justify-center text-center text-stone-400">
+                <i class="pi pi-calendar-times text-lg mb-1"></i>
+                <p class="text-xs font-bold">Sin menú asignado</p>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    } @else {
+    <!-- =========================================================== -->
+    <!-- VISTA 2: VISTA POR DÍA (EXACTAMENTE COMO ESTABA ANTES)      -->
+    <!-- =========================================================== -->
+    <div class="pt-1 pb-4 px-0 w-full max-w-full overflow-x-hidden">
 
 
 
@@ -458,11 +575,68 @@
               </div>
             </div>
           </div>
-        </p-accordion-content>
-      </p-accordion-panel>
-      }
-    </p-accordion>
+    }
+    }
   </div>
+
+  <!-- MODAL PREFERENCIAS NUTRICIONALES DEL ONBOARDING -->
+  @if (prefsModalOpen()) {
+  <div class="fixed inset-0 z-[99985] bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+    (click)="prefsModalOpen.set(false)">
+    <div class="bg-white w-full sm:max-w-md max-h-[88dvh] rounded-t-3xl sm:rounded-3xl border border-stone-200 shadow-2xl flex flex-col overflow-hidden"
+      (click)="$event.stopPropagation()">
+      <div class="px-5 py-4 border-b border-stone-100 flex items-start justify-between gap-3 shrink-0 bg-stone-50/70">
+        <div>
+          <h3 class="text-sm font-black uppercase tracking-wider text-stone-900">Preferencias Nutricionales</h3>
+          <p class="text-xs text-stone-500 mt-0.5">Tus preferencias seleccionadas en el onboarding</p>
+        </div>
+        <button type="button" (click)="prefsModalOpen.set(false)"
+          class="w-8 h-8 rounded-full bg-stone-200/70 hover:bg-stone-300 text-stone-600 flex items-center justify-center cursor-pointer shrink-0">
+          <i class="pi pi-times text-xs"></i>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-2.5">
+        @if (athleteOnboarding(); as ob) {
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-stone-400">Tipo de dieta preferida</p>
+            <p class="text-xs font-bold text-stone-900 mt-0.5">{{ ob.preferred_diet || 'Estándar / No especificada' }}</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-stone-400">Comidas al día</p>
+            <p class="text-xs font-bold text-stone-900 mt-0.5">{{ (ob.meal_types || []).join(', ') || '—' }}</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-emerald-700">Variedad de menús semanal</p>
+            <p class="text-xs font-bold text-stone-900 mt-0.5">{{ getMenuVarietyLabel(ob.menu_variety_preference) }}</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-blue-600">Proteínas favoritas</p>
+            <p class="text-xs font-semibold text-stone-800 mt-0.5">{{ (ob.favorite_proteins || []).join(', ') || '—' }}</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-amber-600">Carbos favoritos</p>
+            <p class="text-xs font-semibold text-stone-800 mt-0.5">{{ (ob.favorite_carbs || []).join(', ') || '—' }}</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-rose-600">Grasas favoritas</p>
+            <p class="text-xs font-semibold text-stone-800 mt-0.5">{{ (ob.favorite_fats || []).join(', ') || '—' }}</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-stone-400">Comidas libres favoritas</p>
+            <p class="text-xs font-semibold text-stone-800 mt-0.5">{{ ob.favorite_free_meals || '—' }}</p>
+          </div>
+          <div class="p-3 rounded-2xl bg-red-50/60 border border-red-200/70">
+            <p class="text-[10px] font-black uppercase tracking-wider text-red-600">Alimentos que no me gustan</p>
+            <p class="text-xs font-semibold text-stone-800 mt-0.5">{{ ob.disliked_foods || '—' }}</p>
+          </div>
+        } @else {
+          <p class="text-xs text-stone-400 text-center py-8">Sin preferencias registradas aún.</p>
+        }
+      </div>
+    </div>
+  </div>
+  }
 
   <ng-template #footer>
     <div class="flex items-stretch gap-2 w-full">
